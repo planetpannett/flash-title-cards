@@ -240,8 +240,9 @@ fn cards(app: &mut App, ui: &mut egui::Ui) {
                         if ui.selectable_label(app.draft.default_style == s.identifier, &s.name).clicked()
                             && app.draft.default_style != s.identifier
                         {
+                            let o = app.draft.style_options.get(&s.identifier).cloned().unwrap_or_default();
                             app.draft.default_style = s.identifier.clone();
-                            app.draft.default_options = app.style_opts.get(&s.identifier).cloned().unwrap_or_default();
+                            app.draft.default_options = o;
                         }
                     }
                 });

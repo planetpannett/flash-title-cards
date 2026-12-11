@@ -17,6 +17,17 @@ fn counts(app: &App, s: &Series) -> (usize, usize) {
     (done, total)
 }
 
+/// The Plex libraries the shows come from, in the order first seen
+pub fn libraries(app: &App) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for s in &app.lib.series {
+        if !s.library.is_empty() && !out.contains(&s.library) {
+            out.push(s.library.clone());
+        }
+    }
+    out
+}
+
 pub fn show(app: &mut App, ctx: &egui::Context) {
     series_list(app, ctx);
     egui::CentralPanel::default()
@@ -33,14 +44,76 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
         .show_separator_line(false)
         .frame(egui::Frame::none().fill(BG).inner_margin(16.0).stroke(Stroke::new(1.0_f32, Color32::from_rgb(35, 39, 45))))
         .show(ctx, |ui| {
+            let libs = libraries(app);
+            if !app.lib_filter.is_empty() && !libs.contains(&app.lib_filter) {
+                app.lib_filter.clear();
+            }
+            let in_lib = |s: &Series, f: &str| f.is_empty() || s.library == f;
+            let shown_count = app.lib.series.iter().filter(|s| in_lib(s, &app.lib_filter)).count();
             ui.horizontal(|ui| {
-                ui.label(RichText::new("TV Shows").font(bold(16.0)));
+                let heading = if !app.lib_filter.is_empty() {
+                    app.lib_filter.clone()
+                } else if libs.len() == 1 {
+                    libs[0].clone()
+                } else {
+                    "All libraries".to_string()
+                };
+                ui.label(RichText::new(heading).font(bold(16.0)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    muted(ui, &format!("{} series", app.lib.series.len()));
+                    muted(ui, &format!("{shown_count} series"));
                 });
             });
+            if libs.len() > 1 {
+                ui.add_space(2.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                    let total = app.lib.series.len();
+                    if chip(ui, &format!("All  {total}"), app.lib_filter.is_empty()).clicked() {
+                        app.lib_filter.clear();
+                    }
+                    for l in &libs {
+                        let n = app.lib.series.iter().filter(|s| &s.library == l).count();
+                        if chip(ui, &format!("{l}  {n}"), &app.lib_filter == l).clicked() {
+                            app.lib_filter = l.clone();
+                            // keep the selection inside the library being shown
+                            if app.selected.as_ref().and_then(|k| app.lib.find(k)).map(|s| &s.library != l).unwrap_or(true) {
+                                app.selected = app.lib.series.iter().find(|s| &s.library == l).map(|s| s.key.clone());
+                                app.season = None;
+                            }
+                        }
+                    }
+                });
+                ui.add_space(2.0);
+            }
             field(ui, "Search library", |ui| text_field(ui, &mut app.search, "Filter series…", false, ui.available_width()));
             ui.add_space(4.0);
+            // Continue all: new episodes of every series (in this library) with a remembered style
+            let pending: Vec<(String, usize)> = app
+                .lib
+                .series
+                .iter()
+                .filter(|s| in_lib(s, &app.lib_filter) && !app.lib.config_for(&s.key).disabled)
+                .map(|s| (s.key.clone(), engine::continue_count(&app.settings, &app.lib, s)))
+                .filter(|(_, n)| *n > 0)
+                .collect();
+            if !pending.is_empty() {
+                let new: usize = pending.iter().map(|(_, n)| n).sum();
+                let label = format!(
+                    "▶  Continue all · {new} new in {} series",
+                    pending.len()
+                );
+                let b = egui::Button::new(RichText::new(label).font(bold(13.0)).color(ACCENT_HOVER))
+                    .fill(ACCENT_DIM)
+                    .stroke(Stroke::new(1.0_f32, Color32::from_rgb(90, 69, 18)))
+                    .rounding(10.0);
+                let busy = app.busy();
+                let r = ui.add_enabled(!busy, b.min_size(vec2(ui.available_width(), 38.0)));
+                if r.on_hover_text("Make the cards for new episodes, in each series' remembered style").clicked() {
+                    let keys: Vec<String> = pending.into_iter().map(|(k, _)| k).collect();
+                    app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::SeriesList(keys), What::New, p, c));
+                }
+                ui.add_space(4.0);
+            }
             if app.lib.series.is_empty() {
                 ui.add_space(20.0);
                 muted(ui, if app.settings.plex_ready() { "No shows yet – refresh from Plex." } else { "Set up Plex in Settings first." });
@@ -55,6 +128,7 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
                 .lib
                 .series
                 .iter()
+                .filter(|s| in_lib(s, &app.lib_filter))
                 .filter(|s| q.is_empty() || s.title.to_lowercase().contains(&q))
                 .map(|s| {
                     let seasons = s.seasons().iter().filter(|n| **n > 0).count();
@@ -152,6 +226,7 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         .filter(|e| matches!(engine::status(&app.settings, &app.lib, &series, e), Status::Missing | Status::Outdated))
         .count();
     let unuploaded = series.episodes.iter().filter(|e| engine::status(&app.settings, &app.lib, &series, e) == Status::Created).count();
+    let new = engine::continue_count(&app.settings, &app.lib, &series);
 
     // header: buttons on the right, the title takes what's left (and is cut short if needed)
     let busy = app.busy();
@@ -164,20 +239,19 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             ui.add(egui::Label::new(RichText::new(series.full_name()).font(bold(24.0))).truncate())
                 .on_hover_text(series.full_name());
             let src = if app.settings.source_priority == "tmdb" { "TMDB still" } else { "Plex episode frame" };
-            ui.add(
-                egui::Label::new(
-                    RichText::new(format!(
-                        "Style: {style_name}{} · Source: {src}",
-                        if cfg.style.is_none() { " (default)" } else { "" }
-                    ))
-                    .color(MUTED),
-                )
-                .truncate(),
-            );
+            let style_text = if cfg.style.is_some() {
+                format!("Remembered style: {style_name}")
+            } else {
+                format!("Style: {style_name} (default)")
+            };
+            let lib = if series.library.is_empty() { String::new() } else { format!(" · {}", series.library) };
+            ui.add(egui::Label::new(RichText::new(format!("{style_text}{lib} · Source: {src}")).color(MUTED)).truncate());
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_enabled_ui(!busy && missing > 0, |ui| {
-                if primary(ui, &format!("Create missing cards ({missing})")).clicked() {
+                let label = format!("Create missing cards ({missing})");
+                let r = if new > 0 { secondary(ui, &label) } else { primary(ui, &label) };
+                if r.clicked() {
                     let key = series.key.clone();
                     app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::Series(key), What::Missing, p, c));
                 }
@@ -199,6 +273,44 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         });
     });
     ui.add_space(10.0);
+    if new > 0 {
+        egui::Frame::none()
+            .fill(Color32::from_rgb(28, 26, 18))
+            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(74, 58, 16)))
+            .rounding(10.0)
+            .inner_margin(egui::Margin::symmetric(14.0, 8.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let text_w = (ui.available_width() - 190.0).max(200.0);
+                    ui.allocate_ui_with_layout(vec2(text_w, 36.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!(
+                                    "{new} new episode{} since cards were last made for this series. Continue makes {} in {style_name}, with the settings it remembers.",
+                                    if new == 1 { "" } else { "s" },
+                                    if new == 1 { "it" } else { "them" }
+                                ))
+                                .color(TEXT),
+                            )
+                            .wrap(),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_enabled_ui(!busy, |ui| {
+                            if primary(ui, &format!("▶  Continue · {new} new"))
+                                .on_hover_text(format!("Make the cards for the new episodes in {style_name}"))
+                                .clicked()
+                            {
+                                let key = series.key.clone();
+                                app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::Series(key), What::New, p, c));
+                            }
+                        });
+                    });
+                });
+            });
+        ui.add_space(10.0);
+    }
 
     // season chips
     let seasons = series.seasons();
@@ -453,7 +565,7 @@ fn series_dialog(app: &mut App, ctx: &egui::Context) {
                     for s in pipeline::styles() {
                         if ui.selectable_label(cfg.style.as_deref() == Some(&s.identifier), &s.name).clicked() {
                             cfg.style = Some(s.identifier.clone());
-                            cfg.options = app.style_opts.get(&s.identifier).cloned();
+                            cfg.options = None;
                             changed = true;
                         }
                     }

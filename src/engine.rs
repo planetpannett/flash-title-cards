@@ -119,13 +119,7 @@ pub fn refresh_library(s: &Settings, p: &Shared) -> Result<Library, String> {
 
 pub fn style_and_options(s: &Settings, cfg: &SeriesConfig) -> (String, CardOptions) {
     let style = cfg.style.clone().filter(|x| pipeline::style(x).is_some()).unwrap_or_else(|| s.default_style.clone());
-    let opts = cfg.options.clone().unwrap_or_else(|| {
-        if style == s.default_style {
-            s.default_options.clone()
-        } else {
-            CardOptions::default()
-        }
-    });
+    let opts = cfg.options.clone().unwrap_or_else(|| s.options_for_style(&style));
     (style, opts)
 }
 
@@ -282,6 +276,7 @@ pub fn render(
     let args = pipeline::build_args(&req, &env.assets);
     let mut m = Magick::new(s.magick_exe());
     m.workdir = Some(crate::paths::temp_dir());
+    m.moves = pipeline::text_moves(&opts, &args);
     let _ = std::fs::remove_file(card_file);
     cards::make(style_id, &args, &env)?.create(&mut m)?;
     if !card_file.exists() {
@@ -398,6 +393,8 @@ pub enum Scope {
     Series(String),
     Season(String, i64),
     Episodes(String, Vec<String>),
+    /// every episode of these series
+    SeriesList(Vec<String>),
     /// these episodes, in any series that isn't left out of automatic runs
     New(Vec<String>),
 }
@@ -409,6 +406,8 @@ pub enum What {
     Remake,
     /// upload cards already made
     Upload,
+    /// only cards never made (new episodes): cards made with other settings are left alone
+    New,
 }
 
 /// Run a batch on this thread (call from a worker thread).
@@ -417,7 +416,7 @@ pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &At
     let mut work: Vec<(Series, Episode)> = Vec::new();
     for series in &lib.series {
         if lib.config_for(&series.key).disabled {
-            if !matches!(scope, Scope::Series(_) | Scope::Season(..) | Scope::Episodes(..)) {
+            if !matches!(scope, Scope::Series(_) | Scope::Season(..) | Scope::Episodes(..) | Scope::SeriesList(_)) {
                 continue;
             }
         }
@@ -427,6 +426,7 @@ pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &At
             Scope::Season(k, n) => &series.key == k && ep.season == *n,
             Scope::Episodes(k, keys) => &series.key == k && keys.contains(&ep.key),
             Scope::New(keys) => keys.contains(&ep.key),
+            Scope::SeriesList(ks) => ks.contains(&series.key),
         };
         for ep in series.episodes.iter().filter(|e| in_scope(e)) {
             let st = status(s, &lib, series, ep);
@@ -434,6 +434,7 @@ pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &At
                 What::Missing => matches!(st, Status::Missing | Status::Outdated),
                 What::Remake => true,
                 What::Upload => st == Status::Created,
+                What::New => st == Status::Missing,
             };
             if wanted {
                 work.push((series.clone(), ep.clone()));
@@ -560,6 +561,18 @@ pub fn scheduled_run(s: &Settings, p: &Shared, cancel: &AtomicBool, only_new: bo
 
 /// A preview of a style on one source image (for the Card styles page).
 pub fn preview(s: &Settings, style: &str, opts: &CardOptions, series: Option<(&Series, &Episode)>, out: &Path) -> Result<(), String> {
+    preview_at(s, style, opts, series, out, "1280x720")
+}
+
+/// A preview at a given size ("960x540")
+pub fn preview_at(
+    s: &Settings,
+    style: &str,
+    opts: &CardOptions,
+    series: Option<(&Series, &Episode)>,
+    out: &Path,
+    size: &str,
+) -> Result<(), String> {
     let (info, source, logo) = match series {
         Some((sr, ep)) => {
             let uploaded = Library::load().cards.get(&ep.key).map(|c| c.uploaded).unwrap_or(false);
@@ -584,7 +597,19 @@ pub fn preview(s: &Settings, style: &str, opts: &CardOptions, series: Option<(&S
         }
     };
     let mut small = s.clone();
-    small.card_size = "1280x720".into();
+    small.card_size = size.into();
     small.quality = 85;
     render(&small, style, opts, &info, &source, logo, out, "normal")
 }
+
+/// Episodes of a series with no card yet, when the series has a style remembered for it (or has
+/// had cards made before): what its Continue button makes.
+pub fn continue_count(s: &Settings, lib: &Library, series: &Series) -> usize {
+    let cfg = lib.config_for(&series.key);
+    let started = cfg.style.is_some() || series.episodes.iter().any(|e| lib.cards.contains_key(&e.key));
+    if !started {
+        return 0;
+    }
+    series.episodes.iter().filter(|e| status(s, lib, series, e) == Status::Missing).count()
+}
+

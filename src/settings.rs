@@ -28,6 +28,9 @@ pub struct Settings {
     pub default_style: String,
     /// options for the default style (font, colours, style extras)
     pub default_options: CardOptions,
+    /// styles you've edited (text moved, colours, options), by style; a style that isn't here
+    /// uses its own defaults
+    pub style_options: std::collections::BTreeMap<String, CardOptions>,
     /// "1920x1080" or "3200x1800"
     pub card_size: String,
     /// "jpg", "png" or "webp"
@@ -67,6 +70,7 @@ impl Default for Settings {
             output_dir: default_output_dir(),
             default_style: "standard".into(),
             default_options: CardOptions::default(),
+            style_options: Default::default(),
             card_size: "1920x1080".into(),
             card_format: "jpg".into(),
             quality: 95,
@@ -144,3 +148,30 @@ impl Settings {
         (h, m)
     }
 }
+
+impl Settings {
+    /// The options a style is used with when a series has none of its own: your edits to it, or
+    /// (for the default style, from before styles could be edited) the default options.
+    pub fn options_for_style(&self, style: &str) -> CardOptions {
+        if let Some(o) = self.style_options.get(style) {
+            return o.clone();
+        }
+        if style == self.default_style {
+            return self.default_options.clone();
+        }
+        CardOptions::default()
+    }
+
+    /// Save edits to a style (all-default options take the style back to how it came)
+    pub fn set_style_options(&mut self, style: &str, opts: CardOptions) {
+        if opts == CardOptions::default() {
+            self.style_options.remove(style);
+        } else {
+            self.style_options.insert(style.to_string(), opts.clone());
+        }
+        if style == self.default_style {
+            self.default_options = opts;
+        }
+    }
+}
+

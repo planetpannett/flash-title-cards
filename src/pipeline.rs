@@ -363,6 +363,37 @@ pub fn season_text(style: &StyleInfo, info: &EpisodeInfo, options: &CardOptions)
     }
 }
 
+/// One of the style editor's moves, in pixels on the 3200×1800 canvas
+pub fn move_value(options: &CardOptions, key: &str) -> i64 {
+    options.values.get(key).and_then(|v| v.trim().parse::<f64>().ok()).unwrap_or(0.0).round() as i64
+}
+
+/// Styles that move their text themselves, as one block (the editor moves both together)
+pub fn moves_as_block(style: &str) -> bool {
+    style == "glass pill"
+}
+
+/// The style editor's moves for one card: the title, and the season and episode text, shifted
+/// by the pixels stored in `ftc_title_x`, `ftc_title_y`, `ftc_index_x` and `ftc_index_y`.
+pub fn text_moves(options: &CardOptions, args: &Args) -> Vec<crate::magick::TextMove> {
+    let n = |k: &str| move_value(options, k);
+    let mut out = Vec::new();
+    if args.opt_s("move_x").is_some() {
+        // the style moves its text itself (Glass Pill moves the pill)
+        return out;
+    }
+    let title = args.s("title_text", "");
+    if !title.trim().is_empty() {
+        out.push(crate::magick::TextMove { texts: vec![title], whole: true, dx: n("ftc_title_x"), dy: n("ftc_title_y") });
+    }
+    let index: Vec<String> =
+        ["season_text", "episode_text"].iter().map(|k| args.s(k, "")).filter(|t| !t.trim().is_empty()).collect();
+    if !index.is_empty() {
+        out.push(crate::magick::TextMove { texts: index, whole: false, dx: n("ftc_index_x"), dy: n("ftc_index_y") });
+    }
+    out
+}
+
 pub fn build_args(req: &CardRequest, assets: &std::path::Path) -> Args {
     let s = req.style;
     let o = req.options;
@@ -428,12 +459,17 @@ pub fn build_args(req: &CardRequest, assets: &std::path::Path) -> Args {
         set(&mut m, "font_file", Value::from(font_file));
     }
     for (k, val) in &o.values {
-        if val.trim().is_empty() || k == "font_line_split_modifier" {
+        // ftc_… are the style editor's own (text moves), not the style's
+        if val.trim().is_empty() || k == "font_line_split_modifier" || k.starts_with("ftc_") {
             continue;
         }
         // text options may use {series_name} and friends
         let text = if val.contains('{') { format(val, &v) } else { val.clone() };
         set(&mut m, k, value_of(&text));
+    }
+    if moves_as_block(&s.identifier) {
+        set(&mut m, "move_x", Value::from(move_value(o, "ftc_title_x")));
+        set(&mut m, "move_y", Value::from(move_value(o, "ftc_title_y")));
     }
     if s.identifier == "graph" && !m.contains_key("percentage") && req.info.season_episode_max > 0 {
         set(&mut m, "percentage", Value::from(req.info.episode_number as f64 / req.info.season_episode_max as f64));

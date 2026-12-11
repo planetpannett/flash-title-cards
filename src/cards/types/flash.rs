@@ -308,6 +308,9 @@ pub struct GlassPill {
     glass_blur: i64,
     glass_darken: i64,
     episode_text_color: String,
+    /// the style editor moves the whole pill
+    move_x: i64,
+    move_y: i64,
 }
 
 impl GlassPill {
@@ -321,6 +324,8 @@ impl GlassPill {
             glass_blur: a.i("glass_blur", 37),
             glass_darken: a.i("glass_darken", 35),
             episode_text_color: a.s("episode_text_color", "rgba(255,255,255,0.8)"),
+            move_x: a.i("move_x", 0),
+            move_y: a.i("move_y", 0),
         }
     }
 }
@@ -348,8 +353,8 @@ impl Card for GlassPill {
         let (left, bottom) = (117, 117);
         let right = self.position.contains("right");
         let upper = self.position.contains("upper");
-        let x0 = if right { 3200 - left - w } else { left };
-        let y0 = if upper { bottom } else { 1800 - bottom - h };
+        let x0 = (if right { 3200 - left - w } else { left } + self.move_x).clamp(0, (3200 - w).max(0));
+        let y0 = (if upper { bottom } else { 1800 - bottom - h } + self.move_y).clamp(0, (1800 - h).max(0));
         let (x1, y1) = (x0 + w, y0 + h);
         let r = (h / 2).min(125);
         let mut cmd = cmds![

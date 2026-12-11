@@ -28,13 +28,20 @@ TitleCardMaker's 34 and Flash Title Cards' own 9, each drawn from the same sampl
 
 ## What it does
 
-* **Library**: shows your Plex TV shows and how many cards each one has. Pick a show and a
-  season to see its cards: Uploaded, Created, Missing or Out of date. **Create missing cards**
-  and **Upload all to Plex** work on one series. Right-click a card to make it again, upload
-  it, open it or show it in its folder.
+* **Library**: shows your Plex TV shows and how many cards each one has. If they come from
+  more than one Plex library (TV Shows, Anime…), you can look at one library at a time. Pick a
+  show and a season to see its cards: Uploaded, Created, Missing or Out of date. **Create
+  missing cards** and **Upload all to Plex** work on one series. Right-click a card to make it
+  again, upload it, open it or show it in its folder.
+* **Continue**: a series remembers the style you gave it. When Plex has new episodes,
+  **Continue** makes just their cards in that style, and **Continue all** does every series in
+  the library you're looking at.
 * **Card styles**: has all 43 styles with an example of each. You can preview a style on one
   of your own episodes and change its font, colours, sizes, season and episode text and the
   style's own options. Then set it as the default, or apply it to some of your series.
+* **Style editor**: drag a style's title, or its season and episode text, around the card.
+  Text snaps to the centre lines and can be locked to them. Your edits are saved with the
+  style, and **Reset to its default** puts the style back to how it came.
 * **Settings**:
   * Plex, plus Sonarr if you want only the series Sonarr is monitoring
   * TMDB stills, for episodes Plex has no picture for

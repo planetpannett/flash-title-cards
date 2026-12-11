@@ -33,6 +33,168 @@ pub struct Magick {
     pub filter: Option<RunFilter>,
     /// folder ImageMagick runs in (stray files from measuring land here)
     pub workdir: Option<PathBuf>,
+    /// text the style editor has moved: every `-annotate` of that text is shifted
+    pub moves: Vec<TextMove>,
+}
+
+/// Moves one piece of a card's text (the title, or the season and episode text) by a number of
+/// pixels on the 3200×1800 canvas, whichever way the style lines it up.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TextMove {
+    /// what the text says, one entry per thing to match (lines of the title, season text, …)
+    pub texts: Vec<String>,
+    /// how to match: true = the drawn text must be one of `texts` (or a line of one);
+    /// false = the drawn text only has to contain one of them
+    pub whole: bool,
+    pub dx: i64,
+    pub dy: i64,
+}
+
+fn plain(s: &str) -> String {
+    s.replace('\\', "").trim().to_lowercase()
+}
+
+impl TextMove {
+    fn matches(&self, drawn: &str) -> bool {
+        let d = plain(drawn);
+        if d.is_empty() {
+            return false;
+        }
+        self.texts.iter().map(|t| plain(t)).filter(|t| !t.is_empty()).any(|t| {
+            if self.whole {
+                d == t || (!d.contains('\n') && t.split('\n').any(|line| line.trim() == d))
+                    || d.split('\n').all(|line| line.trim().is_empty() || t.split('\n').any(|l| l.trim() == line.trim()))
+            } else {
+                // the season and episode text, or a piece of it drawn on its own ("EPISODE", "FOUR")
+                d.contains(&t) || (d.chars().filter(|c| c.is_alphanumeric()).count() >= 3 && t.contains(&d))
+            }
+        })
+    }
+}
+
+/// Shift moved text. Text drawn straight onto the card has its `-annotate` offset changed; text
+/// drawn in a `( … )` group of its own (a label, or text with its box or glow) is moved as a whole,
+/// by the offset the group is laid on the card with. With east gravity ImageMagick counts x from
+/// the right, and with south gravity y from the bottom, so those offsets go the other way.
+pub fn apply_moves(args: Vec<String>, moves: &[TextMove]) -> Vec<String> {
+    let active: Vec<&TextMove> = moves.iter().filter(|m| m.dx != 0 || m.dy != 0).collect();
+    if active.is_empty() {
+        return args;
+    }
+    // which move (if any) each drawn text belongs to
+    let text_at = |i: usize| -> Option<usize> {
+        let a = args[i].as_str();
+        let drawn = if i > 1 && args[i - 2] == "-annotate" {
+            Some(a)
+        } else {
+            ["label:", "caption:", "text:"].iter().find_map(|p| a.strip_prefix(p))
+        };
+        let d = drawn?;
+        moves.iter().position(|m| (m.dx != 0 || m.dy != 0) && m.matches(d))
+    };
+    let n = args.len();
+    let mut layer_of: Vec<Option<usize>> = vec![None; n];
+    for (i, slot) in layer_of.iter_mut().enumerate() {
+        *slot = text_at(i);
+    }
+    // groups: ( start, end ) with the layers drawn inside and whether they read a picture file
+    let mut close = vec![usize::MAX; n];
+    let mut stack = Vec::new();
+    for i in 0..n {
+        match args[i].as_str() {
+            "(" => stack.push(i),
+            ")" => {
+                if let Some(o) = stack.pop() {
+                    close[o] = i;
+                }
+            }
+            _ => {}
+        }
+    }
+    let reads_file = |i: usize| -> bool {
+        let a = &args[i];
+        if i > 0 && matches!(args[i - 1].as_str(), "-font" | "-family") {
+            return false;
+        }
+        a.len() > 3 && !a.starts_with('-') && !a.starts_with('+') && std::path::Path::new(a).is_file()
+    };
+    // groups moved whole: the outermost groups whose text is all one layer, with no picture file
+    let mut whole: Vec<(usize, usize, usize)> = Vec::new(); // (open, close, move)
+    let mut i = 0;
+    while i < n {
+        if args[i] == "(" && close[i] != usize::MAX {
+            let c = close[i];
+            let mut layers: Vec<usize> = (i..c).filter_map(|k| layer_of[k]).collect();
+            layers.sort();
+            layers.dedup();
+            if layers.len() == 1 && !(i..c).any(reads_file) {
+                whole.push((i, c, layers[0]));
+                i = c + 1;
+                continue;
+            }
+            if layers.is_empty() {
+                i = c + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    let inside_whole = |k: usize| whole.iter().any(|(o, c, _)| k > *o && k < *c);
+    let geo = re(r"^(.*?)([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)$");
+    let shift = |g: &str, gravity: &str, mv: &TextMove| -> String {
+        let sx = if gravity.contains("east") { -1 } else { 1 };
+        let sy = if gravity.starts_with("south") { -1 } else { 1 };
+        let (head, x, y) = match geo.captures(g) {
+            Some(c) => (c[1].to_string(), c[2].parse::<f64>().unwrap_or(0.0), c[3].parse::<f64>().unwrap_or(0.0)),
+            None => (g.to_string(), 0.0, 0.0),
+        };
+        let num = |v: f64| if v.fract() == 0.0 { format!("{:+}", v as i64) } else { format!("{v:+}") };
+        format!("{head}{}{}", num(x + (sx * mv.dx) as f64), num(y + (sy * mv.dy) as f64))
+    };
+    let mut out: Vec<String> = Vec::with_capacity(n + 4);
+    let mut gravity = String::from("northwest");
+    let mut pending: Option<usize> = None; // a whole group waiting for its -composite
+    let mut k = 0;
+    while k < n {
+        let a = args[k].clone();
+        match a.as_str() {
+            "-gravity" if k + 1 < n => gravity = args[k + 1].to_lowercase(),
+            "+gravity" => gravity = "northwest".into(),
+            _ => {}
+        }
+        if a == "-annotate" && k + 2 < n && !inside_whole(k) {
+            if let Some(m) = layer_of[k + 2] {
+                out.push(a);
+                out.push(shift(&args[k + 1], &gravity, &moves[m]));
+                out.push(args[k + 2].clone());
+                k += 3;
+                continue;
+            }
+        }
+        if let Some(m) = pending {
+            if a == "-geometry" && k + 1 < n {
+                out.push(a);
+                out.push(shift(&args[k + 1], &gravity, &moves[m]));
+                pending = None;
+                k += 2;
+                continue;
+            }
+            if a == "-composite" {
+                out.push("-geometry".into());
+                out.push(shift("+0+0", &gravity, &moves[m]));
+                pending = None;
+            } else if a == "(" || a.ends_with("-append") || a == "-layers" || a == "-flatten" || a == "-mosaic" {
+                // laid out some other way: leave it where it is
+                pending = None;
+            }
+        }
+        if let Some((_, _, m)) = whole.iter().find(|(_, c, _)| *c == k) {
+            pending = Some(*m);
+        }
+        out.push(a);
+        k += 1;
+    }
+    out
 }
 
 const ESCAPE: [char; 4] = ['\\', '"', '`', '%'];
@@ -60,7 +222,7 @@ fn re(pattern: &str) -> regex::Regex {
 
 impl Magick {
     pub fn new(executable: Option<PathBuf>) -> Self {
-        Magick { executable, timeout: Duration::from_secs(60), history: Vec::new(), filter: None, workdir: None }
+        Magick { executable, timeout: Duration::from_secs(60), history: Vec::new(), filter: None, workdir: None, moves: Vec::new() }
     }
 
     /// Run the command; returns (stdout, stderr).
@@ -104,6 +266,7 @@ impl Magick {
         };
         // FTC_KEEP_GROUPS turns the strict-ImageMagick fixes off (for checking they change nothing)
         let args = if std::env::var_os("FTC_KEEP_GROUPS").is_some() { args } else { for_strict_imagemagick(args) };
+        let args = apply_moves(args, &self.moves);
         let (out, err) = run_process(&args, self.timeout, self.workdir.as_deref());
         self.history.push((command, String::from_utf8_lossy(&err).to_string()));
         (out, err)

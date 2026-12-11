@@ -1,3 +1,24 @@
+## Flash Title Cards 1.1.0
+
+ - Style editor: on Card styles, pick a style and press Move text… to drag its title, or its
+   season and episode text, around the card. While you drag, the text moves over the picture
+   straight away; let go and the card is drawn again for real
+ - Text snaps to the centre lines when it gets close, and Lock to the middle line keeps it on
+   them. There are also Centre across and Centre up/down buttons, and a title size slider
+ - Edits to a style are saved with it (Save changes), and every series using that style gets
+   them. Reset … to its default puts a style back to how it came; Put the title back undoes
+   just the move
+ - If a style can't move a piece of its text a certain way, the editor says so and undoes that move
+ - Library filter: when your shows come from more than one Plex library (TV Shows, Anime…), chips
+   above the series list show one library at a time, with how many series each has
+ - Remembered styles and Continue: Apply to series now asks whether to remember the style for
+   new episodes, and whether to make the missing cards straight away. A series with a
+   remembered style shows a banner with Continue · n new when Plex has episodes it has no card
+   for yet, and Continue all does that for every series in the library you're looking at.
+   Continue only makes cards that were never made; it leaves the others alone
+ - Changing a series' style no longer copies the style's options into the series: the series
+   follows the style, so later edits to the style reach it too
+
 ## Flash Title Cards 1.0.0 – first release
 
 Flash Title Cards is a Windows app, written in Rust, that makes title cards for the episodes on

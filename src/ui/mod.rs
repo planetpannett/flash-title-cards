@@ -1,5 +1,6 @@
 //! The window: Library, Card styles, Settings and About, as in the approved mock-up.
 pub mod images;
+mod editor_page;
 mod plex_thumbs;
 mod library_page;
 mod settings_page;
@@ -25,6 +26,8 @@ pub enum Page {
     Styles,
     Settings,
     About,
+    /// the style editor (opened from Card styles)
+    Editor,
 }
 
 pub struct App {
@@ -55,7 +58,10 @@ pub struct App {
     pub style_search: String,
     pub preview: Arc<Mutex<PreviewState>>,
     pub preview_wanted: Option<Instant>,
-    pub apply_dialog: Option<BTreeSet<String>>,
+    pub apply_dialog: Option<ApplyDialog>,
+    pub editor: Option<editor_page::Editor>,
+    /// Library page: show one Plex library ("" = all)
+    pub lib_filter: String,
     // Settings page
     pub plex_sections: Vec<String>,
     pub pending_sections: Option<Arc<Mutex<Option<Vec<String>>>>>,
@@ -63,6 +69,23 @@ pub struct App {
     pub magick_version: Arc<Mutex<Option<String>>>,
     // Updates
     pub update: Arc<Mutex<update::State>>,
+}
+
+/// "Use this style for…": the series ticked and what to do
+#[derive(Clone)]
+pub struct ApplyDialog {
+    pub chosen: BTreeSet<String>,
+    /// library shown in the list ("" = all)
+    pub filter: String,
+    /// new episodes get the style automatically (the series stays in automatic runs)
+    pub remember: bool,
+    pub make_now: bool,
+}
+
+impl ApplyDialog {
+    pub fn new(start_with: Option<String>) -> ApplyDialog {
+        ApplyDialog { chosen: start_with.into_iter().collect(), filter: String::new(), remember: true, make_now: true }
+    }
 }
 
 #[derive(Default)]
@@ -89,7 +112,7 @@ impl App {
         let page = if settings.plex_ready() { Page::Library } else { Page::Settings };
         let selected = lib.series.first().map(|s| s.key.clone());
         let mut style_opts = HashMap::new();
-        style_opts.insert(settings.default_style.clone(), settings.default_options.clone());
+        style_opts.insert(settings.default_style.clone(), settings.options_for_style(&settings.default_style));
         let app = App {
             draft: settings.clone(),
             style_sel: settings.default_style.clone(),
@@ -117,6 +140,8 @@ impl App {
             preview: Arc::new(Mutex::new(PreviewState::default())),
             preview_wanted: None,
             apply_dialog: None,
+            editor: None,
+            lib_filter: String::new(),
             plex_sections: Vec::new(),
             pending_sections: None,
             tests: Arc::new(Mutex::new(HashMap::new())),
@@ -155,6 +180,16 @@ impl App {
             });
             *slot.lock().unwrap() = Some(v.unwrap_or_else(|| "not found".into()));
         });
+    }
+
+    /// Save edits to a style (in the settings being edited on the Settings page too)
+    pub fn save_style_options(&mut self, style: &str, opts: CardOptions) {
+        self.settings.set_style_options(style, opts.clone());
+        self.draft.set_style_options(style, opts.clone());
+        self.style_opts.insert(style.to_string(), opts);
+        if let Err(e) = self.settings.save() {
+            self.toast(e, false);
+        }
     }
 
     pub fn toast(&mut self, text: impl Into<String>, ok: bool) {
@@ -346,7 +381,7 @@ impl App {
                     (Page::Settings, "Settings", Icon::Settings),
                     (Page::About, "About", Icon::About),
                 ] {
-                    let on = self.page == page;
+                    let on = self.page == page || (self.page == Page::Editor && page == Page::Styles);
                     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
                     let bg = if on {
                         ACCENT_DIM
@@ -532,6 +567,7 @@ impl eframe::App for App {
         match self.page {
             Page::Library => library_page::show(self, ctx),
             Page::Styles => styles_page::show(self, ctx),
+            Page::Editor => editor_page::show(self, ctx),
             Page::Settings => settings_page::show(self, ctx),
             Page::About => {
                 egui::CentralPanel::default()

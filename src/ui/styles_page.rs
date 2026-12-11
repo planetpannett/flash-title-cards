@@ -6,7 +6,6 @@ use crate::engine;
 use crate::library::Library;
 use crate::pipeline::{self, CardOptions, StyleInfo};
 use egui::{pos2, vec2, Color32, RichText, Rounding, Sense, Stroke};
-use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 pub fn show(app: &mut App, ctx: &egui::Context) {
@@ -105,7 +104,7 @@ fn opts_for(app: &mut App, style: &str) -> CardOptions {
     if let Some(o) = app.style_opts.get(style) {
         return o.clone();
     }
-    let o = if style == app.settings.default_style { app.settings.default_options.clone() } else { CardOptions::default() };
+    let o = app.settings.options_for_style(style);
     app.style_opts.insert(style.to_string(), o.clone());
     o
 }
@@ -152,6 +151,9 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     }
     ui.horizontal(|ui| {
         ui.label(RichText::new(&style.name).font(bold(20.0)));
+        if app.settings.style_options.contains_key(&style.identifier) {
+            pill(ui, "Edited", ACCENT_DIM, ACCENT_HOVER);
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let label = if preview_file.is_some() { "Your preview" } else { "Example from TitleCardMaker" };
             muted(ui, label);
@@ -161,6 +163,10 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         ui.label(RichText::new(format!("Preview failed: {e}")).size(12.5).color(BAD));
     }
     ui.horizontal(|ui| {
+        if small_button(ui, "Move text…").on_hover_text("Drag the text around the card, centre it and reset the style").clicked() {
+            app.style_opts.insert(style.identifier.clone(), opts.clone());
+            super::editor_page::open(app, &style.identifier);
+        }
         if small_button(ui, "Refresh preview").clicked() {
             start_preview(app, ctx, &style.identifier, &opts);
         }
@@ -321,25 +327,35 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     // buttons
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         ui.horizontal(|ui| {
-            let is_default = app.settings.default_style == style.identifier && app.settings.default_options == opts;
-            ui.add_enabled_ui(!is_default, |ui| {
-                if secondary(ui, if app.settings.default_style == style.identifier { "Save as default" } else { "Set as default style" })
-                    .clicked()
-                {
-                    app.settings.default_style = style.identifier.clone();
-                    app.settings.default_options = opts.clone();
-                    app.draft.default_style = style.identifier.clone();
-                    app.draft.default_options = opts.clone();
-                    match app.settings.save() {
-                        Ok(()) => app.toast(format!("{} is now the default style", style.name), true),
-                        Err(e) => app.toast(e, false),
+            let saved = app.settings.options_for_style(&style.identifier);
+            let is_default = app.settings.default_style == style.identifier;
+            if is_default {
+                ui.add_enabled_ui(opts != saved, |ui| {
+                    if secondary(ui, "Save changes").clicked() {
+                        app.save_style_options(&style.identifier, opts.clone());
+                        app.toast(format!("{} saved", style.name), true);
                     }
-                }
-            });
+                });
+            } else if secondary(ui, "Set as default style").clicked() {
+                app.settings.default_style = style.identifier.clone();
+                app.draft.default_style = style.identifier.clone();
+                app.save_style_options(&style.identifier, opts.clone());
+                app.toast(format!("{} is now the default style", style.name), true);
+            }
             if primary(ui, "Apply to series…").clicked() {
-                app.apply_dialog = Some(BTreeSet::new());
+                app.apply_dialog = Some(super::ApplyDialog::new(None));
             }
         });
+        if !is_saved_default(app, &style.identifier, &opts) && app.settings.default_style != style.identifier {
+            ui.add_space(2.0);
+            ui.horizontal(|ui| {
+                if small_button(ui, "Save changes").clicked() {
+                    app.save_style_options(&style.identifier, opts.clone());
+                    app.toast(format!("{} saved", style.name), true);
+                }
+                muted(ui, "Unsaved changes to this style");
+            });
+        }
     });
 }
 
@@ -406,7 +422,7 @@ fn preview_source_name(app: &App) -> String {
     }
 }
 
-fn preview_episode(app: &App) -> Option<(crate::library::Series, crate::library::Episode)> {
+pub fn preview_episode(app: &App) -> Option<(crate::library::Series, crate::library::Episode)> {
     let s = app.selected.as_ref().and_then(|k| app.lib.find(k))?;
     let e = s.episodes.iter().find(|e| e.season > 0).or(s.episodes.first())?;
     Some((s.clone(), e.clone()))
@@ -455,66 +471,133 @@ fn debounce_preview(app: &mut App, ctx: &egui::Context) {
 }
 
 fn apply_dialog(app: &mut App, ctx: &egui::Context) {
-    let Some(mut chosen) = app.apply_dialog.clone() else { return };
+    let Some(mut d) = app.apply_dialog.clone() else { return };
     let style = pipeline::style(&app.style_sel).unwrap().clone();
     let mut open = true;
     let mut apply = false;
+    let libraries = super::library_page::libraries(app);
     egui::Window::new(format!("Use {} for…", style.name))
         .open(&mut open)
         .collapsible(false)
-        .default_size([420.0, 480.0])
+        .resizable(false)
+        .default_width(520.0)
         .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
         .show(ctx, |ui| {
             if app.lib.series.is_empty() {
                 muted(ui, "No series yet – refresh from Plex on the Library page.");
                 return;
             }
+            muted(ui, "With your edits and the options from this page.");
+            ui.add_space(6.0);
+            let shown: Vec<_> = app.lib.series.iter().filter(|s| d.filter.is_empty() || s.library == d.filter).collect();
             ui.horizontal(|ui| {
-                if small_button(ui, "Select all").clicked() {
-                    chosen = app.lib.series.iter().map(|s| s.key.clone()).collect();
-                }
-                if small_button(ui, "Select none").clicked() {
-                    chosen.clear();
-                }
-            });
-            egui::ScrollArea::vertical().max_height(340.0).show(ui, |ui| {
-                for s in &app.lib.series {
-                    let mut on = chosen.contains(&s.key);
-                    if check(ui, &mut on, &s.title).changed() {
-                        if on {
-                            chosen.insert(s.key.clone());
-                        } else {
-                            chosen.remove(&s.key);
+                if libraries.len() > 1 {
+                    if chip(ui, "All", d.filter.is_empty()).clicked() {
+                        d.filter.clear();
+                    }
+                    for l in &libraries {
+                        if chip(ui, l, &d.filter == l).clicked() {
+                            d.filter = l.clone();
                         }
                     }
                 }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if small_button(ui, "None").clicked() {
+                        for s in &shown {
+                            d.chosen.remove(&s.key);
+                        }
+                    }
+                    if small_button(ui, "Tick all shown").clicked() {
+                        d.chosen.extend(shown.iter().map(|s| s.key.clone()));
+                    }
+                });
             });
             ui.add_space(6.0);
-            muted(ui, "Their cards are marked out of date and remade on the next run.");
-            ui.add_enabled_ui(!chosen.is_empty(), |ui| {
-                if primary(ui, &format!("Apply to {} series", chosen.len())).clicked() {
-                    apply = true;
+            egui::Frame::none().fill(SIDE).stroke(Stroke::new(1.0_f32, BORDER)).rounding(10.0).inner_margin(8.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
+                    for s in &shown {
+                        let mut on = d.chosen.contains(&s.key);
+                        let now = engine::style_and_options(&app.settings, &app.lib.config_for(&s.key)).0;
+                        let now = pipeline::style(&now).map(|x| x.name.clone()).unwrap_or(now);
+                        ui.horizontal(|ui| {
+                            if check(ui, &mut on, &s.title).changed() {
+                                if on {
+                                    d.chosen.insert(s.key.clone());
+                                } else {
+                                    d.chosen.remove(&s.key);
+                                }
+                            }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let lib = if s.library.is_empty() { String::new() } else { format!("{} · ", s.library) };
+                                ui.label(RichText::new(format!("{lib}now {now}")).size(12.0).color(MUTED));
+                            });
+                        });
+                    }
+                });
+            });
+            ui.add_space(8.0);
+            let option = |ui: &mut egui::Ui, on: &mut bool, title: &str, text: &str| {
+                let (bg, edge) = if *on { (Color32::from_rgb(31, 28, 18), Color32::from_rgb(90, 69, 18)) } else { (SIDE, BORDER) };
+                let r = egui::Frame::none().fill(bg).stroke(Stroke::new(1.0_f32, edge)).rounding(10.0).inner_margin(12.0).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    check(ui, on, title);
+                    ui.horizontal(|ui| {
+                        ui.add_space(26.0);
+                        ui.label(RichText::new(text).size(12.0).color(MUTED));
+                    });
+                });
+                if r.response.interact(Sense::click()).clicked() {
+                    *on = !*on;
                 }
+            };
+            option(
+                ui,
+                &mut d.remember,
+                "Remember this for new episodes",
+                &format!("New episodes get {} automatically, and the series shows a Continue button.", style.name),
+            );
+            ui.add_space(4.0);
+            option(ui, &mut d.make_now, "Make the missing cards now", "Cards already made stay as they are until the next run remakes them.");
+            ui.add_space(10.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_enabled_ui(!d.chosen.is_empty(), |ui| {
+                    if primary(ui, &format!("Apply to {} series", d.chosen.len())).clicked() {
+                        apply = true;
+                    }
+                });
             });
         });
     if apply {
+        // the style's edits are saved first: the series follow the style from now on
         let opts = opts_for(app, &style.identifier);
+        if opts != app.settings.options_for_style(&style.identifier) {
+            app.save_style_options(&style.identifier, opts);
+        }
         let id = style.identifier.clone();
-        let keys = chosen.clone();
+        let keys: Vec<String> = d.chosen.iter().cloned().collect();
+        let remember = d.remember;
         match Library::update(|l| {
             for k in &keys {
                 let c = l.config.entry(k.clone()).or_default();
                 c.style = Some(id.clone());
-                c.options = Some(opts.clone());
+                c.options = None;
+                c.disabled = !remember;
             }
         }) {
             Ok(lib) => {
                 app.lib = lib;
                 app.toast(format!("{} now used for {} series", style.name, keys.len()), true);
+                if d.make_now {
+                    app.start(ctx, move |s, p, c| engine::run_batch(s, engine::Scope::SeriesList(keys), engine::What::Missing, p, c));
+                }
             }
             Err(e) => app.toast(e, false),
         }
         open = false;
     }
-    app.apply_dialog = if open { Some(chosen) } else { None };
+    app.apply_dialog = if open { Some(d) } else { None };
+}
+
+fn is_saved_default(app: &App, style: &str, opts: &CardOptions) -> bool {
+    &app.settings.options_for_style(style) == opts
 }
