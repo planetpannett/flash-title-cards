@@ -1,0 +1,510 @@
+//! Card styles: every style as a picture; pick one to preview it with your settings and
+//! change its options.
+use super::theme::*;
+use super::App;
+use crate::engine;
+use crate::library::Library;
+use crate::pipeline::{self, CardOptions, StyleInfo};
+use egui::{pos2, vec2, Color32, RichText, Rounding, Sense, Stroke};
+use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
+
+pub fn show(app: &mut App, ctx: &egui::Context) {
+    if pipeline::style(&app.style_sel).is_none() {
+        app.style_sel = "standard".into();
+    }
+    egui::SidePanel::right("style_panel")
+        .exact_width(460.0)
+        .resizable(false)
+        .show_separator_line(false)
+        .frame(egui::Frame::none().fill(SIDE).inner_margin(20.0).stroke(Stroke::new(1.0_f32, Color32::from_rgb(35, 39, 45))))
+        .show(ctx, |ui| panel(app, ctx, ui));
+    egui::CentralPanel::default()
+        .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(24.0, 20.0)))
+        .show(ctx, |ui| gallery(app, ctx, ui));
+    apply_dialog(app, ctx);
+    debounce_preview(app, ctx);
+}
+
+fn gallery(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
+    ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            heading(ui, "Card styles");
+            ui.label(RichText::new("All 34 styles from TitleCardMaker. Click one to preview and set it up.").color(MUTED));
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Max), |ui| {
+            field(ui, "Find a style", |ui| text_field(ui, &mut app.style_search, "Search styles…", false, 220.0));
+        });
+    });
+    ui.add_space(12.0);
+    let q = app.style_search.to_lowercase();
+    let list: Vec<&StyleInfo> =
+        pipeline::styles().iter().filter(|s| q.is_empty() || s.name.to_lowercase().contains(&q)).collect();
+    egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+        let width = ui.available_width();
+        let gap = 12.0;
+        let cols = ((width + gap) / (170.0 + gap)).floor().max(1.0) as usize;
+        let w = (width - gap * (cols as f32 - 1.0)) / cols as f32;
+        for row in list.chunks(cols) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for s in row {
+                    let h = w * 9.0 / 16.0;
+                    let (rect, resp) = ui.allocate_exact_size(vec2(w, h + 32.0), Sense::click());
+                    let selected = app.style_sel == s.identifier;
+                    ui.painter().rect_filled(rect, Rounding::same(10.0), PANEL);
+                    let img = egui::Rect::from_min_size(rect.min, vec2(w, h));
+                    if !app.examples.contains_key(&s.example) {
+                        if let Some(t) = super::images::load_example(ctx, &s.example) {
+                            app.examples.insert(s.example.clone(), t);
+                        }
+                    }
+                    if let Some(t) = app.examples.get(&s.example) {
+                        ui.painter().image(t.id(), img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    }
+                    ui.painter().text(
+                        pos2(rect.left() + 10.0, img.bottom() + 16.0),
+                        egui::Align2::LEFT_CENTER,
+                        &s.name,
+                        bold(13.0),
+                        TEXT,
+                    );
+                    if s.identifier == app.settings.default_style {
+                        ui.painter().text(
+                            pos2(rect.right() - 10.0, img.bottom() + 16.0),
+                            egui::Align2::RIGHT_CENTER,
+                            "Default",
+                            bold(11.0),
+                            ACCENT_HOVER,
+                        );
+                    }
+                    let stroke = if selected {
+                        Stroke::new(2.0_f32, ACCENT)
+                    } else if resp.hovered() {
+                        Stroke::new(1.0_f32, Color32::from_rgb(80, 86, 96))
+                    } else {
+                        Stroke::new(1.0_f32, Color32::from_rgb(35, 39, 45))
+                    };
+                    ui.painter().rect_stroke(rect, Rounding::same(10.0), stroke);
+                    if resp.clicked() && !selected {
+                        app.style_sel = s.identifier.clone();
+                        let mut pv = app.preview.lock().unwrap();
+                        pv.file = None;
+                        pv.error = None;
+                    }
+                }
+            });
+            ui.add_space(gap - 8.0);
+        }
+    });
+}
+
+/// The options being edited for this style
+fn opts_for(app: &mut App, style: &str) -> CardOptions {
+    if let Some(o) = app.style_opts.get(style) {
+        return o.clone();
+    }
+    let o = if style == app.settings.default_style { app.settings.default_options.clone() } else { CardOptions::default() };
+    app.style_opts.insert(style.to_string(), o.clone());
+    o
+}
+
+fn value_text(v: &Option<serde_json::Value>) -> String {
+    match v {
+        Some(serde_json::Value::String(s)) => s.clone(),
+        Some(serde_json::Value::Null) | None => String::new(),
+        Some(other) => other.to_string(),
+    }
+}
+
+fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
+    let style = pipeline::style(&app.style_sel).unwrap().clone();
+    let mut opts = opts_for(app, &style.identifier);
+    let before = opts.clone();
+
+    // preview
+    let pv = app.preview.lock().unwrap();
+    let preview_file = pv.file.clone().filter(|_| pv.style == style.identifier);
+    let busy = pv.busy;
+    let error = pv.error.clone().filter(|_| pv.style == style.identifier);
+    drop(pv);
+    let w = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(w, w * 9.0 / 16.0), Sense::hover());
+    ui.painter().rect_filled(rect, Rounding::same(10.0), TITLE_BAR);
+    let tex = match &preview_file {
+        Some(f) => app.images.get(f, 1280),
+        None => {
+            if !app.examples.contains_key(&style.example) {
+                if let Some(t) = super::images::load_example(ctx, &style.example) {
+                    app.examples.insert(style.example.clone(), t);
+                }
+            }
+            app.examples.get(&style.example).cloned()
+        }
+    };
+    if let Some(t) = tex {
+        ui.painter().image(t.id(), rect, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+    }
+    if busy {
+        ui.painter().rect_filled(rect, Rounding::same(10.0), Color32::from_black_alpha(120));
+        ui.put(rect, egui::Spinner::new().size(28.0));
+    }
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(&style.name).font(bold(20.0)));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let label = if preview_file.is_some() { "Your preview" } else { "Example from TitleCardMaker" };
+            muted(ui, label);
+        });
+    });
+    if let Some(e) = &error {
+        ui.label(RichText::new(format!("Preview failed: {e}")).size(12.5).color(BAD));
+    }
+    ui.horizontal(|ui| {
+        if small_button(ui, "Preview with my settings").clicked() {
+            start_preview(app, ctx, &style.identifier, &opts);
+        }
+        let using = preview_source_name(app);
+        muted(ui, &format!("Uses {using}"));
+    });
+
+    ui.add_space(6.0);
+    egui::ScrollArea::vertical().auto_shrink([false; 2]).max_height(ui.available_height() - 52.0).show(ui, |ui| {
+        ui.label(RichText::new(&style.description).size(12.5).color(MUTED));
+        if !style.creators.is_empty() {
+            ui.label(RichText::new(format!("By {}", style.creators.join(", "))).size(12.0).color(Color32::from_rgb(120, 126, 135)));
+        }
+        ui.add_space(8.0);
+        caps(ui, "Text");
+        egui::Grid::new("text_opts").num_columns(2).spacing(vec2(12.0, 10.0)).show(ui, |ui| {
+            if style.supports_custom_fonts || style.has_field("font_file") {
+                field(ui, "Font", |ui| {
+                    let name = opts
+                        .font_file
+                        .as_ref()
+                        .and_then(|f| std::path::Path::new(f).file_name().map(|n| n.to_string_lossy().to_string()))
+                        .unwrap_or_else(|| "Style default".into());
+                    ui.horizontal(|ui| {
+                        ui.add_sized(vec2(130.0, 30.0), egui::Label::new(RichText::new(name).color(SOFT)).truncate());
+                        if small_button(ui, "Choose…").clicked() {
+                            if let Some(f) = rfd::FileDialog::new().add_filter("Fonts", &["ttf", "otf", "ttc"]).pick_file() {
+                                opts.font_file = Some(f.display().to_string());
+                            }
+                        }
+                        if opts.font_file.is_some() && small_button(ui, "✕").on_hover_text("Use the style's font").clicked() {
+                            opts.font_file = None;
+                        }
+                    });
+                });
+            }
+            if style.has_field("font_color") {
+                colour_field(ui, "Font colour", &mut opts, "font_color", &style.font_color);
+            }
+            ui.end_row();
+            for (key, label, hint) in [
+                ("font_size", "Font size", "1.0"),
+                ("font_kerning", "Letter spacing", "1.0"),
+                ("font_interline_spacing", "Line spacing", "0"),
+                ("font_interword_spacing", "Word spacing", "0"),
+                ("font_vertical_shift", "Move text up/down", "0"),
+                ("font_stroke_width", "Outline width", "1.0"),
+            ]
+            .iter()
+            .filter(|(k, _, _)| style.has_field(k))
+            .collect::<Vec<_>>()
+            .chunks(2)
+            .flat_map(|c| c.iter().copied().chain(std::iter::once(&("", "", ""))))
+            {
+                if key.is_empty() {
+                    ui.end_row();
+                    continue;
+                }
+                number_field(ui, label, &mut opts, key, hint);
+            }
+            if style.has_field("season_text") {
+                field(ui, "Season text", |ui| {
+                    let hint = style.season_text_format.clone().unwrap_or_else(|| "Season {season_number}".into());
+                    text_field(ui, &mut opts.season_text_format, &hint, false, 190.0)
+                });
+            }
+            if style.has_field("episode_text") {
+                field(ui, "Episode text", |ui| {
+                    text_field(ui, &mut opts.episode_text_format, &style.episode_text_format, false, 190.0)
+                });
+            }
+            ui.end_row();
+            field(ui, "Title case", |ui| {
+                let label = |c: &str| match c {
+                    "" => format!("Style default ({})", style.font_case),
+                    "source" => "As written".to_string(),
+                    other => other[..1].to_uppercase() + &other[1..],
+                };
+                egui::ComboBox::from_id_salt("case").selected_text(label(&opts.font_case)).width(180.0).show_ui(ui, |ui| {
+                    for c in ["", "upper", "lower", "title", "source", "blank"] {
+                        ui.selectable_value(&mut opts.font_case, c.to_string(), label(c));
+                    }
+                });
+            });
+            ui.vertical(|ui| {
+                if style.has_field("hide_season_text") {
+                    switch(ui, &mut opts.hide_season_text, "Hide season text");
+                }
+                if style.has_field("hide_episode_text") {
+                    switch(ui, &mut opts.hide_episode_text, "Hide episode text");
+                }
+            });
+            ui.end_row();
+        });
+        muted(ui, "Text formats can use {season_number}, {episode_number}, {to_cardinal(episode_number)}, {series_name}…");
+
+        ui.add_space(10.0);
+        caps(ui, &format!("{} options", style.name));
+        if style.extras.is_empty() {
+            muted(ui, "This style has no extra options.");
+        }
+        egui::Grid::new("extras").num_columns(2).spacing(vec2(12.0, 8.0)).striped(false).show(ui, |ui| {
+            for ex in &style.extras {
+                let r = ui.label(RichText::new(&ex.name).size(13.0).color(SOFT));
+                let tip = format!("{}\n{}", ex.description, ex.tooltip);
+                r.on_hover_text(tip.trim());
+                let default = value_text(&ex.default);
+                let mut value = opts.values.get(&ex.identifier).cloned().unwrap_or_default();
+                match &ex.allowed_values {
+                    Some(allowed) if !allowed.is_empty() => {
+                        let shown = if value.is_empty() { format!("Default ({default})") } else { value.clone() };
+                        egui::ComboBox::from_id_salt(&ex.identifier).selected_text(shown).width(200.0).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut value, String::new(), format!("Default ({default})"));
+                            for a in allowed {
+                                let t = value_text(&Some(a.clone()));
+                                ui.selectable_value(&mut value, t.clone(), t);
+                            }
+                        });
+                    }
+                    _ => {
+                        text_field(ui, &mut value, if default.is_empty() { "Default" } else { &default }, false, 200.0);
+                    }
+                }
+                if value.is_empty() {
+                    opts.values.remove(&ex.identifier);
+                } else {
+                    opts.values.insert(ex.identifier.clone(), value);
+                }
+                ui.end_row();
+            }
+        });
+        if style.needs_logo {
+            ui.add_space(6.0);
+            muted(ui, "This style uses the series logo from Plex.");
+        }
+        if !style.uses_source_images {
+            muted(ui, "This style doesn't use the episode picture.");
+        }
+    });
+
+    if opts != before {
+        app.style_opts.insert(style.identifier.clone(), opts.clone());
+        if app.preview.lock().unwrap().file.is_some() {
+            app.preview_wanted = Some(Instant::now());
+        }
+    }
+
+    // buttons
+    ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+        ui.horizontal(|ui| {
+            let is_default = app.settings.default_style == style.identifier && app.settings.default_options == opts;
+            ui.add_enabled_ui(!is_default, |ui| {
+                if secondary(ui, if app.settings.default_style == style.identifier { "Save as default" } else { "Set as default style" })
+                    .clicked()
+                {
+                    app.settings.default_style = style.identifier.clone();
+                    app.settings.default_options = opts.clone();
+                    app.draft.default_style = style.identifier.clone();
+                    app.draft.default_options = opts.clone();
+                    match app.settings.save() {
+                        Ok(()) => app.toast(format!("{} is now the default style", style.name), true),
+                        Err(e) => app.toast(e, false),
+                    }
+                }
+            });
+            if primary(ui, "Apply to series…").clicked() {
+                app.apply_dialog = Some(BTreeSet::new());
+            }
+        });
+    });
+}
+
+fn colour_field(ui: &mut egui::Ui, label: &str, opts: &mut CardOptions, key: &str, default: &str) {
+    field(ui, label, |ui| {
+        ui.horizontal(|ui| {
+            let mut v = opts.values.get(key).cloned().unwrap_or_default();
+            let shown = if v.is_empty() { default.to_string() } else { v.clone() };
+            if let Some(c) = parse_colour(&shown) {
+                let mut rgb = [c.r(), c.g(), c.b()];
+                if ui.color_edit_button_srgb(&mut rgb).changed() {
+                    v = format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]);
+                }
+            }
+            text_field(ui, &mut v, default, false, 120.0);
+            if v.is_empty() {
+                opts.values.remove(key);
+            } else {
+                opts.values.insert(key.to_string(), v);
+            }
+        });
+    });
+}
+
+fn number_field(ui: &mut egui::Ui, label: &str, opts: &mut CardOptions, key: &str, hint: &str) {
+    field(ui, label, |ui| {
+        let mut v = opts.values.get(key).cloned().unwrap_or_default();
+        text_field(ui, &mut v, hint, false, 190.0);
+        if v.trim().is_empty() {
+            opts.values.remove(key);
+        } else {
+            opts.values.insert(key.to_string(), v.trim().to_string());
+        }
+    });
+}
+
+pub fn parse_colour(s: &str) -> Option<Color32> {
+    let s = s.trim();
+    if let Some(h) = s.strip_prefix('#') {
+        let v = u32::from_str_radix(h.get(..6)?, 16).ok()?;
+        return Some(Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8));
+    }
+    if let Some(inner) = s.strip_prefix("rgb(").or_else(|| s.strip_prefix("rgba(")) {
+        let p: Vec<f32> = inner.trim_end_matches(')').split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        if p.len() >= 3 {
+            return Some(Color32::from_rgb(p[0] as u8, p[1] as u8, p[2] as u8));
+        }
+    }
+    match s.to_lowercase().as_str() {
+        "white" => Some(Color32::WHITE),
+        "black" => Some(Color32::BLACK),
+        "crimson" => Some(Color32::from_rgb(220, 20, 60)),
+        "skyblue" => Some(Color32::from_rgb(135, 206, 235)),
+        "gold" => Some(Color32::from_rgb(255, 215, 0)),
+        "red" => Some(Color32::RED),
+        _ => None,
+    }
+}
+
+fn preview_source_name(app: &App) -> String {
+    match preview_episode(app) {
+        Some((s, e)) => format!("{} S{:02}E{:02}", s.title, e.season, e.episode),
+        None => "a sample picture".into(),
+    }
+}
+
+fn preview_episode(app: &App) -> Option<(crate::library::Series, crate::library::Episode)> {
+    let s = app.selected.as_ref().and_then(|k| app.lib.find(k))?;
+    let e = s.episodes.iter().find(|e| e.season > 0).or(s.episodes.first())?;
+    Some((s.clone(), e.clone()))
+}
+
+fn start_preview(app: &mut App, ctx: &egui::Context, style: &str, opts: &CardOptions) {
+    {
+        let mut pv = app.preview.lock().unwrap();
+        if pv.busy {
+            app.preview_wanted = Some(Instant::now());
+            return;
+        }
+        pv.busy = true;
+        pv.style = style.to_string();
+        pv.error = None;
+    }
+    app.preview_wanted = None;
+    let settings = app.settings.clone();
+    let (style, opts) = (style.to_string(), opts.clone());
+    let ep = if app.settings.plex_ready() { preview_episode(app) } else { None };
+    let slot = app.preview.clone();
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        let out = crate::paths::temp_dir().join(format!("preview-{}.jpg", style.replace(' ', "_")));
+        let r = engine::preview(&settings, &style, &opts, ep.as_ref().map(|(s, e)| (s, e)), &out);
+        let mut pv = slot.lock().unwrap();
+        pv.busy = false;
+        match r {
+            Ok(()) => pv.file = Some(out),
+            Err(e) => pv.error = Some(e),
+        }
+        ctx.request_repaint();
+    });
+}
+
+/// Re-render the preview a moment after the options stop changing
+fn debounce_preview(app: &mut App, ctx: &egui::Context) {
+    let Some(t) = app.preview_wanted else { return };
+    if t.elapsed() >= Duration::from_millis(800) && !app.preview.lock().unwrap().busy {
+        let style = app.style_sel.clone();
+        let opts = opts_for(app, &style);
+        start_preview(app, ctx, &style, &opts);
+    } else {
+        ctx.request_repaint_after(Duration::from_millis(200));
+    }
+}
+
+fn apply_dialog(app: &mut App, ctx: &egui::Context) {
+    let Some(mut chosen) = app.apply_dialog.clone() else { return };
+    let style = pipeline::style(&app.style_sel).unwrap().clone();
+    let mut open = true;
+    let mut apply = false;
+    egui::Window::new(format!("Use {} for…", style.name))
+        .open(&mut open)
+        .collapsible(false)
+        .default_size([420.0, 480.0])
+        .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .show(ctx, |ui| {
+            if app.lib.series.is_empty() {
+                muted(ui, "No series yet – refresh from Plex on the Library page.");
+                return;
+            }
+            ui.horizontal(|ui| {
+                if small_button(ui, "Select all").clicked() {
+                    chosen = app.lib.series.iter().map(|s| s.key.clone()).collect();
+                }
+                if small_button(ui, "Select none").clicked() {
+                    chosen.clear();
+                }
+            });
+            egui::ScrollArea::vertical().max_height(340.0).show(ui, |ui| {
+                for s in &app.lib.series {
+                    let mut on = chosen.contains(&s.key);
+                    if check(ui, &mut on, &s.title).changed() {
+                        if on {
+                            chosen.insert(s.key.clone());
+                        } else {
+                            chosen.remove(&s.key);
+                        }
+                    }
+                }
+            });
+            ui.add_space(6.0);
+            muted(ui, "Their cards are marked out of date and remade on the next run.");
+            ui.add_enabled_ui(!chosen.is_empty(), |ui| {
+                if primary(ui, &format!("Apply to {} series", chosen.len())).clicked() {
+                    apply = true;
+                }
+            });
+        });
+    if apply {
+        let opts = opts_for(app, &style.identifier);
+        let id = style.identifier.clone();
+        let keys = chosen.clone();
+        match Library::update(|l| {
+            for k in &keys {
+                let c = l.config.entry(k.clone()).or_default();
+                c.style = Some(id.clone());
+                c.options = Some(opts.clone());
+            }
+        }) {
+            Ok(lib) => {
+                app.lib = lib;
+                app.toast(format!("{} now used for {} series", style.name, keys.len()), true);
+            }
+            Err(e) => app.toast(e, false),
+        }
+        open = false;
+    }
+    app.apply_dialog = if open { Some(chosen) } else { None };
+}

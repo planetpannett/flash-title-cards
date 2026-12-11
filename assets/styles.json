@@ -1,0 +1,3979 @@
+[
+ {
+  "identifier": "anime",
+  "name": "Anime",
+  "module": "Anime",
+  "example": "anime.webp",
+  "creators": [
+   "/u/Recker_Man",
+   "CollinHeist",
+   "Reicha7"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Title card with all text aligned in the lower left of the image. Although it is referred to as the \"anime\" card style, the only Anime specific feature is the ability to add Kanji (Japanese) text above the title text.",
+  "font_file": "anime/Flanker Griffo.otf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {
+   "♡": "",
+   "☆": "",
+   "＊": "",
+   "✕": "x",
+   "♥": ""
+  },
+  "title_max_line_width": 25,
+  "title_max_line_count": 6,
+  "title_split_style": "bottom",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_stroke_color",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "kanji",
+   "kanji_color",
+   "kanji_font_size",
+   "kanji_stroke_color",
+   "kanji_stroke_width",
+   "kanji_vertical_shift",
+   "logo_file",
+   "logo_position",
+   "logo_size",
+   "omit_gradient",
+   "require_kanji",
+   "season_text",
+   "season_text_color",
+   "separator",
+   "source_file",
+   "stroke_color",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Stroke Color",
+    "identifier": "episode_stroke_color",
+    "description": "Color of the text stroke for the episode text",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Kanji Text",
+    "identifier": "kanji",
+    "description": "Japanese text placed above title text",
+    "tooltip": "Usually provided automatically when specifing a Japanese to Kanji Translation."
+   },
+   {
+    "name": "Kanji Vertical Shift",
+    "identifier": "kanji_vertical_shift",
+    "description": "Additional vertical offset to apply only to kanji text",
+    "tooltip": "Positive values shift the Kanji up, negative values shift Kanji down. Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Kanji Color",
+    "identifier": "kanji_color",
+    "description": "Color of the kanji text",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is #CFCFCF.",
+    "default": "#CFCFCF"
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the season and episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Logo Position",
+    "identifier": "logo_position",
+    "description": "Where to position a logo",
+    "tooltip": "Either top left, top right, bottom right to position the logo; or omit to not add the logo. Default is omit.",
+    "default": "omit",
+    "allowed_values": [
+     "top left",
+     "top right",
+     "bottom right",
+     "omit"
+    ]
+   },
+   {
+    "name": "Logo Size",
+    "identifier": "logo_size",
+    "description": "Scalar for how much to scale the size of the logo",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Gradient Omission",
+    "identifier": "omit_gradient",
+    "description": "Whether to omit the gradient overlay",
+    "tooltip": "Either True or False. If True, text may appear less legible on brighter images. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Require Kanji Text",
+    "identifier": "require_kanji",
+    "description": "Whether to require kanji text for card creation",
+    "tooltip": "Either True or False. If True, cards without Kanji will not be created. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Separator Character",
+    "identifier": "separator",
+    "description": "Character to separate season and episode text",
+    "tooltip": "Default is ·.",
+    "default": "·"
+   },
+   {
+    "name": "Stroke Text Color",
+    "identifier": "stroke_color",
+    "description": "Color of the text stroke",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Kanji Font Size",
+    "identifier": "kanji_font_size",
+    "description": "Font size of the kanji text",
+    "tooltip": "Number ≥0.0. Defaults to 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Kanji Stroke Color",
+    "identifier": "kanji_stroke_color",
+    "description": "Color of the stroke used on the Kanji text",
+    "tooltip": "Defaults to match the title stroke color."
+   },
+   {
+    "name": "Kanji Stroke Width",
+    "identifier": "kanji_stroke_width",
+    "description": "Stroke width used on the Kanji text",
+    "tooltip": "Number greater than 0. Defaults to 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "season_text_color",
+    "description": "Color of the season text and separator charactor",
+    "tooltip": "Default is to match the Episode Text Color."
+   }
+  ]
+ },
+ {
+  "identifier": "anime fade",
+  "name": "Anime Fade",
+  "module": "AnimeFade",
+  "example": "anime_fade.webp",
+  "creators": [
+   "/u/Recker_Man",
+   "CollinHeist",
+   "Reicha7",
+   "Yozora",
+   "drewstopherlee"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A functional mix of the Anime and Fade card types. This card is intended for use with older 4:3 aspect-ratio images/shows. Like with the Anime card type, Japanese text (kanji) can be added above the title text.",
+  "font_file": "anime/Flanker Griffo.otf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {
+   "♡": "",
+   "☆": "",
+   "＊": "",
+   "✕": "x",
+   "♥": ""
+  },
+  "title_max_line_width": 16,
+  "title_max_line_count": 6,
+  "title_split_style": "bottom",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "kanji",
+   "kanji_color",
+   "kanji_font_size",
+   "logo_file",
+   "logo_size",
+   "require_kanji",
+   "season_text",
+   "season_text_color",
+   "separator",
+   "source_file",
+   "text_position",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is rgb(163,163,163).",
+    "default": "rgb(163,163,163)"
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the season and episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "season_text_color",
+    "description": "Color of the season text and separator charactor",
+    "tooltip": "Default is to match the Episode Text Color."
+   },
+   {
+    "name": "Text Position",
+    "identifier": "text_position",
+    "description": "Where on the image to position the text",
+    "tooltip": "Either bottom or center. Default is bottom.",
+    "default": "bottom",
+    "allowed_values": [
+     "bottom",
+     "center"
+    ]
+   },
+   {
+    "name": "Separator Character",
+    "identifier": "separator",
+    "description": "Character to separate season and episode text",
+    "tooltip": "Default is ·.",
+    "default": "·"
+   },
+   {
+    "name": "Logo Size",
+    "identifier": "logo_size",
+    "description": "Scalar for how much to scale the size of the logo",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Kanji Color",
+    "identifier": "kanji_color",
+    "description": "Color of the kanji text",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Kanji Font Size",
+    "identifier": "kanji_font_size",
+    "description": "Font size of the kanji text",
+    "tooltip": "Number ≥0.0. Defaults to 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Require Kanji Text",
+    "identifier": "require_kanji",
+    "description": "Whether to require kanji text for card creation",
+    "tooltip": "Either True or False. If True, cards without Kanji will not be created. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "banner",
+  "name": "Banner",
+  "module": "Banner",
+  "example": "banner.webp",
+  "creators": [
+   "CollinHeist",
+   "Danny Beaton"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Cards of this type feature a solid-color banner at the bottom of the image, with all text directly on top of (or within) the banner. The banner and text can be recolored and resized.",
+  "font_file": "banner/Gill Sans Nova ExtraBold.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {
+   "(": "",
+   ")": ""
+  },
+  "title_max_line_width": 19,
+  "title_max_line_count": 3,
+  "title_split_style": "forced even",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "alternate_color",
+   "banner_color",
+   "banner_height",
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_font_size",
+   "episode_text_vertical_shift",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_banner",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "title_text",
+   "x_offset"
+  ],
+  "extras": [
+   {
+    "name": "Alternate Color",
+    "identifier": "alternate_color",
+    "description": "Color of the text that appears in the banner",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Banner Color",
+    "identifier": "banner_color",
+    "description": "Color of the banner",
+    "tooltip": "Defaults is to match the Font color."
+   },
+   {
+    "name": "Banner Height",
+    "identifier": "banner_height",
+    "description": "Height of the banner",
+    "tooltip": "Number between 0 and 1800. Default is 185. Unit is pixels.",
+    "default": 185
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Episode Text Vertical Shift",
+    "identifier": "episode_text_vertical_shift",
+    "description": "Vertical shift to apply to the episode text",
+    "tooltip": "Number between -1800 and 1800. Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Disable Banner",
+    "identifier": "hide_banner",
+    "description": "Whether to hide the banner",
+    "tooltip": "Either True or False. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Horizontal Offset",
+    "identifier": "x_offset",
+    "description": "How far from the edge the text should appear",
+    "tooltip": "Number between 0 and 3200. Default is 50. Unit is pixels.",
+    "default": 50
+   }
+  ]
+ },
+ {
+  "identifier": "calligraphy",
+  "name": "Calligraphy",
+  "module": "Calligraphy",
+  "example": "calligraphy.webp",
+  "creators": [
+   "CollinHeist",
+   "/u/Recker_Man"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Stylized Card featuring a prominent logo and all text in a hand-written calligraphy font. A subtle matte paper texture is applied to the image. Looks best when a blurred/grayscale style is utilized as the text and texture are more pronounced.",
+  "font_file": "calligraphy/SlashSignature.ttf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 20,
+  "title_max_line_count": 2,
+  "title_split_style": "forced even",
+  "episode_text_format": "Episode {titlecase(to_cardinal(episode_number))}",
+  "season_text_format": "Season {titlecase(to_cardinal(season_number))}",
+  "uses_source_images": true,
+  "needs_logo": true,
+  "fields": [
+   "add_texture",
+   "blur",
+   "card_file",
+   "deep_blur_if_unwatched",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "logo_file",
+   "logo_size",
+   "offset_titles",
+   "randomize_texture",
+   "season_text",
+   "separator",
+   "shadow_color",
+   "source_file",
+   "title_text",
+   "watched"
+  ],
+  "extras": [
+   {
+    "name": "Texture Toggle",
+    "identifier": "add_texture",
+    "description": "Whether to add the \"grain\" texture",
+    "tooltip": "Either True or False. Default is True.",
+    "default": "True",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Texture Randomization Toggle",
+    "identifier": "randomize_texture",
+    "description": "Whether to randomly reposition the texture overlay",
+    "tooltip": "Either True or False. Default is True.",
+    "default": "True",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is to match the Font color."
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0",
+    "default": 1.0
+   },
+   {
+    "name": "Offset Title Toggle",
+    "identifier": "offset_titles",
+    "description": "Whether to offset multi-line titles",
+    "tooltip": "Either True or False. If enabled, then multi-line titles will be adjusted so the second line hangs below the first. Default is True.",
+    "default": "True",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Separator Character",
+    "identifier": "separator",
+    "description": "Character to separate season and episode text",
+    "tooltip": "Default is -.",
+    "default": "-"
+   },
+   {
+    "name": "Shadow Color",
+    "identifier": "shadow_color",
+    "description": "Color of the text drop shadow",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Logo Size",
+    "identifier": "logo_size",
+    "description": "Scalar for how much to scale the size of the logo",
+    "tooltip": "Number >0.0. Default is 1.0",
+    "default": 1.0
+   },
+   {
+    "name": "Deep Blur Unwatched Toggle",
+    "identifier": "deep_blur_if_unwatched",
+    "description": "Whether to apply a stronger blur to unwatched Episodes",
+    "tooltip": "Either True or False. Applies a more spoiler-free blurring if a Blur style is used and the Episode is unwatched. Default is True.",
+    "default": "True",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "cascade",
+  "name": "Cascade",
+  "module": "Cascade",
+  "example": "cascade.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A card type which features an adjustable number of cascading outlines of text. The color, count, and visual styling of the cascading text can all be adjusted with extras.",
+  "font_file": "cascade/SpockEssAlt1.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 20,
+  "title_max_line_count": 4,
+  "title_split_style": "bottom",
+  "episode_text_format": "E{episode_number}",
+  "season_text_format": "S{season_number}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "allow_kanji_episode_text",
+   "alt_text",
+   "alt_text_color",
+   "blur",
+   "card_file",
+   "cascade_alphas",
+   "cascade_count",
+   "cascade_cropping",
+   "cascade_fill_color",
+   "cascade_outline_color",
+   "cascade_width",
+   "enable_glass",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "glass_color",
+   "glass_edge_color",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "italicize_title_text",
+   "season_text",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Alternate Text Format",
+    "identifier": "alt_text",
+    "description": "Text to display above the title",
+    "tooltip": "Can be literal text (.e.g My Series), or a format string (e.g. {series_name}) to dynamically adjust the text. Set as empty quotes to remove. Default is {series_name.upper()}.",
+    "default": "{series_name.upper()}"
+   },
+   {
+    "name": "Alterate Text Color",
+    "identifier": "alt_text_color",
+    "description": "Color of the alterate text",
+    "tooltip": "Defaults to the Episode Text Color."
+   },
+   {
+    "name": "Cascade Text Count",
+    "identifier": "cascade_count",
+    "description": "How many cascades of text to create",
+    "tooltip": "Number between 0 and 25. Default is 2.",
+    "default": 2
+   },
+   {
+    "name": "Cascade Transparencies",
+    "identifier": "cascade_alphas",
+    "description": "How transparent to make the cascading text",
+    "tooltip": "See the documentation for details. Default is 66,/2.",
+    "default": "66,/2"
+   },
+   {
+    "name": "Cascade Cropping",
+    "identifier": "cascade_cropping",
+    "description": "How much to crop out of the cascading text",
+    "tooltip": "See the documentation for details. Default is 66,/2.",
+    "default": "66,/2"
+   },
+   {
+    "name": "Cascade Text Fill Color",
+    "identifier": "cascade_fill_color",
+    "description": "Color to fill the cascading text with",
+    "tooltip": "Default is transparent.",
+    "default": "transparent"
+   },
+   {
+    "name": "Cascade Text Outline Color",
+    "identifier": "cascade_outline_color",
+    "description": "Color to outline the cascading text with",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Cascade Text Outline Width",
+    "identifier": "cascade_width",
+    "description": "How wide to make the outline of the cascade text",
+    "tooltip": "Number between 0 and 50. Default is 5. Unit is pixels.",
+    "default": 5
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the season and episode text",
+    "tooltip": "Default is to match the Font color."
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the season and episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Glass Toggle",
+    "identifier": "enable_glass",
+    "description": "Whether to draw background glass behind all text",
+    "tooltip": "Either True or False to disable the glass. Default is True.",
+    "default": "True",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Glass Color",
+    "identifier": "glass_color",
+    "description": "Color of the background glass",
+    "tooltip": "Default is rgba(0,0,0,0.3).",
+    "default": "rgba(0,0,0,0.3)"
+   },
+   {
+    "name": "Glass Edge Color",
+    "identifier": "glass_edge_color",
+    "description": "Color of the edge of the background glass",
+    "tooltip": "Default is rgba(12,12,12,0.4).",
+    "default": "rgba(12,12,12,0.4)"
+   },
+   {
+    "name": "Italicize Title Text",
+    "identifier": "italicize_title_text",
+    "description": "Whether to italicize the title text",
+    "tooltip": "Either True or False. Only works when using the default Font. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Allow Kanji in Episode Text",
+    "identifier": "allow_kanji_episode_text",
+    "description": "Permit kanji characters in the episode text",
+    "tooltip": "Either True or False. If True then an alternate font is used which correctly displays Kanji characters; it is recommended to set the Episode Text Format to {kanji} . Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "comic book",
+  "name": "Comic Book",
+  "module": "ComicBook",
+  "example": "comic book.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Title card styled after a comic book page. The top and bottom of the card can each be individually colored, toggled, and angled.",
+  "font_file": "comic_book/cc-wild-words-bold-italic.ttf",
+  "font_color": "black",
+  "font_case": "upper",
+  "font_replacements": {
+   "é": "e",
+   "É": "E"
+  },
+  "title_max_line_width": 32,
+  "title_max_line_count": 2,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "banner_fill_color",
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_box_fill_color",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_index_banner",
+   "hide_season_text",
+   "hide_title_banner",
+   "index_banner_shift",
+   "index_text_position",
+   "index_text_rotation_angle",
+   "season_text",
+   "source_file",
+   "text_box_edge_color",
+   "text_box_fill_color",
+   "title_banner_shift",
+   "title_text",
+   "title_text_rotation_angle"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Index Text Position",
+    "identifier": "index_text_position",
+    "description": "Position of the index text on the top of the image",
+    "tooltip": "Either left, middle, or right. Default is left.",
+    "default": "left",
+    "allowed_values": [
+     "left",
+     "middle",
+     "right"
+    ]
+   },
+   {
+    "name": "Index Text Box Fill Color",
+    "identifier": "episode_text_box_fill_color",
+    "description": "Fill color of the text box for the episode text",
+    "tooltip": "Default is to match the Title Text Box Fill Color."
+   },
+   {
+    "name": "Title Text Box Fill Color",
+    "identifier": "text_box_fill_color",
+    "description": "Fill color of the text box for the title text",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Index Text Rotation Angle",
+    "identifier": "index_text_rotation_angle",
+    "description": "Rotation of the index text",
+    "tooltip": "Can be any number, or specified like random[lower, upper] for a random angle between lower and upper to be chosen. Positive angles are tilted down, negative tilted up. Default is -4.0. Unit is degrees.",
+    "default": -4.0
+   },
+   {
+    "name": "Index Banner Vertical Shift",
+    "identifier": "index_banner_shift",
+    "description": "Additional vertical shift to apply to the index text banner",
+    "tooltip": "Negative values shift the banner up, positive values shift the banner down. Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Hide Index Banner",
+    "identifier": "hide_index_banner",
+    "description": "Whether to hide the index text banner",
+    "tooltip": "Either True or False. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Text Box Edge Color",
+    "identifier": "text_box_edge_color",
+    "description": "Edge color of all text boxes",
+    "tooltip": "Default is to match the Font color."
+   },
+   {
+    "name": "Title Text Rotation Angle",
+    "identifier": "title_text_rotation_angle",
+    "description": "Rotation of the title text",
+    "tooltip": "Can be any number, or specified like random[lower, upper] for a random angle between lower and upper to be chosen. Positive angles are tilted down, negative tilted up. Default is -4.0. Unit is degrees.",
+    "default": -4.0
+   },
+   {
+    "name": "Title Banner Vertical Shift",
+    "identifier": "title_banner_shift",
+    "description": "Additional vertical shift to apply to the title text banner",
+    "tooltip": "Negative values shift the banner up, positive values shift the banner down. Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Hide Title Banner",
+    "identifier": "hide_title_banner",
+    "description": "Whether to hide the title text banner",
+    "tooltip": "Either True or False. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Banner Fill Color",
+    "identifier": "banner_fill_color",
+    "description": "Fill color for both the title and episode text banners",
+    "tooltip": "Default is rgba(235,73,69,0.6).",
+    "default": "rgba(235,73,69,0.6)"
+   }
+  ]
+ },
+ {
+  "identifier": "cutout",
+  "name": "Cutout",
+  "module": "Cutout",
+  "example": "cutout.webp",
+  "creators": [
+   "/u/Phendrena",
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": false,
+  "description": "Title card featuring a solid color overlaying the source image. Episode text cuts out the overlay to reveal the underlying source image.",
+  "font_file": "olivier/Montserrat-Bold.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 34,
+  "title_max_line_count": 3,
+  "title_split_style": "bottom",
+  "episode_text_format": "{to_cardinal(episode_number)}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "blur_edges",
+   "blur_profile",
+   "card_file",
+   "cutout_vertical_shift",
+   "episode_text",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "overlay_color",
+   "overlay_transparency",
+   "source_file",
+   "title_horizontal_shift",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Overlay Color",
+    "identifier": "overlay_color",
+    "description": "Color of the solid overlay to cut text out of",
+    "tooltip": "This color does not support transparency. Use the Overlay Transparency extra for that. Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Overlay Transparency",
+    "identifier": "overlay_transparency",
+    "description": "How transparent to make the overlay color.",
+    "tooltip": "Number between 0.0 and 1.0. Default is 0.0 (no transparency).",
+    "default": 0.0
+   },
+   {
+    "name": "Edge Blurring",
+    "identifier": "blur_edges",
+    "description": "Whether to blur the edges of the number cutout",
+    "tooltip": "Either True or False. If True, then the cutout of the episode text is blurred. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Blur Profile",
+    "identifier": "blur_profile",
+    "description": "How to blur the edges of the number cutout",
+    "tooltip": "Blur formatted as {radius}x{sigma}. Higher {sigma} values has the effect of a \"stronger\" blur. Default is 0x30.",
+    "default": "0x30"
+   },
+   {
+    "name": "Cutout Vertical Shift",
+    "identifier": "cutout_vertical_shift",
+    "description": "Additional vertical shift to apply to the cutout",
+    "tooltip": "Number between -1800 and 1800. Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Title Horizontal Shift",
+    "identifier": "title_horizontal_shift",
+    "description": "Horizontal shift to apply to the title text",
+    "tooltip": "Number between -3200 and 3200. Default is 0. Unit is pixels.",
+    "default": 0
+   }
+  ]
+ },
+ {
+  "identifier": "dictionary",
+  "name": "Dictionary",
+  "module": "Dictionary",
+  "example": "dictionary.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Card type designed to resemble a dictionary entry/definition. These cards feature a background rectangle, a \"word\" which defaults to the series name in lowercase, a \"label\" which is the episode title, and a \"definition\" which is the episode description. This card is designed to automatically pull the episode description from TMDb, if possible.",
+  "font_file": "dictionary/Mencken-Std-Text-Extra-Bold.otf",
+  "font_color": "white",
+  "font_case": "lower",
+  "font_replacements": {},
+  "title_max_line_width": 30,
+  "title_max_line_count": 1,
+  "title_split_style": "bottom",
+  "episode_text_format": ": {episode_number}",
+  "season_text_format": "{season_number}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "background_color",
+   "background_rounding_radius",
+   "blur",
+   "card_file",
+   "definition_color",
+   "definition_line_limit",
+   "definition_size",
+   "definition_text",
+   "definition_text_language",
+   "episode_text",
+   "font_color",
+   "font_file",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "italicize_definition",
+   "position",
+   "quote_definition",
+   "season_text",
+   "separator",
+   "shadow_color",
+   "shadow_definition",
+   "source_file",
+   "title_text",
+   "word_color",
+   "word_size",
+   "word_text"
+  ],
+  "extras": [
+   {
+    "name": "Background Color",
+    "identifier": "background_color",
+    "description": "Color of the background rectangle",
+    "tooltip": "Default is rgba(12,12,12,0.8).",
+    "default": "rgba(12,12,12,0.8)"
+   },
+   {
+    "name": "Background Rounding Radius",
+    "identifier": "background_rounding_radius",
+    "description": "Radius of the background rounded corners",
+    "tooltip": "Value between 0 and 200.Default is 35. Unit is pixels.",
+    "default": 35
+   },
+   {
+    "name": "Definition Text",
+    "identifier": "definition_text",
+    "description": "Text to display as the definition",
+    "tooltip": "Extended text to diplay below the word and label text. The default is {episode_description}, which means the episode description will be pulled from TMDb (if available). Disable this by specifying \"\".",
+    "default": "{episode_description}"
+   },
+   {
+    "name": "Definition Text Language",
+    "identifier": "definition_text_language",
+    "description": "Language of the episode description to query.",
+    "tooltip": "The language name of the description to utilize. Check the documentation or logs for the list of available language names. Default is English.",
+    "default": "English"
+   },
+   {
+    "name": "Definition Color",
+    "identifier": "definition_color",
+    "description": "Color of the definition text",
+    "tooltip": "Default is to match the Font color."
+   },
+   {
+    "name": "Definition Font Size",
+    "identifier": "definition_size",
+    "description": "Size adjustment for the definition text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Definition Line Limit",
+    "identifier": "definition_line_limit",
+    "description": "Maximum number of lines to display for the definition text",
+    "tooltip": "Number between 1 and 24. Descriptions longer than this many lines will be truncated. Default is 4.",
+    "default": 4
+   },
+   {
+    "name": "Italicize Definition Toggle",
+    "identifier": "italicize_definition",
+    "description": "Whether to italicize the definition text",
+    "tooltip": "Either True or False. Default is True.",
+    "default": "True",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Quote Definition Toggle",
+    "identifier": "quote_definition",
+    "description": "Whether to add quotes around the definition text",
+    "tooltip": "Either True or False. Default is True.",
+    "default": "True",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Position",
+    "identifier": "position",
+    "description": "Position of the definition text",
+    "tooltip": "X and Y coordinates to position the bottom left corner of the text container. Default is +100+100 - i.e. 100 pixels from the left and 100 pixels from the bottom.",
+    "default": "+100+100"
+   },
+   {
+    "name": "Separator Character",
+    "identifier": "separator",
+    "description": "Character to separate the title from the index text",
+    "tooltip": "Default is , .",
+    "default": ", "
+   },
+   {
+    "name": "Shadow Color",
+    "identifier": "shadow_color",
+    "description": "Color of the word text drop shadow",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Shadow Definition",
+    "identifier": "shadow_definition",
+    "description": "Definition of the word text drop shadow",
+    "tooltip": "Shadow definition string. See documentation for more details. Default is 95x4+7+7.",
+    "default": "95x4+7+7"
+   },
+   {
+    "name": "Word Text",
+    "identifier": "word_text",
+    "description": "Text to display as the word",
+    "tooltip": "Default is the series name in lowercase - i.e. {series_name.lower()}.",
+    "default": "{series_name.lower()}"
+   },
+   {
+    "name": "Word Text Color",
+    "identifier": "word_color",
+    "description": "Color of the word text",
+    "tooltip": "Default is to match the Font color."
+   },
+   {
+    "name": "Word Text Font Size",
+    "identifier": "word_size",
+    "description": "Size adjustment for the word text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   }
+  ]
+ },
+ {
+  "identifier": "divider",
+  "name": "Divider",
+  "module": "Divider",
+  "example": "divider.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A simple title card featuring the title and index text separated by a vertical divider. This card allows the text to be positioned at various points around the image. Text on this image is unobtrusive, and is intended for shorter titles.",
+  "font_file": "anime/Flanker Griffo.otf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {
+   "♡": "",
+   "☆": "",
+   "✕": "x"
+  },
+  "title_max_line_width": 18,
+  "title_max_line_count": 4,
+  "title_split_style": "bottom",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "divider_color",
+   "divider_width",
+   "episode_text",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "stroke_color",
+   "text_gravity",
+   "text_position",
+   "title_text",
+   "title_text_position"
+  ],
+  "extras": [
+   {
+    "name": "Text Gravity",
+    "identifier": "text_gravity",
+    "description": "Alignment of the index text (relative to itself)",
+    "tooltip": "Either center, east, or west. Default is based on the specified Title Text Position (i.e. left is west; right is east)."
+   },
+   {
+    "name": "Text Stroke Color",
+    "identifier": "stroke_color",
+    "description": "Color to use for the text stroke",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Title Text Side",
+    "identifier": "title_text_position",
+    "description": "Which side the title text should be positioned relative to the index text",
+    "tooltip": "Either left, or right. Default is left.",
+    "default": "left"
+   },
+   {
+    "name": "Text Position",
+    "identifier": "text_position",
+    "description": "Where on the image to position the text",
+    "tooltip": "Either upper left, upper right, right, lower right, lower left, or left. Default is lower right.",
+    "default": "lower right"
+   },
+   {
+    "name": "Divider Color",
+    "identifier": "divider_color",
+    "description": "Color of the divider bar between text",
+    "tooltip": "Default is to match the Font color."
+   },
+   {
+    "name": "Divider Width",
+    "identifier": "divider_width",
+    "description": "Width of the divider bar",
+    "tooltip": "Value greater than 0. Default is 7. Unit is pixels.",
+    "default": "7"
+   }
+  ]
+ },
+ {
+  "identifier": "fade",
+  "name": "Fade",
+  "module": "Fade",
+  "example": "fade.webp",
+  "creators": [
+   "Yozora",
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Modification of the Standard style that is intended to be used for 4:3 aspect-ratio source images. A logo can also be placed above the title text.",
+  "font_file": "standard/Sequel-Neue.otf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {
+   "[": "(",
+   "]": ")",
+   "(": "[",
+   ")": "]",
+   "―": "-",
+   "…": "...",
+   "“": "\""
+  },
+  "title_max_line_width": 13,
+  "title_max_line_count": 5,
+  "title_split_style": "top",
+  "episode_text_format": "EPISODE {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "logo_file",
+   "logo_size",
+   "season_text",
+   "separator",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to use for the episode text",
+    "tooltip": "Default is rgb(163, 163, 163).",
+    "default": "rgb(163, 163, 163)"
+   },
+   {
+    "name": "Logo Size",
+    "identifier": "logo_size",
+    "description": "How much to scale the size of the logo",
+    "tooltip": "Number >0.0. Default is 1.0.",
+    "default": 1.0
+   }
+  ]
+ },
+ {
+  "identifier": "formula 1",
+  "name": "Formula 1",
+  "module": "FormulaOne",
+  "example": "formula.webp",
+  "creators": [
+   "CollinHeist",
+   "/u/heeisenbeerg"
+  ],
+  "supports_custom_fonts": false,
+  "supports_custom_seasons": true,
+  "description": "Title Card designed for displaying race details for Formula 1.  The intention is that a custom seeason title of the relevant country/flag (e.g. japanese) is set, and then the appropriate flag will automatically be selected. This card type is not widely applicable for non-F1 Series.",
+  "font_file": "formula/Formula1-Bold.otf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 40,
+  "title_max_line_count": 1,
+  "title_split_style": "bottom",
+  "episode_text_format": "ROUND {season_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "airdate",
+   "blur",
+   "card_file",
+   "country",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "flag",
+   "font_color",
+   "font_file",
+   "font_size",
+   "frame_year",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "race",
+   "season_text",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Country",
+    "identifier": "country",
+    "description": "Which flag to utilize on the Title Card",
+    "tooltip": "One of Abu Dhabi, Australian, Austrian, Azerbaijan, Bahrain, Belgian, British, Canadian, Chinese, Dutch, Hungarian, Italian, Japanese, Las Vegas, Mexican, Miami, Monaco, Qatar, Sao Paulo, Saudi Arabian, Singapore, Spanish, United Arab Emirates, or United States. By default this is parsed from the season title."
+   },
+   {
+    "name": "Race Name",
+    "identifier": "race",
+    "description": "Name of the race",
+    "tooltip": "Default is Grand Prix.",
+    "default": "Grand Prix"
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0",
+    "default": 1.0
+   },
+   {
+    "name": "Flag",
+    "identifier": "flag",
+    "description": "Flag file to use on the left frame of the card",
+    "tooltip": "Path to the flag frame file. If omitted, the flag is determined by the specified country."
+   },
+   {
+    "name": "Frame Year",
+    "identifier": "frame_year",
+    "description": "Which frame year to utilize",
+    "tooltip": "Default is the year the Episode aired - or, if that is not available, 2026."
+   }
+  ]
+ },
+ {
+  "identifier": "frame",
+  "name": "Frame",
+  "module": "Frame",
+  "example": "frame.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Title card styled to look like a Polaroid photo. The placement and color of the season and episode text can be adjusted via extras.",
+  "font_file": "frame/guess-sans-medium.otf",
+  "font_color": "rgb(80, 80, 80)",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 31,
+  "title_max_line_count": 2,
+  "title_split_style": "bottom",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_position",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Position",
+    "identifier": "episode_text_position",
+    "description": "Position of the episode text relative to the title text",
+    "tooltip": "Either left, surround, or right. Default is surround.",
+    "default": "surround"
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to use for the episode text",
+    "tooltip": "Default is rgb(80, 80, 80).",
+    "default": "rgb(80, 80, 80)"
+   }
+  ]
+ },
+ {
+  "identifier": "graph",
+  "name": "Graph",
+  "module": "Graph",
+  "example": "graph.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": false,
+  "description": "A title card similiar to the Shape card, but features a bar \"graph\" or progress bar which can be used to indicate total series progress. The progress is parsed from the Episode Text, which defaults to \"{episode_number} / {season_episode_max}\" to display the progress within each season.",
+  "font_file": "inset/HelveticaNeue-BoldItalic.ttf",
+  "font_color": "rgb(247, 247, 247)",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 35,
+  "title_max_line_count": 3,
+  "title_split_style": "top",
+  "episode_text_format": "{episode_number} / {season_episode_max}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "fill_scale",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "graph_background_color",
+   "graph_color",
+   "graph_inset",
+   "graph_radius",
+   "graph_text_font_size",
+   "graph_width",
+   "grayscale",
+   "hide_episode_text",
+   "omit_gradient",
+   "percentage",
+   "source_file",
+   "text_position",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Graph Background Color",
+    "identifier": "graph_background_color",
+    "description": "Background color of the graph",
+    "tooltip": "Default is rgba(140,140,140,0.5).",
+    "default": "rgba(140,140,140,0.5)"
+   },
+   {
+    "name": "Graph Color",
+    "identifier": "graph_color",
+    "description": "Color of the filled-in portion of the graph",
+    "tooltip": "Default is rgb(99,184,255).",
+    "default": "rgb(99,184,255)"
+   },
+   {
+    "name": "Graph Inset",
+    "identifier": "graph_inset",
+    "description": "How far to inset the graph from the edges",
+    "tooltip": "Number between 0.0 and 1800. Default is 75. Unit is pixels.",
+    "default": 75
+   },
+   {
+    "name": "Graph Radius",
+    "identifier": "graph_radius",
+    "description": "Radius of the graph",
+    "tooltip": "Number between 50 and 900. Default is 175. Unit is pixels.",
+    "default": 175
+   },
+   {
+    "name": "Graph Text Font Size",
+    "identifier": "graph_text_font_size",
+    "description": "Size adjustment for the graph text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Graph Width",
+    "identifier": "graph_width",
+    "description": "The width of the graph",
+    "tooltip": "Number between 2 and the graph radius. Default is 25. Unit is pixels.",
+    "default": 25
+   },
+   {
+    "name": "Fill Scale",
+    "identifier": "fill_scale",
+    "description": "Scale for how wide the filled graph should appear",
+    "tooltip": "Number between 0.0 and 1.0. Default is 0.6.",
+    "default": 0.6
+   },
+   {
+    "name": "Gradient Omission",
+    "identifier": "omit_gradient",
+    "description": "Whether to omit the gradient overlay",
+    "tooltip": "Either True or False. If True, text may appear less legible on brighter images. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Text Position",
+    "identifier": "text_position",
+    "description": "Where on the image to position the graph and text",
+    "tooltip": "Either upper left, upper right, left, right, lower left, or lower right. Default is lower left.",
+    "default": "lower left",
+    "allowed_values": [
+     "upper left",
+     "upper right",
+     "left",
+     "right",
+     "lower left",
+     "lower right"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "inset",
+  "name": "Inset",
+  "module": "Inset",
+  "example": "inset.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A title card in which the season and episode text is inset into (and appears to \"cut out\") the title text.",
+  "font_file": "star_wars/HelveticaNeue.ttc",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 20,
+  "title_max_line_count": 3,
+  "title_split_style": "bottom",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "omit_gradient",
+   "season_text",
+   "separator",
+   "source_file",
+   "title_text",
+   "transparency"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is crimson.",
+    "default": "crimson"
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Separator Character",
+    "identifier": "separator",
+    "description": "Character to separate season and episode text",
+    "tooltip": "Default is -.",
+    "default": "-"
+   },
+   {
+    "name": "Inset Text Transparency",
+    "identifier": "transparency",
+    "description": "How transparent to make inset text.",
+    "tooltip": "Number between 0.0 and 1.0. Default is 1.0 (not transparent).",
+    "default": 1.0
+   },
+   {
+    "name": "Gradient Omission",
+    "identifier": "omit_gradient",
+    "description": "Whether to omit the gradient overlay",
+    "tooltip": "Either True or False. If True, text may appear less legible on brighter images. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "landscape",
+  "name": "Landscape",
+  "module": "Landscape",
+  "example": "landscape.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": false,
+  "description": "Title-centric title cards that do not feature any text except a title. These cards are intended for landscape-centric images. A bounding box around the title text can be added and adjusted via extras.",
+  "font_file": "landscape/Geometos.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 15,
+  "title_max_line_count": 5,
+  "title_split_style": "top",
+  "episode_text_format": "",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "add_bounding_box",
+   "blur",
+   "blur_box",
+   "box_adjustments",
+   "box_blur_profile",
+   "box_color",
+   "box_width",
+   "card_file",
+   "darken",
+   "darken_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "rounding_radius",
+   "shadow_color",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Box Toggle",
+    "identifier": "add_bounding_box",
+    "description": "Whether to add a bounding box around the title text",
+    "tooltip": "Either True, or False. Default is True.",
+    "default": "True",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Box Color",
+    "identifier": "box_color",
+    "description": "Color of the bounding box around the title text",
+    "tooltip": "Default is to match the Font color."
+   },
+   {
+    "name": "Box Adjustments",
+    "identifier": "box_adjustments",
+    "description": "Manual adjustments to the bounds of the bounding box",
+    "tooltip": "Specifiy as {top} {right} {bottom} {left} - e.g. -20 10 0 5. Positive values move that face out, negative values move the face in. Default is 0 0 0 0. Unit is pixels.",
+    "default": "0 0 0 0"
+   },
+   {
+    "name": "Box Width",
+    "identifier": "box_width",
+    "description": "Thickness of the bounding box",
+    "tooltip": "Number >0. Default is 10. Unit is pixels.",
+    "default": 10
+   },
+   {
+    "name": "Box Blurring",
+    "identifier": "blur_box",
+    "description": "Whether to blur behind the bounding box",
+    "tooltip": "Either True or False. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Box Rounding Radius",
+    "identifier": "rounding_radius",
+    "description": "Radius of the rounded corners",
+    "tooltip": "Value between 0 and 500.Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Blur Profile",
+    "identifier": "blur_profile",
+    "description": "How to blur the area behind the bounding box",
+    "tooltip": "Blur formatted as {radius}x{sigma}. Higher {sigma} values has the effect of a \"stronger\" blur. Default is 0x12.",
+    "default": "0x12"
+   },
+   {
+    "name": "Image Darkening",
+    "identifier": "darken",
+    "description": "Whether to dark all or parts of the image",
+    "tooltip": "Either all to darken the entire image, box to darken only the bounding box, or False to notdarken the image at all. This is to improve text legibility on very bright images. Default is box.",
+    "default": "box",
+    "allowed_values": [
+     "all",
+     "box",
+     "False"
+    ]
+   },
+   {
+    "name": "Darken Color",
+    "identifier": "darken_color",
+    "description": "Color to use for image darkening",
+    "tooltip": "Default is #00000030.",
+    "default": "#00000030"
+   },
+   {
+    "name": "Shadow Color",
+    "identifier": "shadow_color",
+    "description": "Color of the text drop shadow.",
+    "tooltip": "Default is black.",
+    "default": "black"
+   }
+  ]
+ },
+ {
+  "identifier": "logo",
+  "name": "Logo",
+  "module": "Logo",
+  "example": "logo.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Variation of the Standard title card featuring a central logo. This card is intended to be used for very \"spoilery\" series, such as Reality TV shows. The background of this card can either be a solid color or an image. If a background image is desired, it is recommended to use an Art Un/Watched Style.",
+  "font_file": "standard/Sequel-Neue.otf",
+  "font_color": "#EBEBEB",
+  "font_case": "upper",
+  "font_replacements": {
+   "[": "(",
+   "]": ")",
+   "(": "[",
+   ")": "]",
+   "―": "-",
+   "…": "..."
+  },
+  "title_max_line_width": 32,
+  "title_max_line_count": 2,
+  "title_split_style": "bottom",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": false,
+  "needs_logo": true,
+  "fields": [
+   "background",
+   "blur",
+   "blur_only_image",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "episode_text_vertical_shift",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "logo_file",
+   "logo_horizontal_shift",
+   "logo_size",
+   "logo_vertical_shift",
+   "omit_gradient",
+   "season_text",
+   "separator",
+   "source_file",
+   "stroke_color",
+   "title_text",
+   "use_background_image"
+  ],
+  "extras": [
+   {
+    "name": "Logo Size",
+    "identifier": "logo_size",
+    "description": "How much to scale the size of the logo",
+    "tooltip": "Number >0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Logo Horizontal Shift",
+    "identifier": "logo_horizontal_shift",
+    "description": "Horizontal shift to apply to the logo",
+    "tooltip": "Positive values to shift the logo left, negative values shift it right. Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Logo Vertical Shift",
+    "identifier": "logo_vertical_shift",
+    "description": "Vertical shift to apply to the logo",
+    "tooltip": "Positive values to shift the logo down, negative values shift it up. Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is #CFCFCF.",
+    "default": "#CFCFCF"
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the season and episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Episode Text Vertical Shift",
+    "identifier": "episode_text_vertical_shift",
+    "description": "Additional vertical shift to apply to the episode text.",
+    "tooltip": "Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Background Color",
+    "identifier": "background",
+    "description": "Background color to use behind the logo",
+    "tooltip": "Ignored if a background image is used. Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Separator Character",
+    "identifier": "separator",
+    "description": "Character to separate season and episode text",
+    "tooltip": "Default is •.",
+    "default": "•"
+   },
+   {
+    "name": "Background Image Enabling",
+    "identifier": "use_background_image",
+    "description": "Whether to use a background image (not color)",
+    "tooltip": "Either True, or False. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Stroke Text Color",
+    "identifier": "stroke_color",
+    "description": "Color to use for the text stroke",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Gradient Omission",
+    "identifier": "omit_gradient",
+    "description": "Whether to omit the gradient overlay",
+    "tooltip": "Either True or False. If True, text may appear less legible on brighter images. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Blur Image Only",
+    "identifier": "blur_only_image",
+    "description": "Whether to only blur the background image",
+    "tooltip": "Either True or False. If True, the logo is not blurred. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "marvel",
+  "name": "Marvel",
+  "module": "Marvel",
+  "example": "marvel.webp",
+  "creators": [
+   "CollinHeist",
+   "RedHeadJedi"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Card type styled to match RedHeadJedi's MCU poster set. These cards feature a white border on the outer edges, with all text on the bottom of the image.",
+  "font_file": "marvel/Qualion ExtraBold.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 25,
+  "title_max_line_count": 1,
+  "title_split_style": "bottom",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "border_color",
+   "border_size",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_location",
+   "fit_text",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_border",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "text_box_color",
+   "text_box_height",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Border Color",
+    "identifier": "border_color",
+    "description": "Color of the border",
+    "tooltip": "Color of the left/top/right borders. Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Border Size",
+    "identifier": "border_size",
+    "description": "Size of the border",
+    "tooltip": "Value greater than 0. Default is 55. Unit is pixels.",
+    "default": 55
+   },
+   {
+    "name": "Border Toggle",
+    "identifier": "hide_border",
+    "description": "Whether to hide the left/top/right borders",
+    "tooltip": "Whether to Either True or False. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is #C9C9C9.",
+    "default": "#C9C9C9"
+   },
+   {
+    "name": "Episode Text Location",
+    "identifier": "episode_text_location",
+    "description": "Where to position the episode text.",
+    "tooltip": "Either compact to put the text directly next to the title text; or fixed to put the text on the outer edges of the text box. Default is fixed.",
+    "default": "fixed",
+    "allowed_values": [
+     "compact",
+     "fixed"
+    ]
+   },
+   {
+    "name": "Fit Text",
+    "identifier": "fit_text",
+    "description": "Whether to dynamically adjust the font size.",
+    "tooltip": "Whether to scale the font size so that text always fits in the bounds of the text box. Either True or False. Default is True.",
+    "default": "True",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Text Box Color",
+    "identifier": "text_box_color",
+    "description": "Color of the (bottom) text box.",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Text Box Height",
+    "identifier": "text_box_height",
+    "description": "Height of the (bottom) text box.",
+    "tooltip": "Default is 200. Unit is pixels.",
+    "default": 200
+   }
+  ]
+ },
+ {
+  "identifier": "music",
+  "name": "Music",
+  "module": "Music",
+  "example": "music.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": false,
+  "description": "Card design inspired by a music player featuring an adjustable timeline, media control buttons, and player. The type of \"album\" artwork that is displayed above the title and timeline can be adjusted via extras. The timeline can be randomized for each Card, used as a progress bar for the season or Series, or manually set. The individual media controls can also be toggled and recolored via extras.",
+  "font_file": "music/Gotham-Bold.otf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 17,
+  "title_max_line_count": 4,
+  "title_split_style": "bottom",
+  "episode_text_format": "E{episode_number}",
+  "season_text_format": "S{season_number}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "add_controls",
+   "album_cover",
+   "album_size",
+   "blur",
+   "card_file",
+   "control_colors",
+   "draw_heart",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "heart_color",
+   "heart_stroke_color",
+   "hide_episode_text",
+   "hide_season_text",
+   "pause_or_play",
+   "percentage",
+   "player_color",
+   "player_inset",
+   "player_position",
+   "player_style",
+   "player_width",
+   "round_corners",
+   "season_text",
+   "source_file",
+   "subtitle",
+   "timeline_color",
+   "title_text",
+   "truncate_long_titles",
+   "watched"
+  ],
+  "extras": [
+   {
+    "name": "Player Style",
+    "identifier": "player_style",
+    "description": "Which style of the player to display",
+    "tooltip": "Either basic for no image at all, artwork to use the Series backdrop, logo to use the Series logo, or poster to use the Series poster. The default is logo.",
+    "default": "logo",
+    "allowed_values": [
+     "basic",
+     "artwork",
+     "logo",
+     "poster"
+    ]
+   },
+   {
+    "name": "Album Size",
+    "identifier": "album_size",
+    "description": "Scalar for how much to scale the size of the album image",
+    "tooltip": "Number >0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Album Image",
+    "identifier": "album_cover",
+    "description": "File to use for the album image",
+    "tooltip": "Full file path to utilize for the album image, or the name of the file within the Series source directory. If omitted, the relevant image from the indicated player style is used."
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is to match the Font color."
+   },
+   {
+    "name": "Player Inset",
+    "identifier": "player_inset",
+    "description": "How far to inset the player from the edges",
+    "tooltip": "Number between 0 and 1200. Default is 75. Unit is pixels.",
+    "default": 75
+   },
+   {
+    "name": "Player Background Color",
+    "identifier": "player_color",
+    "description": "Background color of the player",
+    "tooltip": "Default is rgba(0,0,0,0.50).",
+    "default": "rgba(0,0,0,0.50)"
+   },
+   {
+    "name": "Player Width",
+    "identifier": "player_width",
+    "description": "Width of the player",
+    "tooltip": "Number between 400 (600 if the controls are enabled) and 3000. Default is 900. Unit is pixels.",
+    "default": 900
+   },
+   {
+    "name": "Control Toggle",
+    "identifier": "add_controls",
+    "description": "Whether to display the media controls",
+    "tooltip": "Either True or False. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Control Colors",
+    "identifier": "control_colors",
+    "description": "Color of the media control elements",
+    "tooltip": "Set of five space-separated colors for the controls, applied to elements from the left-to-right. An individual element can be removed if the color is transparent. Default is white white white white white.",
+    "default": "white white white white white"
+   },
+   {
+    "name": "Pause or Play Icon",
+    "identifier": "pause_or_play",
+    "description": "Which icon to display in the media controls",
+    "tooltip": "Either pause, play, or watched to use the watched status of the Episode (watched for pause, unwatched for play). Default is play.",
+    "default": "play",
+    "allowed_values": [
+     "pause",
+     "play",
+     "watched"
+    ]
+   },
+   {
+    "name": "Timeline Fill Percentage",
+    "identifier": "percentage",
+    "description": "Filled percentage of the timeline",
+    "tooltip": "Can be a number (e.g. 0.3 for 30% filled) between 0.0 and 1.0, random to randomize the filled percentage, or a format string for how to calculate the percentage (e.g. {episode_number / season_episode_max} to calculate as a percentage of the season). Default is random.",
+    "default": "random"
+   },
+   {
+    "name": "Player Position",
+    "identifier": "player_position",
+    "description": "Where to position the player on the image",
+    "tooltip": "Either left, middle, or right. Default is left.",
+    "default": "left",
+    "allowed_values": [
+     "left",
+     "middle",
+     "right"
+    ]
+   },
+   {
+    "name": "Album Subtitle",
+    "identifier": "subtitle",
+    "description": "Text to display below the title",
+    "tooltip": "Can be literal text (e.g. My Series), or a format string (e.g. {series_name}) to dynamically adjust the text. Set as {\"\"} to omit. Default is {series_name}.",
+    "default": "{series_name}"
+   },
+   {
+    "name": "Timeline Color",
+    "identifier": "timeline_color",
+    "description": "Color of the filled timeline",
+    "tooltip": "Default is rgb(29,185,84).",
+    "default": "rgb(29,185,84)"
+   },
+   {
+    "name": "Heart Toggle",
+    "identifier": "draw_heart",
+    "description": "Whether to draw the heart",
+    "tooltip": "Either True or False. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Heart Fill Color",
+    "identifier": "heart_color",
+    "description": "Color to fill the heart with",
+    "tooltip": "Default is transparent.",
+    "default": "transparent"
+   },
+   {
+    "name": "Heart Stroke Color",
+    "identifier": "heart_stroke_color",
+    "description": "Color to use for the outline of the heart",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Long Line Truncation",
+    "identifier": "truncate_long_titles",
+    "description": "Whether and how to truncate very long titles",
+    "tooltip": "Either a number >0, or False. If a number, then titles are cut off after that many lines; if False, then titles are not cut off. Default is 3.",
+    "default": 3
+   },
+   {
+    "name": "Round Album Corners Toggle",
+    "identifier": "round_corners",
+    "description": "Whether to round the corners of the album image",
+    "tooltip": "Either True or False. Rounding corners is fairly CPU intensive and will slow down Card creation. Default is True.",
+    "default": "True",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "negative space",
+  "name": "Negative Space",
+  "module": "NegativeSpace",
+  "example": "negative_space.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": false,
+  "description": "Card type featuring a large, prominent numeral on the side of the image with overlapping title text. The color of the numeral is inverted where the two texts overlap, showing the title in the negative space. All text can be recolored or adjusted independently via extras.",
+  "font_file": "negative_space/Futura.ttc",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 14,
+  "title_max_line_count": 5,
+  "title_split_style": "top",
+  "episode_text_format": "{episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "episode_text_horizontal_offset",
+   "episode_text_vertical_offset",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "source_file",
+   "text_side",
+   "title_text",
+   "title_text_horizontal_offset"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the season and episode text",
+    "tooltip": "Default is to match the Font color."
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the season and episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Episode Text Horizontal Shift",
+    "identifier": "episode_text_horizontal_offset",
+    "description": "Additional horizontal shift to apply to the episode text.",
+    "tooltip": "Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Episode Text Vertical Shift",
+    "identifier": "episode_text_vertical_offset",
+    "description": "Additional vertical shift to apply to the episode text.",
+    "tooltip": "Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Text Side",
+    "identifier": "text_side",
+    "description": "Which side to add all text to",
+    "tooltip": "Either left, right, or random (to randomize for each Card). Default is left.",
+    "default": "left"
+   },
+   {
+    "name": "Title Text Horizontal Shift",
+    "identifier": "title_text_horizontal_offset",
+    "description": "Additional horizontal shift to apply to the title text.",
+    "tooltip": "Default is 0. Unit is pixels.",
+    "default": 0
+   }
+  ]
+ },
+ {
+  "identifier": "notification",
+  "name": "Notification",
+  "module": "Notification",
+  "example": "notification.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Card type featuring two compact rectangular frames styled to resemble a notification prompt. These frames can be resized, positioned, and colored with extras.",
+  "font_file": "music/Gotham-Bold.otf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 28,
+  "title_max_line_count": 4,
+  "title_split_style": "bottom",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "box_adjustments",
+   "card_file",
+   "edge_color",
+   "edge_width",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "episode_text_vertical_shift",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "glass_color",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "position",
+   "season_text",
+   "separator",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Edge Color",
+    "identifier": "edge_color",
+    "description": "Color of the edge of each notification box",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Edge Width",
+    "identifier": "edge_width",
+    "description": "How wide to make the edge coloring",
+    "tooltip": "Number >0. Default is 5. Unit is pixels.",
+    "default": 5
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the season and episode text",
+    "tooltip": "Default is to match the Font color."
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the season and episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Episode Text Vertical Shift",
+    "identifier": "episode_text_vertical_shift",
+    "description": "Additional vertical shift to apply to the season and episode text.",
+    "tooltip": "Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Notification Background Color",
+    "identifier": "glass_color",
+    "description": "Background color of both text boxes",
+    "tooltip": "Default is rgba(0,0,0,0.50).",
+    "default": "rgba(0,0,0,0.50)"
+   },
+   {
+    "name": "Notification Position",
+    "identifier": "position",
+    "description": "Where to position the notifications",
+    "tooltip": "Either left or right. Default is right.",
+    "default": "right"
+   },
+   {
+    "name": "Notification Box Adjustments",
+    "identifier": "box_adjustments",
+    "description": "Adjustments to the bounds of the notification",
+    "tooltip": "Specifiy as {top} {right} {bottom} {left} - e.g. -20 10 0 5. Positive values move that face out, negative values move the face in. Default is 0 0 0 0. Unit is pixels.",
+    "default": "0 0 0 0"
+   },
+   {
+    "name": "Separator Character",
+    "identifier": "separator",
+    "description": "Character that separates the season and episode text",
+    "tooltip": "Default is -.",
+    "default": "-"
+   }
+  ]
+ },
+ {
+  "identifier": "olivier",
+  "name": "Olivier",
+  "module": "Olivier",
+  "example": "olivier.webp",
+  "creators": [
+   "/u/Olivier_286",
+   "CollinHeist",
+   "Yozora"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Title card with left-aligned title and episode text. This card is structurally very similar to the Star Wars card except it does not feature the star overlay.",
+  "font_file": "olivier/Montserrat-Bold.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 16,
+  "title_max_line_count": 5,
+  "title_split_style": "top",
+  "episode_text_format": "EPISODE {to_cardinal(episode_number)}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "episode_text_vertical_shift",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "gradient_type",
+   "grayscale",
+   "hide_episode_text",
+   "omit_gradient",
+   "source_file",
+   "stroke_color",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Episode Text Vertical Shift",
+    "identifier": "episode_text_vertical_shift",
+    "description": "Vertical offset to apply to the episode text",
+    "tooltip": "Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Text Stroke Color",
+    "identifier": "stroke_color",
+    "description": "Color to use for the text stroke",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Gradient Omission",
+    "identifier": "omit_gradient",
+    "description": "Whether to omit the gradient overlay",
+    "tooltip": "Either True or False. If True, text may appear less legible on brighter images. Default is True.",
+    "default": "True",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Gradient Type",
+    "identifier": "gradient_type",
+    "description": "The type of gradient to overlay",
+    "tooltip": "Either original, improved, or a custom ImageMagick command to create a gradient image which starts with command:. See documentation for more details. Default is improved.",
+    "default": "improved"
+   }
+  ]
+ },
+ {
+  "identifier": "overline",
+  "name": "Overline",
+  "module": "Overline",
+  "example": "overline.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Simple Title Card with title and episode text at the bottom of image, and a thin line positioned above (or below) the title text. The line (and episode text) can be repositioned and colored separately.",
+  "font_file": "overline/HelveticaNeueMedium.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 30,
+  "title_max_line_count": 2,
+  "title_split_style": "bottom",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_line",
+   "hide_season_text",
+   "line_color",
+   "line_position",
+   "line_width",
+   "omit_gradient",
+   "season_text",
+   "separator",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is to match the Font color."
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the season and episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Line Color",
+    "identifier": "line_color",
+    "description": "Color of the line",
+    "tooltip": "Default is to match the episode text or Font color."
+   },
+   {
+    "name": "Line Position",
+    "identifier": "line_position",
+    "description": "Position of the line and episode text",
+    "tooltip": "Either top or bottom. Default is top.",
+    "default": "top",
+    "allowed_values": [
+     "top",
+     "bottom"
+    ]
+   },
+   {
+    "name": "Line Width",
+    "identifier": "line_width",
+    "description": "Thickness of the line",
+    "tooltip": "Thickness of the line. Default is 9. Unit is pixels.",
+    "default": 9
+   },
+   {
+    "name": "Line Toggle",
+    "identifier": "hide_line",
+    "description": "Whether to hide the line completely",
+    "tooltip": "Either True or False. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Separator Character",
+    "identifier": "separator",
+    "description": "Character to separate season and episode text",
+    "tooltip": "Default is -.",
+    "default": "-"
+   },
+   {
+    "name": "Gradient Omission",
+    "identifier": "omit_gradient",
+    "description": "Whether to omit the gradient overlay",
+    "tooltip": "Either True or False. If True, text may appear less legible on brighter images. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "poster",
+  "name": "Poster",
+  "module": "Poster",
+  "example": "poster.webp",
+  "creators": [
+   "/u/battleoflight",
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": false,
+  "description": "Title card featuring a vertical poster with a starry background, originally designed for the Gundam series. This card is designed for vertical Source Images, and you will likely need to manually download and specify a poster as a Source Image.",
+  "font_file": "poster_card/Amuro.otf",
+  "font_color": "#FFFFFF",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 16,
+  "title_max_line_count": 5,
+  "title_split_style": "top",
+  "episode_text_format": "Ep. {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_size",
+   "grayscale",
+   "hide_episode_text",
+   "logo_file",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is to match the Font color."
+   }
+  ]
+ },
+ {
+  "identifier": "roman numeral",
+  "name": "Roman Numeral",
+  "module": "RomanNumeral",
+  "example": "roman.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Imageless title cards featuring large roman numerals indicating the episode or absolute episode number just behind the title. Season text, if enabled, is placed at deterministic, but randomly selected locations around the roman numerals.",
+  "font_file": "roman/flanker-griffo.otf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 26,
+  "title_max_line_count": 5,
+  "title_split_style": "top",
+  "episode_text_format": "{episode_number}",
+  "season_text_format": null,
+  "uses_source_images": false,
+  "needs_logo": false,
+  "fields": [
+   "background",
+   "blur",
+   "card_file",
+   "episode_text",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_size",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "roman_numeral_color",
+   "season_text",
+   "season_text_color",
+   "season_text_size",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Background Color",
+    "identifier": "background",
+    "description": "Color of the background",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Roman Numeral Color",
+    "identifier": "roman_numeral_color",
+    "description": "Color of the roman numerals",
+    "tooltip": "Default is #AE2317.",
+    "default": "#AE2317"
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "season_text_color",
+    "description": "Color of the season text",
+    "tooltip": "Default is rgb(200, 200, 200).",
+    "default": "rgb(200, 200, 200)"
+   },
+   {
+    "name": "Season Text Size",
+    "identifier": "season_text_size",
+    "description": "Size adjustment for the season text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   }
+  ]
+ },
+ {
+  "identifier": "score",
+  "name": "Score",
+  "module": "Score",
+  "example": "score.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Card type which prominently features the title in the center top or bottom of the image, and the season and episode text in one (or more) of the corners. All text is drawn with a drop shadow for better legibility. Extras can be used to adjust the positions and colors of all the text.",
+  "font_file": "negative_space/Futura.ttc",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 20,
+  "title_max_line_count": 3,
+  "title_split_style": "bottom",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": "Season {season_number}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "episode_text_horizontal_offset",
+   "episode_text_vertical_offset",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "label_placement",
+   "omit_gradient",
+   "placement",
+   "season_text",
+   "season_text_color",
+   "source_file",
+   "stroke_color",
+   "title_text",
+   "title_text_horizontal_offset",
+   "variation"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the season and episode text",
+    "tooltip": "Either a single color or two space-separated colors to separately color the text and number (in that order). Default is to match the Font color."
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the season and episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Episode Text Horizontal Shift",
+    "identifier": "episode_text_horizontal_offset",
+    "description": "Additional horizontal shift to apply to the episode text.",
+    "tooltip": "Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Episode Text Vertical Shift",
+    "identifier": "episode_text_vertical_offset",
+    "description": "Additional vertical shift to apply to the episode text.",
+    "tooltip": "Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "season_text_color",
+    "description": "Color of the season text",
+    "tooltip": "Either a single color or two space-separated colors to separately color the text and number (in that order). Defaults to the episode text color."
+   },
+   {
+    "name": "Stroke Color",
+    "identifier": "stroke_color",
+    "description": "Color of the shadow/stroke",
+    "tooltip": "Defaults to black.",
+    "default": "black"
+   },
+   {
+    "name": "Title Text Horizontal Shift",
+    "identifier": "title_text_horizontal_offset",
+    "description": "Additional horizontal shift to apply to the title text.",
+    "tooltip": "Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Label Placement",
+    "identifier": "label_placement",
+    "description": "Where to position the season/episode label relative to the number",
+    "tooltip": "Either above, below or random to randomly select a placement. Default is above.",
+    "default": "above",
+    "allowed_values": [
+     "above",
+     "below",
+     "random"
+    ]
+   },
+   {
+    "name": "Text Placement",
+    "identifier": "placement",
+    "description": "Position of all text",
+    "tooltip": "Either top, bottom, or random to randomly select a placement. Default is bottom.",
+    "default": "bottom",
+    "allowed_values": [
+     "top",
+     "bottom",
+     "random"
+    ]
+   },
+   {
+    "name": "Variation",
+    "identifier": "variation",
+    "description": "Which variation of text arrangement to use",
+    "tooltip": "Either left to have the season and episode text on the left side of the image; right to have it on the right; surround to have the text on either side; or random to randomly select a variation. Default is surround.",
+    "default": "surround",
+    "allowed_values": [
+     "left",
+     "surround",
+     "right",
+     "random"
+    ]
+   },
+   {
+    "name": "Remove Gradient",
+    "identifier": "omit_gradient",
+    "description": "Whether to omit the gradient overlay",
+    "tooltip": "Either True or False. If True, text may appear less legible on brighter images. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "shape",
+  "name": "Shape",
+  "module": "Shape",
+  "example": "shape.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A title card featuring a customizable shape which surrounds the text. The shape itself, along with the text are completely customizable in color, size, and position.",
+  "font_file": "shape/Golca Extra Bold.ttf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 32,
+  "title_max_line_count": 3,
+  "title_split_style": "top",
+  "episode_text_format": "{episode_number}.",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "hide_shape",
+   "italicize_season_text",
+   "omit_gradient",
+   "season_text",
+   "season_text_color",
+   "season_text_font_size",
+   "season_text_position",
+   "shape",
+   "shape_color",
+   "shape_inset",
+   "shape_size",
+   "shape_stroke_color",
+   "shape_stroke_width",
+   "shape_width",
+   "source_file",
+   "stroke_color",
+   "text_position",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Season Text Color",
+    "identifier": "season_text_color",
+    "description": "Color of the season text",
+    "tooltip": "Defaults to matching the shape color."
+   },
+   {
+    "name": "Hide Shape",
+    "identifier": "hide_shape",
+    "description": "Whether to hide the shape",
+    "tooltip": "Either True or False. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Italicize Season Text",
+    "identifier": "italicize_season_text",
+    "description": "Whether to italicize the season text",
+    "tooltip": "Either True or False. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Season Text Font Size",
+    "identifier": "season_text_font_size",
+    "description": "Size adjustment for the season text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Season Text Position",
+    "identifier": "season_text_position",
+    "description": "Where to position the season text relative to the title text",
+    "tooltip": "Either above or below. Default is below.",
+    "default": "below",
+    "allowed_values": [
+     "above",
+     "below"
+    ]
+   },
+   {
+    "name": "Shape",
+    "identifier": "shape",
+    "description": "Which shape to add to the image",
+    "tooltip": "Either circle, diamond, square, down triangle, or up triangle. Can also be randomized by specifying as random[shape1, shape2, etc.] - i.e. random[circle, diamond] to randomly select one of those shapes. Default is diamond.",
+    "default": "diamond"
+   },
+   {
+    "name": "Shape Color",
+    "identifier": "shape_color",
+    "description": "Color of the shape",
+    "tooltip": "Default is skyblue.",
+    "default": "skyblue"
+   },
+   {
+    "name": "Shape Inset",
+    "identifier": "shape_inset",
+    "description": "How far to inset the shape from the edges",
+    "tooltip": "Number between 0 and 1800. Default is 75. Unit is pixels.",
+    "default": 75
+   },
+   {
+    "name": "Shape Size",
+    "identifier": "shape_size",
+    "description": "How much to scale the length of the shape",
+    "tooltip": "Number ≥0.3. Values greater than 1.0 will increase the size of the shape; values less than 1.0 will decrease it. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Shape Width",
+    "identifier": "shape_width",
+    "description": "Width of the shape",
+    "tooltip": "Number >0. Default is 10. Unit is pixels.",
+    "default": 10
+   },
+   {
+    "name": "Shape Stroke Width",
+    "identifier": "shape_stroke_width",
+    "description": "Width of the stroke around the shape",
+    "tooltip": "Number ≥0.0. Default is 0.0 (no stroke). Unit is pixels.",
+    "default": 0.0
+   },
+   {
+    "name": "Shape Stroke Color",
+    "identifier": "shape_stroke_color",
+    "description": "Color of the shape stroke",
+    "tooltip": "Only visible if the shape stroke width is greater than 0. Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Stroke Text Color",
+    "identifier": "stroke_color",
+    "description": "Color to use for the text stroke",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Text Position",
+    "identifier": "text_position",
+    "description": "Where on the image to position the text",
+    "tooltip": "Either upper left, upper right, left, right, lower left, or lower right. Default is lower left.",
+    "default": "lower left",
+    "allowed_values": [
+     "upper left",
+     "upper right",
+     "left",
+     "right",
+     "lower left",
+     "lower right"
+    ]
+   },
+   {
+    "name": "Gradient Omission",
+    "identifier": "omit_gradient",
+    "description": "Whether to omit the gradient overlay",
+    "tooltip": "Either True or False. If True, text may appear less legible on brighter images. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "skeleton crew",
+  "name": "Skeleton Crew",
+  "module": "SkeletonCrew",
+  "example": "skeleton_crew.webp",
+  "creators": [
+   "Supremicus"
+  ],
+  "supports_custom_fonts": false,
+  "supports_custom_seasons": true,
+  "description": "Title card intended for the \"Star Wars: Skeleton Crew\" series with matching custom fonts to create the shows text and borders just like the shows logo. Customizable color and episode text color with the ability to change the vertical position.",
+  "font_file": "skeleton_crew/SkeletonCrew.otf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {
+   "_": "",
+   "~": "",
+   "@": "at",
+   "*": "",
+   "{": "(",
+   "}": ")",
+   "&": "and"
+  },
+  "title_max_line_width": 20,
+  "title_max_line_count": 4,
+  "title_split_style": "top",
+  "episode_text_format": "EPISODE {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "font_color",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "outline_color",
+   "outline_width",
+   "season_text",
+   "separator",
+   "source_file",
+   "stroke_color",
+   "title_text",
+   "vertical_position"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to use for the episode text",
+    "tooltip": "Default is transparent.",
+    "default": "transparent"
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the season and episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Outline Color",
+    "identifier": "outline_color",
+    "description": "Color of the outline border",
+    "tooltip": "Default is to match the title color."
+   },
+   {
+    "name": "Outline Width",
+    "identifier": "outline_width",
+    "description": "Width of the outline border",
+    "tooltip": "Number >0. Default is 16. Unit is pixels.",
+    "default": 16
+   },
+   {
+    "name": "Separator Character",
+    "identifier": "separator",
+    "description": "Character to separate season and episode text",
+    "tooltip": "Default is •.",
+    "default": "•"
+   },
+   {
+    "name": "Stroke Color",
+    "identifier": "stroke_color",
+    "description": "Color of the stroke used for the title text",
+    "tooltip": "Default is transparent (no stroke).",
+    "default": "transparent"
+   },
+   {
+    "name": "Text Vertical Position",
+    "identifier": "vertical_position",
+    "description": "Position of all text",
+    "tooltip": "Either top, center, bottom, or random to randomly select a position. Default is bottom.",
+    "default": "bottom"
+   }
+  ]
+ },
+ {
+  "identifier": "standard",
+  "name": "Standard",
+  "module": "Standard",
+  "example": "standard.webp",
+  "creators": [
+   "/u/UniversalPolymath",
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "The most \"generic\" type of title card. This card features center-aligned season, episode, and title text.",
+  "font_file": "standard/Sequel-Neue.otf",
+  "font_color": "#EBEBEB",
+  "font_case": "upper",
+  "font_replacements": {
+   "[": "(",
+   "]": ")",
+   "(": "[",
+   ")": "]",
+   "―": "-",
+   "…": "...",
+   "“": "\""
+  },
+  "title_max_line_width": 32,
+  "title_max_line_count": 4,
+  "title_split_style": "bottom",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "episode_text_stroke_color",
+   "episode_text_vertical_shift",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "omit_gradient",
+   "season_text",
+   "separator",
+   "source_file",
+   "stroke_color",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is #CFCFCF.",
+    "default": "#CFCFCF"
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Episode Text Stroke Color",
+    "identifier": "episode_text_stroke_color",
+    "description": "Color of the text stroke for the episode text",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Episode Text Vertical Shift",
+    "identifier": "episode_text_vertical_shift",
+    "description": "Additional vertical shift to apply to the episode text.",
+    "tooltip": "Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Stroke Text Color",
+    "identifier": "stroke_color",
+    "description": "Color to use for the title text stroke",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Separator Character",
+    "identifier": "separator",
+    "description": "Character to separate season and episode text",
+    "tooltip": "Default is •.",
+    "default": "•"
+   },
+   {
+    "name": "Gradient Omission",
+    "identifier": "omit_gradient",
+    "description": "Whether to omit the gradient overlay",
+    "tooltip": "Either True or False. If True, text may appear less legible on brighter images. Default is False.",
+    "default": "False",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "star wars",
+  "name": "Star Wars",
+  "module": "StarWars",
+  "example": "star wars.webp",
+  "creators": [
+   "/u/Olivier_286",
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": false,
+  "description": "Title cards intended for Star Wars (or really any space-themed) shows. Similar to the Olivier title card, these cards feature left-aligned title and episode text A star-filled gradient overlay is applied to the Source Image.",
+  "font_file": "star_wars/Monstice-Base.ttf",
+  "font_color": "#DAC960",
+  "font_case": "upper",
+  "font_replacements": {
+   "Ō": "O",
+   "ō": "o"
+  },
+  "title_max_line_width": 16,
+  "title_max_line_count": 5,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the season and episode text",
+    "tooltip": "Default is #AB8630.",
+    "default": "#AB8630"
+   }
+  ]
+ },
+ {
+  "identifier": "striped",
+  "name": "Striped",
+  "module": "Striped",
+  "example": "striped.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Cards featuring a solid color overlay with stripes of rectangles \"cut\" out to expose the underlying image. By default the stripes are randomly placed and sized, but this can be adjusted with an extra. The position of the text can also be adjusted to any of the four corners.",
+  "font_file": "shape/Golca Bold Italic.ttf",
+  "font_color": "black",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 35,
+  "title_max_line_count": 3,
+  "title_split_style": "bottom",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "angle",
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "episode_text_vertical_shift",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "inset",
+   "inter_stripe_spacing",
+   "overlay_color",
+   "polygons",
+   "season_text",
+   "separator",
+   "source_file",
+   "text_position",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Stripe Angle",
+    "identifier": "angle",
+    "description": "Angle of the stripes",
+    "tooltip": "Value between 45 and 135. 90 is straight up. Default is 79.5. Unit is degrees.",
+    "default": 79.5
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is crimson.",
+    "default": "crimson"
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the season and episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Episode Text Vertical Shift",
+    "identifier": "episode_text_vertical_shift",
+    "description": "How many pixels to offset the episode text by",
+    "tooltip": "Number between -1800 and 1800. Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Stripe Inset",
+    "identifier": "inset",
+    "description": "How far to inset the start and end of the stripes",
+    "tooltip": "Number between 0 and 1600. Default is 50. Unit is pixels.",
+    "default": 50
+   },
+   {
+    "name": "Inter-stripe Spacing",
+    "identifier": "inter_stripe_spacing",
+    "description": "Spacing between stripes",
+    "tooltip": "Number between 0 and 800. Default is 8. Unit is pixels.",
+    "default": 8
+   },
+   {
+    "name": "Overlay Color",
+    "identifier": "overlay_color",
+    "description": "Color of the overlay",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Stripe Definition",
+    "identifier": "polygons",
+    "description": "Format for the size and order of the stripes",
+    "tooltip": "See the documentation for details. Default is random[ssmmmlll].",
+    "default": "random[ssmmmlll]"
+   },
+   {
+    "name": "Separator Character",
+    "identifier": "separator",
+    "description": "Character that separates the season and episode text",
+    "tooltip": "Default is  - .",
+    "default": " - "
+   },
+   {
+    "name": "Text Position",
+    "identifier": "text_position",
+    "description": "Position of the text on the image",
+    "tooltip": "Either upper left, upper right, lower left, or lower right. Default is lower left.",
+    "default": "lower left"
+   }
+  ]
+ },
+ {
+  "identifier": "textless",
+  "name": "Textless",
+  "module": "Textless",
+  "example": "textless.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": false,
+  "supports_custom_seasons": false,
+  "description": "A card completely devoid of all text. This card is intended to easily enable users to have TCM manage non-TCM-created cards, as well as apply style modifiers (like blurring and grayscale) to images.",
+  "font_file": "standard/Sequel-Neue.otf",
+  "font_color": "",
+  "font_case": "blank",
+  "font_replacements": {},
+  "title_max_line_width": 999,
+  "title_max_line_count": 1,
+  "title_split_style": "bottom",
+  "episode_text_format": "",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "grayscale",
+   "source_file"
+  ],
+  "extras": []
+ },
+ {
+  "identifier": "tinted frame",
+  "name": "Tinted Frame",
+  "module": "TintedFrame",
+  "example": "tinted frame.webp",
+  "creators": [
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Title card featuring a rectangular frame with blurred content on the outside of the frame, and unblurred content within. The frame and all text can be recolored via extras. Which type of content is displayed in the top, middle, and bottom of the frame can also be adjusted independently.",
+  "font_file": "tinted_frame/Galey Semi Bold.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 42,
+  "title_max_line_count": 2,
+  "title_split_style": "even",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": true,
+  "fields": [
+   "blur",
+   "blur_edges",
+   "bottom_element",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font",
+   "episode_text_font_size",
+   "episode_text_vertical_shift",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "frame_color",
+   "frame_width",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "index_text_horizontal_shift",
+   "logo_file",
+   "logo_size",
+   "logo_vertical_shift",
+   "middle_element",
+   "season_text",
+   "separator",
+   "shadow_color",
+   "source_file",
+   "title_horizontal_shift",
+   "title_text",
+   "top_element"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the season and episode text",
+    "tooltip": "Default is to match the Font color."
+   },
+   {
+    "name": "Episode Text Font",
+    "identifier": "episode_text_font",
+    "description": "Font to use for the season and episode text",
+    "tooltip": "This can be just a file name if the font file is in the Series' source directory, {font_file} to match the Font used for the title text, or a full path to the font file."
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the season and episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Episode Text Horizontal Shift",
+    "identifier": "index_text_horizontal_shift",
+    "description": "Horizontal shift for the season and episode text",
+    "tooltip": "Number between -1600 and 1600. Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Episode Text Vertical Shift",
+    "identifier": "episode_text_vertical_shift",
+    "description": "Vertical shift of the season and episode text",
+    "tooltip": "Number between -1800 and 1800. Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Title Text Horizontal Shift",
+    "identifier": "title_horizontal_shift",
+    "description": "Horizontal shift of the title text",
+    "tooltip": "Number between -1600 and 1600. Default is 0. Unit is pixels.",
+    "default": 0
+   },
+   {
+    "name": "Separator Character",
+    "identifier": "separator",
+    "description": "Character that separates the season and episode text",
+    "tooltip": "Default is -.",
+    "default": "-"
+   },
+   {
+    "name": "Frame Color",
+    "identifier": "frame_color",
+    "description": "Color of the frame edges",
+    "tooltip": "Can be any color or randomized like random[color0, color1, ...]  to select a randomly specified color. If randomly selecting, colors MUST be comma-separated with a space (, ) and any rgb() colors cannot have spaces. Default is to match the Font color."
+   },
+   {
+    "name": "Frame Width",
+    "identifier": "frame_width",
+    "description": "Width of the frame",
+    "tooltip": "Number between 0 and 1600. Default is 5. Unit is pixels.",
+    "default": 5
+   },
+   {
+    "name": "Top Element",
+    "identifier": "top_element",
+    "description": "Which element to display on the top of the frame",
+    "tooltip": "Either index to display the season and episode text, logo to display the logo, omit to not display anything, or title to display the title text. Default is title.",
+    "default": "title",
+    "allowed_values": [
+     "index",
+     "logo",
+     "omit",
+     "title"
+    ]
+   },
+   {
+    "name": "Middle Element",
+    "identifier": "middle_element",
+    "description": "Which element to display in the middle of the frame",
+    "tooltip": "Either logo to display the logo, or omit to not display anything. Default is omit.",
+    "default": "omit",
+    "allowed_values": [
+     "logo",
+     "omit"
+    ]
+   },
+   {
+    "name": "Bottom Element",
+    "identifier": "bottom_element",
+    "description": "Which element to display on the bottom of the frame",
+    "tooltip": "Either index to display the season and episode text, logo to display the logo, omit to not display anything, or title to display the title text. Default is index.",
+    "default": "index",
+    "allowed_values": [
+     "index",
+     "logo",
+     "omit",
+     "title"
+    ]
+   },
+   {
+    "name": "Logo Size",
+    "identifier": "logo_size",
+    "description": "Scalar for how much to scale the size of the logo element",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Logo Vertical Shift",
+    "identifier": "logo_vertical_shift",
+    "description": "Vertical shift to apply to the logo",
+    "tooltip": "Number between -1800 and 1800. Positive values to shift the logo down, negative values to shift it up. Unit is pixels. Default is 0.0.",
+    "default": 0.0
+   },
+   {
+    "name": "Edge Blurring",
+    "identifier": "blur_edges",
+    "description": "Whether to blur the edges around the frame",
+    "tooltip": "Either True or False. Default is True.",
+    "default": "True",
+    "allowed_values": [
+     "True",
+     "False"
+    ]
+   },
+   {
+    "name": "Shadow Color",
+    "identifier": "shadow_color",
+    "description": "Color of the drop shadow.",
+    "tooltip": "Default is black.",
+    "default": "black"
+   }
+  ]
+ },
+ {
+  "identifier": "tinted glass",
+  "name": "Tinted Glass",
+  "module": "TintedGlass",
+  "example": "tinted glass.webp",
+  "creators": [
+   "/u/RaceDebriefF1",
+   "CollinHeist"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Card type featuring a darkened and blurred rounded rectangle surrounding the title and episode text. By default, these cards also feature the name of the series in the episode text.",
+  "font_file": "star_wars/HelveticaNeue-Bold.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 24,
+  "title_max_line_count": 3,
+  "title_split_style": "bottom",
+  "episode_text_format": "{series_name} | S{season_number} E{episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "box_adjustments",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_position",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "glass_color",
+   "grayscale",
+   "hide_episode_text",
+   "rounding_radius",
+   "source_file",
+   "title_text",
+   "vertical_adjustment"
+  ],
+  "extras": [
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color to utilize for the episode text",
+    "tooltip": "Default is rgb(198, 226, 255).",
+    "default": "rgb(198, 226, 255)"
+   },
+   {
+    "name": "Episode Text Position",
+    "identifier": "episode_text_position",
+    "description": "Position of the episode text relative to the title text",
+    "tooltip": "Either left, center, or right. Default is center.",
+    "default": "center"
+   },
+   {
+    "name": "Glass Adjustments",
+    "identifier": "box_adjustments",
+    "description": "Manual adjustments to the bounds of the glass",
+    "tooltip": "Specified as {top} {right} {bottom} {left}; e.g. -20 10 0 5. Positive values move that face out, negative values move the face in. Each value must be between -300 and 300. Unit is pixels. Default is 0 0 0 0.",
+    "default": "0 0 0 0"
+   },
+   {
+    "name": "Glass Corner Radius",
+    "identifier": "rounding_radius",
+    "description": "How round to make the title text glass rectangle",
+    "tooltip": "Number between 1 and 150. Larger values will result in more round edges. Default is 40. Unit is pixels.",
+    "default": 40
+   },
+   {
+    "name": "Glass Color",
+    "identifier": "glass_color",
+    "description": "Color of the \"glass\" beneath the text",
+    "tooltip": "Default is rgba(25, 25, 25, 0.7).",
+    "default": "rgba(25, 25, 25, 0.7)"
+   },
+   {
+    "name": "Vertical Adjustment",
+    "identifier": "vertical_adjustment",
+    "description": "Vertical adjustment for the glass and text",
+    "tooltip": "Positive values to move up, negative values to move down. Default value is 0. Unit is pixels.",
+    "default": 0
+   }
+  ]
+ },
+ {
+  "identifier": "white border",
+  "name": "White Border",
+  "module": "WhiteBorder",
+  "example": "white border.webp",
+  "creators": [
+   "Musikmann2000",
+   "CollinHeist",
+   "mvanbaak",
+   "supermariobruh"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Card type based on the Standard card, but modified to include a white border frame and a changed Font to match Musikmann2000's posters.",
+  "font_file": "white_border/Arial_Bold.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 30,
+  "title_max_line_count": 3,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "border_color",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "omit_gradient",
+   "season_text",
+   "separator",
+   "source_file",
+   "stroke_color",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Border Color",
+    "identifier": "border_color",
+    "description": "Color of the border",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the season and episode text",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "Size adjustment for the episode text",
+    "tooltip": "Number ≥0.0. Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Separator Character",
+    "identifier": "separator",
+    "description": "Character that separates the season and episode text",
+    "tooltip": "Default is •.",
+    "default": "•"
+   }
+  ]
+ }
+]

@@ -1,0 +1,576 @@
+//! Does the work: refreshes the library from Plex, gets source images, makes cards with
+//! ImageMagick and uploads them. Runs on background threads; progress goes to a shared
+//! Progress (and status.json, so the window can show work the tray part is doing).
+use crate::cards;
+use crate::clients::plex::Plex;
+use crate::clients::sonarr::Sonarr;
+use crate::clients::tmdb::Tmdb;
+use crate::library::{now, CardRecord, Episode, Library, Series, SeriesConfig};
+use crate::magick::Magick;
+use crate::pipeline::{self, CardOptions, CardRequest, EpisodeInfo};
+use crate::settings::Settings;
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Progress {
+    pub running: bool,
+    pub label: String,
+    pub done: usize,
+    pub total: usize,
+    pub made: usize,
+    pub uploaded: usize,
+    pub failed: usize,
+    pub log: VecDeque<String>,
+    /// changes whenever something finishes, so the window knows to reload
+    pub generation: u64,
+    pub pid: u32,
+}
+
+pub type Shared = Arc<Mutex<Progress>>;
+
+pub fn status_file() -> PathBuf {
+    crate::paths::data_dir().join("status.json")
+}
+
+impl Progress {
+    pub fn read_file() -> Option<Progress> {
+        std::fs::read_to_string(status_file()).ok().and_then(|s| serde_json::from_str(&s).ok())
+    }
+}
+
+fn update(p: &Shared, f: impl FnOnce(&mut Progress)) {
+    if let Ok(mut g) = p.lock() {
+        f(&mut g);
+        g.pid = std::process::id();
+        if let Ok(json) = serde_json::to_string(&*g) {
+            let _ = std::fs::write(status_file(), json);
+        }
+    }
+}
+
+fn log(p: &Shared, line: String) {
+    update(p, |g| {
+        let stamp = chrono::Local::now().format("%H:%M").to_string();
+        g.log.push_front(format!("{stamp}  {line}"));
+        g.log.truncate(200);
+    });
+}
+
+/// Only one batch of work at a time, across the window and the tray part.
+pub fn busy_elsewhere() -> bool {
+    match Progress::read_file() {
+        Some(p) if p.running && p.pid != std::process::id() => crate::win::process_alive(p.pid),
+        _ => false,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Library refresh
+
+pub fn refresh_library(s: &Settings, p: &Shared) -> Result<Library, String> {
+    let plex = Plex::new(&s.plex_url, &s.plex_token);
+    update(p, |g| g.label = "Reading your Plex libraries".into());
+    let sections = plex.tv_sections()?;
+    let wanted: Vec<_> = sections
+        .into_iter()
+        .filter(|sec| s.libraries.is_empty() || s.libraries.iter().any(|l| l == &sec.title))
+        .collect();
+    let mut shows = Vec::new();
+    for sec in &wanted {
+        shows.extend(plex.shows(sec)?);
+    }
+    // Sonarr: only monitored series (matched by TVDB id, then by title)
+    if s.sonarr_monitored_only && !s.sonarr_url.trim().is_empty() {
+        let sonarr = Sonarr::new(&s.sonarr_url, &s.sonarr_key).series()?;
+        shows.retain(|show| {
+            sonarr.iter().any(|ss| {
+                ss.monitored
+                    && ((show.tvdb_id.is_some() && ss.tvdb_id == show.tvdb_id)
+                        || ss.title.eq_ignore_ascii_case(&show.title))
+            })
+        });
+    }
+    update(p, |g| {
+        g.total = shows.len();
+        g.done = 0;
+    });
+    for show in shows.iter_mut() {
+        update(p, |g| g.label = format!("Reading {}", show.title));
+        match plex.episodes(&show.key) {
+            Ok(eps) => show.episodes = eps,
+            Err(e) => log(p, format!("{}: {e}", show.title)),
+        }
+        update(p, |g| g.done += 1);
+    }
+    shows.sort_by_key(|a| a.title.to_lowercase());
+    Library::update(|lib| {
+        lib.series = shows;
+        lib.refreshed = now();
+    })
+}
+
+// ---------------------------------------------------------------------------
+// One card
+
+pub fn style_and_options(s: &Settings, cfg: &SeriesConfig) -> (String, CardOptions) {
+    let style = cfg.style.clone().filter(|x| pipeline::style(x).is_some()).unwrap_or_else(|| s.default_style.clone());
+    let opts = cfg.options.clone().unwrap_or_else(|| {
+        if style == s.default_style {
+            s.default_options.clone()
+        } else {
+            CardOptions::default()
+        }
+    });
+    (style, opts)
+}
+
+fn fnv(s: &str) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{h:016x}")
+}
+
+pub fn fingerprint(s: &Settings, style: &str, opts: &CardOptions, ep: &Episode) -> String {
+    let o = serde_json::to_string(opts).unwrap_or_default();
+    fnv(&format!("{style}|{o}|{}|{}|{}|{}|{}", s.card_size, s.card_format, s.quality, ep.title, crate::paths::VERSION))
+}
+
+pub fn look_for(s: &Settings, ep: &Episode) -> String {
+    if ep.watched || s.unwatched_style == "normal" {
+        "normal".into()
+    } else {
+        s.unwatched_style.clone()
+    }
+}
+
+pub fn card_path(s: &Settings, series: &Series, ep: &Episode) -> PathBuf {
+    let name = crate::paths::safe_name(&series.full_name());
+    let season = if ep.season == 0 { "Specials".to_string() } else { format!("Season {}", ep.season) };
+    let ext = match s.card_format.as_str() {
+        "png" => "png",
+        "webp" => "webp",
+        _ => "jpg",
+    };
+    PathBuf::from(&s.output_dir).join(&name).join(season).join(format!("{name} - S{:02}E{:02}.{ext}", ep.season, ep.episode))
+}
+
+fn source_path(series: &Series, ep: &Episode) -> PathBuf {
+    crate::paths::sources_dir().join(&series.key).join(format!("s{}e{}.jpg", ep.season, ep.episode))
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(d) = path.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("part");
+    std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+/// The episode's source picture, downloaded once and kept (so later cards still use the
+/// original frame, not a card already uploaded to Plex).
+pub fn ensure_source(s: &Settings, series: &Series, ep: &Episode, uploaded_before: bool) -> Result<PathBuf, String> {
+    let path = source_path(series, ep);
+    if path.exists() {
+        return Ok(path);
+    }
+    let plex = Plex::new(&s.plex_url, &s.plex_token);
+    let from_plex = || -> Result<Option<Vec<u8>>, String> {
+        if uploaded_before {
+            plex.original_frame(&ep.key)
+        } else if !ep.thumb.is_empty() {
+            plex.image(&ep.thumb).map(Some)
+        } else {
+            Ok(None)
+        }
+    };
+    let from_tmdb = || -> Result<Option<Vec<u8>>, String> {
+        if s.tmdb_key.trim().is_empty() {
+            return Ok(None);
+        }
+        let tmdb = Tmdb::new(&s.tmdb_key);
+        let id = match series.tmdb_id {
+            Some(id) => Some(id),
+            None => tmdb.find_show(&series.title, series.year)?,
+        };
+        match id {
+            Some(id) => tmdb.episode_still(id, ep.season, ep.episode),
+            None => Ok(None),
+        }
+    };
+    let (first, second): (&dyn Fn() -> Result<Option<Vec<u8>>, String>, &dyn Fn() -> Result<Option<Vec<u8>>, String>) =
+        if s.source_priority == "tmdb" { (&from_tmdb, &from_plex) } else { (&from_plex, &from_tmdb) };
+    let bytes = match first() {
+        Ok(Some(b)) => b,
+        _ => second()?.ok_or("no picture for this episode on Plex or TMDB")?,
+    };
+    if image::guess_format(&bytes).is_err() {
+        return Err("the downloaded picture isn't an image".into());
+    }
+    write_atomic(&path, &bytes)?;
+    Ok(path)
+}
+
+pub fn ensure_logo(s: &Settings, series: &Series) -> Option<PathBuf> {
+    let dir = crate::paths::sources_dir().join(&series.key);
+    let path = dir.join("logo.png");
+    if path.exists() {
+        return Some(path);
+    }
+    if series.logo.is_empty() {
+        return None;
+    }
+    let bytes = Plex::new(&s.plex_url, &s.plex_token).image(&series.logo).ok()?;
+    // logos come as png or webp; store as png for ImageMagick
+    let img = image::load_from_memory(&bytes).ok()?;
+    std::fs::create_dir_all(&dir).ok()?;
+    img.save(&path).ok()?;
+    Some(path)
+}
+
+fn episode_info(series: &Series, ep: &Episode) -> EpisodeInfo {
+    EpisodeInfo {
+        series_name: series.title.clone(),
+        year: series.year,
+        season_number: ep.season,
+        episode_number: ep.episode,
+        absolute_number: ep.absolute,
+        title: ep.title.clone(),
+        season_episode_max: series.season_max(ep.season),
+        watched: ep.watched,
+    }
+}
+
+/// Make one card from a source image. Returns the card file.
+#[allow(clippy::too_many_arguments)]
+pub fn render(
+    s: &Settings,
+    style_id: &str,
+    opts: &CardOptions,
+    info: &EpisodeInfo,
+    source: &Path,
+    logo: Option<PathBuf>,
+    card_file: &Path,
+    look: &str,
+) -> Result<(), String> {
+    let style = pipeline::style(style_id).ok_or_else(|| format!("unknown style {style_id}"))?;
+    if let Some(d) = card_file.parent() {
+        std::fs::create_dir_all(d).map_err(|e| format!("couldn't create {} ({e})", d.display()))?;
+    }
+    use crate::paths::for_magick;
+    let mut opts = opts.clone();
+    opts.font_file = opts.font_file.as_ref().map(|f| for_magick(Path::new(f)).display().to_string());
+    let req = CardRequest {
+        style,
+        info,
+        options: &opts,
+        source_file: for_magick(source),
+        card_file: for_magick(card_file),
+        logo_file: logo.as_deref().map(for_magick),
+        blur: look == "blur",
+        grayscale: look == "grayscale",
+    };
+    let env = s.card_env();
+    let args = pipeline::build_args(&req, &env.assets);
+    let mut m = Magick::new(s.magick_exe());
+    m.workdir = Some(crate::paths::temp_dir());
+    let _ = std::fs::remove_file(card_file);
+    cards::make(style_id, &args, &env)?.create(&mut m)?;
+    if !card_file.exists() {
+        let err = m
+            .history
+            .last()
+            .map(|(_, e)| e.lines().filter(|l| !l.to_lowercase().contains("deprecated")).take(3).collect::<Vec<_>>().join(" "))
+            .unwrap_or_default();
+        return Err(if err.trim().is_empty() { "ImageMagick didn't make the card".into() } else { err });
+    }
+    Ok(())
+}
+
+/// Make (and optionally upload) the card for one episode.
+pub fn make_episode(s: &Settings, series: &Series, ep: &Episode, upload: bool) -> Result<bool, String> {
+    let lib = Library::load();
+    let cfg = lib.config_for(&series.key);
+    let (style_id, opts) = style_and_options(s, &cfg);
+    let previous = lib.cards.get(&ep.key).cloned();
+    let style = pipeline::style(&style_id).ok_or("unknown style")?;
+    let source = if style.uses_source_images {
+        ensure_source(s, series, ep, previous.as_ref().map(|c| c.uploaded).unwrap_or(false))?
+    } else {
+        // styles that don't use a picture still need a file name to work from
+        let p = source_path(series, ep);
+        if let Some(d) = p.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        p
+    };
+    let logo = ensure_logo(s, series);
+    let card = card_path(s, series, ep);
+    let look = look_for(s, ep);
+    render(s, &style_id, &opts, &episode_info(series, ep), &source, logo, &card, &look)?;
+    let mut uploaded = false;
+    if upload && s.plex_ready() {
+        let bytes = std::fs::read(&card).map_err(|e| e.to_string())?;
+        Plex::new(&s.plex_url, &s.plex_token).upload(&ep.key, &bytes)?;
+        uploaded = true;
+    }
+    let rec = CardRecord {
+        file: card.display().to_string(),
+        made: now(),
+        uploaded,
+        fingerprint: fingerprint(s, &style_id, &opts, ep),
+        look,
+        source: source.display().to_string(),
+    };
+    Library::update(|l| {
+        l.cards.insert(ep.key.clone(), rec);
+    })?;
+    Ok(uploaded)
+}
+
+pub fn upload_episode(s: &Settings, ep_key: &str) -> Result<(), String> {
+    let lib = Library::load();
+    let rec = lib.cards.get(ep_key).cloned().ok_or("no card made yet")?;
+    let bytes = std::fs::read(&rec.file).map_err(|e| format!("couldn't read the card ({e})"))?;
+    Plex::new(&s.plex_url, &s.plex_token).upload(ep_key, &bytes)?;
+    Library::update(|l| {
+        if let Some(r) = l.cards.get_mut(ep_key) {
+            r.uploaded = true;
+        }
+    })?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Card status and batches
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Missing,
+    /// made with different settings (or watched since): will be remade
+    Outdated,
+    Created,
+    Uploaded,
+}
+
+pub fn status(s: &Settings, lib: &Library, series: &Series, ep: &Episode) -> Status {
+    let Some(rec) = lib.cards.get(&ep.key) else { return Status::Missing };
+    if !Path::new(&rec.file).exists() {
+        return Status::Missing;
+    }
+    let cfg = lib.config_for(&series.key);
+    let (style, opts) = style_and_options(s, &cfg);
+    if rec.fingerprint != fingerprint(s, &style, &opts, ep) || rec.look != look_for(s, ep) {
+        return Status::Outdated;
+    }
+    if rec.uploaded {
+        Status::Uploaded
+    } else {
+        Status::Created
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum Scope {
+    All,
+    Series(String),
+    Season(String, i64),
+    Episodes(String, Vec<String>),
+    /// these episodes, in any series that isn't left out of automatic runs
+    New(Vec<String>),
+}
+
+pub enum What {
+    /// cards that are missing or out of date
+    Missing,
+    /// remake these even if they're up to date
+    Remake,
+    /// upload cards already made
+    Upload,
+}
+
+/// Run a batch on this thread (call from a worker thread).
+pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &AtomicBool) {
+    let lib = Library::load();
+    let mut work: Vec<(Series, Episode)> = Vec::new();
+    for series in &lib.series {
+        if lib.config_for(&series.key).disabled {
+            if !matches!(scope, Scope::Series(_) | Scope::Season(..) | Scope::Episodes(..)) {
+                continue;
+            }
+        }
+        let in_scope = |ep: &Episode| match &scope {
+            Scope::All => true,
+            Scope::Series(k) => &series.key == k,
+            Scope::Season(k, n) => &series.key == k && ep.season == *n,
+            Scope::Episodes(k, keys) => &series.key == k && keys.contains(&ep.key),
+            Scope::New(keys) => keys.contains(&ep.key),
+        };
+        for ep in series.episodes.iter().filter(|e| in_scope(e)) {
+            let st = status(s, &lib, series, ep);
+            let wanted = match what {
+                What::Missing => matches!(st, Status::Missing | Status::Outdated),
+                What::Remake => true,
+                What::Upload => st == Status::Created,
+            };
+            if wanted {
+                work.push((series.clone(), ep.clone()));
+            }
+        }
+    }
+    let label = match what {
+        What::Upload => "Uploading cards",
+        _ => "Making cards",
+    };
+    update(p, |g| {
+        g.running = true;
+        g.label = label.into();
+        g.done = 0;
+        g.total = work.len();
+        g.made = 0;
+        g.uploaded = 0;
+        g.failed = 0;
+    });
+    if work.is_empty() {
+        log(p, "Nothing to do – every card is up to date".into());
+    }
+    let queue = Arc::new(Mutex::new(work.into_iter().collect::<VecDeque<_>>()));
+    let workers = s.parallel_cards.clamp(1, 16);
+    let upload_only = matches!(what, What::Upload);
+    std::thread::scope(|sc| {
+        for _ in 0..workers {
+            let queue = queue.clone();
+            sc.spawn(move || loop {
+                if cancel.load(Ordering::Relaxed) {
+                    break;
+                }
+                let Some((series, ep)) = queue.lock().ok().and_then(|mut q| q.pop_front()) else { break };
+                let name = format!("{} S{:02}E{:02}", series.title, ep.season, ep.episode);
+                let result = if upload_only {
+                    upload_episode(s, &ep.key).map(|_| true)
+                } else {
+                    make_episode(s, &series, &ep, s.upload_straight_away)
+                };
+                match result {
+                    Ok(up) => {
+                        update(p, |g| {
+                            if !upload_only {
+                                g.made += 1;
+                            }
+                            if up {
+                                g.uploaded += 1;
+                            }
+                        });
+                        log(p, format!("{} {name}", if upload_only { "Uploaded" } else if up { "Made and uploaded" } else { "Made" }));
+                    }
+                    Err(e) => {
+                        update(p, |g| g.failed += 1);
+                        log(p, format!("{name}: {e}"));
+                    }
+                }
+                update(p, |g| {
+                    g.done += 1;
+                    g.generation += 1;
+                });
+            });
+        }
+    });
+    let summary = {
+        let g = p.lock().map(|g| g.clone()).unwrap_or_default();
+        if cancel.load(Ordering::Relaxed) {
+            format!("Stopped – {} made, {} uploaded", g.made, g.uploaded)
+        } else if g.total > 0 {
+            format!("Done – {} made, {} uploaded, {} failed", g.made, g.uploaded, g.failed)
+        } else {
+            String::new()
+        }
+    };
+    if !summary.is_empty() {
+        log(p, summary);
+    }
+    update(p, |g| {
+        g.running = false;
+        g.label.clear();
+        g.generation += 1;
+    });
+}
+
+/// Refresh from Plex, then make whatever is missing (the scheduled run).
+/// A run started by the schedule or the tray. `only_new` (the hourly check) makes cards just
+/// for episodes that weren't in the library before this refresh; otherwise every missing or
+/// out-of-date card is made.
+pub fn scheduled_run(s: &Settings, p: &Shared, cancel: &AtomicBool, only_new: bool) {
+    let before: std::collections::HashSet<String> =
+        Library::load().series.iter().flat_map(|sr| sr.episodes.iter().map(|e| e.key.clone())).collect();
+    update(p, |g| g.running = true);
+    if let Err(e) = refresh_library(s, p) {
+        log(p, format!("Couldn't refresh from Plex: {e}"));
+        update(p, |g| g.running = false);
+        return;
+    }
+    if !only_new {
+        run_batch(s, Scope::All, What::Missing, p, cancel);
+        return;
+    }
+    // the very first refresh only notes what's there – everything would look new
+    let fresh: Vec<String> = if before.is_empty() {
+        Vec::new()
+    } else {
+        Library::load()
+            .series
+            .iter()
+            .flat_map(|sr| sr.episodes.iter().map(|e| e.key.clone()))
+            .filter(|k| !before.contains(k))
+            .collect()
+    };
+    if fresh.is_empty() {
+        log(p, "Checked Plex – no new episodes".into());
+        update(p, |g| {
+            g.running = false;
+            g.label.clear();
+            g.generation += 1;
+        });
+        return;
+    }
+    log(p, format!("Found {} new episode{}", fresh.len(), if fresh.len() == 1 { "" } else { "s" }));
+    run_batch(s, Scope::New(fresh), What::Missing, p, cancel);
+}
+
+/// A preview of a style on one source image (for the Card styles page).
+pub fn preview(s: &Settings, style: &str, opts: &CardOptions, series: Option<(&Series, &Episode)>, out: &Path) -> Result<(), String> {
+    let (info, source, logo) = match series {
+        Some((sr, ep)) => {
+            let uploaded = Library::load().cards.get(&ep.key).map(|c| c.uploaded).unwrap_or(false);
+            let src = ensure_source(s, sr, ep, uploaded)?;
+            (episode_info(sr, ep), src, ensure_logo(s, sr))
+        }
+        None => {
+            let sample = crate::paths::assets_dir().join("sample.jpg");
+            (
+                EpisodeInfo {
+                    series_name: "Example Series".into(),
+                    season_number: 1,
+                    episode_number: 4,
+                    title: "The Example Episode".into(),
+                    season_episode_max: 10,
+                    watched: true,
+                    ..Default::default()
+                },
+                sample,
+                None,
+            )
+        }
+    };
+    let mut small = s.clone();
+    small.card_size = "1280x720".into();
+    small.quality = 85;
+    render(&small, style, opts, &info, &source, logo, out, "normal")
+}

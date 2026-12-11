@@ -1,0 +1,146 @@
+//! Settings, saved as settings.json in %APPDATA%\FlashTitleCards.
+use crate::pipeline::CardOptions;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Settings {
+    // Plex
+    pub plex_url: String,
+    pub plex_token: String,
+    /// library section names to use (empty = every TV library)
+    pub libraries: Vec<String>,
+
+    // Sonarr
+    pub sonarr_url: String,
+    pub sonarr_key: String,
+    /// only show series Sonarr is monitoring
+    pub sonarr_monitored_only: bool,
+
+    // Artwork
+    pub tmdb_key: String,
+    /// "plex" = Plex's episode frame first, "tmdb" = TMDB still first
+    pub source_priority: String,
+
+    // Cards
+    pub output_dir: String,
+    pub default_style: String,
+    /// options for the default style (font, colours, style extras)
+    pub default_options: CardOptions,
+    /// "1920x1080" or "3200x1800"
+    pub card_size: String,
+    /// "jpg", "png" or "webp"
+    pub card_format: String,
+    pub quality: i64,
+    /// "normal", "blur" or "grayscale" for episodes not watched yet
+    pub unwatched_style: String,
+
+    // Automation
+    pub nightly: bool,
+    /// "HH:MM"
+    pub nightly_time: String,
+    pub hourly_check: bool,
+    pub upload_straight_away: bool,
+    pub start_with_windows: bool,
+
+    // Image engine
+    pub use_own_imagemagick: bool,
+    pub own_imagemagick: String,
+    pub parallel_cards: usize,
+
+    // Updates
+    pub check_updates_on_launch: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            plex_url: "http://localhost:32400".into(),
+            plex_token: String::new(),
+            libraries: Vec::new(),
+            sonarr_url: String::new(),
+            sonarr_key: String::new(),
+            sonarr_monitored_only: false,
+            tmdb_key: String::new(),
+            source_priority: "plex".into(),
+            output_dir: default_output_dir(),
+            default_style: "standard".into(),
+            default_options: CardOptions::default(),
+            card_size: "1920x1080".into(),
+            card_format: "jpg".into(),
+            quality: 95,
+            unwatched_style: "normal".into(),
+            nightly: true,
+            nightly_time: "03:00".into(),
+            hourly_check: true,
+            upload_straight_away: true,
+            start_with_windows: true,
+            use_own_imagemagick: false,
+            own_imagemagick: String::new(),
+            parallel_cards: 4,
+            check_updates_on_launch: true,
+        }
+    }
+}
+
+fn default_output_dir() -> String {
+    let base = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    base.join("Pictures").join("Title Cards").display().to_string()
+}
+
+fn file() -> PathBuf {
+    crate::paths::data_dir().join("settings.json")
+}
+
+impl Settings {
+    pub fn load() -> Settings {
+        std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    }
+
+    pub fn save(&self) -> Result<(), String> {
+        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        let tmp = file().with_extension("json.tmp");
+        std::fs::write(&tmp, json).map_err(|e| format!("couldn't save settings ({e})"))?;
+        std::fs::rename(&tmp, file()).map_err(|e| format!("couldn't save settings ({e})"))
+    }
+
+    pub fn plex_ready(&self) -> bool {
+        !self.plex_url.trim().is_empty() && !self.plex_token.trim().is_empty()
+    }
+
+    pub fn magick_exe(&self) -> Option<PathBuf> {
+        if self.use_own_imagemagick && !self.own_imagemagick.trim().is_empty() {
+            return Some(PathBuf::from(self.own_imagemagick.trim()));
+        }
+        let bundled = crate::paths::bundled_magick();
+        if bundled.exists() {
+            return Some(bundled);
+        }
+        if cfg!(windows) {
+            Some(PathBuf::from("magick.exe"))
+        } else {
+            None // plain `convert` from PATH
+        }
+    }
+
+    pub fn card_env(&self) -> crate::cards::Env {
+        crate::cards::Env {
+            assets: crate::paths::for_magick(&crate::paths::assets_dir()),
+            card_dimensions: self.card_size.clone(),
+            quality: self.quality.clamp(1, 100),
+            temp_dir: crate::paths::for_magick(&crate::paths::temp_dir()),
+        }
+    }
+
+    /// The time the nightly run starts, as (hour, minute)
+    pub fn nightly_hm(&self) -> (u32, u32) {
+        let mut it = self.nightly_time.split(':').map(|p| p.trim().parse::<u32>().unwrap_or(0));
+        let h = it.next().unwrap_or(3).min(23);
+        let m = it.next().unwrap_or(0).min(59);
+        (h, m)
+    }
+}

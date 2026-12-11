@@ -1,0 +1,60 @@
+# Builds Flash Title Cards on GitHub's Windows machines.
+# Every push: the installer is attached to the run under "Artifacts".
+# Publishing a release (or pushing a tag like v1.0.0) also attaches it to that release.
+name: Build installer
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Tests (card engine)
+        run: cargo test --lib
+
+      - name: Build app, ImageMagick folder and setup
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./build.ps1
+
+      - name: Smoke test – make one card of every style
+        shell: pwsh
+        run: |
+          $env:FTC_MAGICK = "$PWD\dist\app\magick\magick.exe"
+          cargo run --release --example render_all -- "$PWD\dist\app\assets" "$PWD\card-assets\sample.jpg" "$PWD\logo.png" "$PWD\smoke"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $n = (Get-ChildItem smoke -Filter *.jpg).Count
+          Write-Host "$n cards made"
+          if ($n -lt 34) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: dist/*.exe
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-test-cards
+          path: smoke/*.jpg
+          if-no-files-found: ignore
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*-Setup-*.exe

@@ -1,0 +1,80 @@
+//! One file per card style.
+use super::{Args, Card, Env};
+
+pub mod anime;
+pub mod anime_fade;
+pub mod banner;
+pub mod landscape;
+pub mod calligraphy;
+pub mod cascade;
+pub mod comic_book;
+pub mod cutout;
+pub mod shape;
+pub mod skeleton_crew;
+pub mod logo;
+pub mod marvel;
+pub mod notification;
+pub mod overline;
+pub mod score;
+pub mod tinted_frame;
+pub mod tinted_glass;
+pub mod dictionary;
+pub mod divider;
+pub mod fade;
+pub mod music;
+pub mod negative_space;
+pub mod olivier;
+pub mod formula_one;
+pub mod frame;
+pub mod roman_numeral;
+pub mod graph;
+pub mod inset;
+pub mod white_border;
+pub mod poster;
+pub mod standard;
+pub mod star_wars;
+pub mod striped;
+pub mod textless;
+
+/// Card style identifiers, as TitleCardMaker names them (plus its alternate names).
+pub fn make(identifier: &str, a: &Args, env: &Env) -> Result<Box<dyn Card>, String> {
+    let id = identifier.to_lowercase();
+    let c: Box<dyn Card> = match id.as_str() {
+        "standard" | "generic" | "polymath" => Box::new(standard::Standard::new(a, env)),
+        "textless" => Box::new(textless::Textless::new(a, env)),
+        "poster" | "gundam" => Box::new(poster::Poster::new(a, env)),
+        "star wars" => Box::new(star_wars::StarWars::new(a, env)),
+        "fade" | "4x3" => Box::new(fade::Fade::new(a, env)),
+        "white border" | "musikmann" => Box::new(white_border::WhiteBorder::new(a, env)),
+        "frame" | "photo" => Box::new(frame::Frame::new(a, env)),
+        "inset" => Box::new(inset::Inset::new(a, env)),
+        "cutout" | "phendrena" => Box::new(cutout::Cutout::new(a, env)),
+        "negative space" | "negative" => Box::new(negative_space::NegativeSpace::new(a, env)),
+        "olivier" | "ishalioh" => Box::new(olivier::Olivier::new(a, env)),
+        "divider" => Box::new(divider::Divider::new(a, env)),
+        "tinted glass" | "sherlock" => Box::new(tinted_glass::TintedGlass::new(a, env)),
+        "banner" => Box::new(banner::Banner::new(a, env)),
+        "notification" => Box::new(notification::Notification::new(a, env)),
+        "overline" => Box::new(overline::Overline::new(a, env)),
+        "marvel" => Box::new(marvel::Marvel::new(a, env)),
+        "score" => Box::new(score::Score::new(a, env)),
+        "anime fade" => Box::new(anime_fade::AnimeFade::new(a, env)),
+        "landscape" => Box::new(landscape::Landscape::new(a, env)),
+        "anime" => Box::new(anime::Anime::new(a, env)),
+        "logo" | "reality tv" => Box::new(logo::Logo::new(a, env)),
+        "skeleton crew" => Box::new(skeleton_crew::SkeletonCrew::new(a, env)),
+        "comic book" => Box::new(comic_book::ComicBook::new(a, env)),
+        "formula 1" => Box::new(formula_one::FormulaOne::new(a, env)),
+        "roman numeral" | "roman" => Box::new(roman_numeral::RomanNumeral::new(a, env)),
+        "tinted frame" | "blurred border" => Box::new(tinted_frame::TintedFrame::new(a, env)),
+        "calligraphy" => Box::new(calligraphy::Calligraphy::new(a, env)),
+        "graph" => Box::new(graph::Graph::new(a, env)),
+        "striped" | "polygon" => Box::new(striped::Striped::new(a, env)),
+        "dictionary" => Box::new(dictionary::Dictionary::new(a, env)),
+        "cascade" => Box::new(cascade::Cascade::new(a, env)),
+        "shape" => Box::new(shape::Shape::new(a, env)),
+        "music" | "spotify" => Box::new(music::Music::new(a, env)),
+        other => return Err(format!("unknown card style \"{other}\"")),
+    };
+    Ok(c)
+}
