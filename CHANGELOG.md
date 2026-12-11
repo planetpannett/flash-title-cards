@@ -18,6 +18,7 @@
    Continue only makes cards that were never made; it leaves the others alone
  - Changing a series' style no longer copies the style's options into the series: the series
    follows the style, so later edits to the style reach it too
+ - Updating the app no longer marks every card as out of date: cards made by 1.0.0 stay as they are
 
 ## Flash Title Cards 1.0.0 – first release
 

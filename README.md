@@ -10,7 +10,11 @@ ImageMagick with the same instructions. It also has 9 styles of its own: Cinema,
 Glass Pill, Neon, VHS, Big Number, Corner Title, Logo Magazine and Snapshot.
 
 <p align="center">
-  <img src="docs/screenshots/library.png" alt="Flash Title Cards library showing a demo series with its title cards" width="820">
+  <img src="docs/screenshots/library.png" alt="Flash Title Cards library with the library filter and a Continue banner for new episodes" width="820">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/editor.png" alt="Style editor: the title being dragged and snapped to the centre line" width="820">
 </p>
 
 <p align="center">

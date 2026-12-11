@@ -134,8 +134,12 @@ fn fnv(s: &str) -> String {
 
 pub fn fingerprint(s: &Settings, style: &str, opts: &CardOptions, ep: &Episode) -> String {
     let o = serde_json::to_string(opts).unwrap_or_default();
-    fnv(&format!("{style}|{o}|{}|{}|{}|{}|{}", s.card_size, s.card_format, s.quality, ep.title, crate::paths::VERSION))
+    fnv(&format!("{style}|{o}|{}|{}|{}|{}|{}", s.card_size, s.card_format, s.quality, ep.title, CARD_ENGINE))
 }
+
+/// Changes only when cards would come out differently, so updating the app doesn't remake
+/// every card (1.1.0 draws the same cards as 1.0.0)
+const CARD_ENGINE: &str = "1.0.0";
 
 pub fn look_for(s: &Settings, ep: &Episode) -> String {
     if ep.watched || s.unwatched_style == "normal" {
