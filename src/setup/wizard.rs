@@ -367,8 +367,8 @@ impl Wizard {
         feature(
             ui,
             &pal,
-            "All 34 TitleCardMaker styles",
-            "The same cards TitleCardMaker makes, drawn by the ImageMagick that comes with it",
+            "43 card styles",
+            "All 34 of TitleCardMaker's, drawn the same way, plus 9 of its own",
         );
         ui.add_space(14.0);
         feature(

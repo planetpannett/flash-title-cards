@@ -31,7 +31,7 @@ fn gallery(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             heading(ui, "Card styles");
-            ui.label(RichText::new("All 34 styles from TitleCardMaker. Click one to preview and set it up.").color(MUTED));
+            ui.label(RichText::new("34 styles from TitleCardMaker and 9 of our own. Click one to preview and set it up.").color(MUTED));
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Max), |ui| {
             field(ui, "Find a style", |ui| text_field(ui, &mut app.style_search, "Search styles…", false, 220.0));

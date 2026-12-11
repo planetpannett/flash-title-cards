@@ -6,7 +6,8 @@ Makes title cards for the episodes on your Plex server and uploads them. A title
 picture Plex shows for each episode. Flash Title Cards is a Windows desktop rebuild of
 [TitleCardMaker](https://github.com/CollinHeist/TitleCardMaker), written in Rust. It has all 34
 of TitleCardMaker's card styles, and the cards come out the same because they're drawn by
-ImageMagick with the same instructions.
+ImageMagick with the same instructions. It also has 9 styles of its own: Cinema, Split Panel,
+Glass Pill, Neon, VHS, Big Number, Corner Title, Logo Magazine and Snapshot.
 
 ## What it does
 
@@ -14,7 +15,7 @@ ImageMagick with the same instructions.
   season to see its cards: Uploaded, Created, Missing or Out of date. **Create missing cards**
   and **Upload all to Plex** work on one series. Right-click a card to make it again, upload
   it, open it or show it in its folder.
-* **Card styles**: has all 34 styles with an example of each. You can preview a style on one
+* **Card styles**: has all 43 styles with an example of each. You can preview a style on one
   of your own episodes and change its font, colours, sizes, season and episode text and the
   style's own options. Then set it as the default, or apply it to some of your series.
 * **Settings**:
@@ -65,7 +66,7 @@ does the same for title line splitting.
 
 | Folder | What's in it |
 | --- | --- |
-| `src/cards/` | The 34 card styles, ported from TitleCardMaker's `app/cards` |
+| `src/cards/` | The 34 card styles ported from TitleCardMaker's `app/cards`, and Flash Title Cards' own 9 in `types/flash.rs` |
 | `src/pipeline.rs` | Turns an episode and its style options into a card (title splitting, text formats, case) |
 | `src/magick.rs` | Runs ImageMagick and measures text |
 | `src/clients/` | Plex, Sonarr and TMDB |

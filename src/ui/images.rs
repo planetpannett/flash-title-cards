@@ -83,7 +83,7 @@ impl Images {
     }
 }
 
-/// The 34 style example pictures, built into the app
+/// The style example pictures (TitleCardMaker's 34 and Flash Title Cards' own 9), built into the app
 pub fn style_example(name: &str) -> Option<&'static [u8]> {
     STYLE_EXAMPLES.iter().find(|(n, _)| *n == name).map(|(_, b)| *b)
 }
@@ -103,6 +103,9 @@ examples!(
     "notification.webp", "olivier.webp", "overline.webp", "poster.webp", "roman.webp", "score.webp", "shape.webp",
     "skeleton_crew.webp", "standard.webp", "star_wars.webp", "striped.webp", "textless.webp", "tinted_frame.webp",
     "tinted_glass.webp", "white_border.webp",
+    // Flash Title Cards' own styles
+    "cinema.webp", "split_panel.webp", "glass_pill.webp", "neon.webp", "vhs.webp", "big_number.webp",
+    "corner_title.webp", "logo_magazine.webp", "snapshot.webp",
 );
 
 pub fn load_example(ctx: &egui::Context, example: &str) -> Option<TextureHandle> {

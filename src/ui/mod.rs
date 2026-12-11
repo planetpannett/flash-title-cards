@@ -434,8 +434,8 @@ impl App {
                 ui.label(
                     RichText::new(
                         "Makes title cards for the episodes on your Plex server – the picture Plex shows for each episode – \
-                         and uploads them for you. All 34 card styles from TitleCardMaker are here, and the cards come out \
-                         the same, because they're drawn by ImageMagick with the same instructions.",
+                         and uploads them for you. All 34 card styles from TitleCardMaker are here, drawn by ImageMagick with the \
+                         same instructions so the cards come out the same, plus 9 styles of its own.",
                     )
                     .color(SOFT),
                 );

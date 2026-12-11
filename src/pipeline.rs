@@ -415,6 +415,9 @@ pub fn build_args(req: &CardRequest, assets: &std::path::Path) -> Args {
     set(&mut m, "grayscale", Value::Bool(req.grayscale));
     set(&mut m, "watched", Value::Bool(req.info.watched));
     set(&mut m, "series_name", Value::from(req.info.series_name.clone()));
+    // the numbers themselves, for Flash Title Cards' own styles (TitleCardMaker's ignore them)
+    set(&mut m, "season_number", Value::from(req.info.season_number));
+    set(&mut m, "episode_number", Value::from(req.info.episode_number));
     if let Some(l) = &req.logo_file {
         set(&mut m, "logo_file", Value::from(l.display().to_string()));
     } else if s.needs_logo || s.identifier == "music" {
@@ -454,6 +457,6 @@ mod tests {
         v.insert("episode_number".to_string(), Value::from(3));
         assert_eq!(format("Episode {titlecase(to_cardinal(episode_number))}", &v), "Episode Three");
         assert_eq!(format("E{episode_number:02}", &v), "E03");
-        assert_eq!(styles().len(), 34);
+        assert_eq!(styles().len(), 43);
     }
 }

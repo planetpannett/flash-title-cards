@@ -2,6 +2,7 @@
 use super::{Args, Card, Env};
 
 pub mod anime;
+pub mod flash;
 pub mod anime_fade;
 pub mod banner;
 pub mod landscape;
@@ -74,6 +75,16 @@ pub fn make(identifier: &str, a: &Args, env: &Env) -> Result<Box<dyn Card>, Stri
         "cascade" => Box::new(cascade::Cascade::new(a, env)),
         "shape" => Box::new(shape::Shape::new(a, env)),
         "music" | "spotify" => Box::new(music::Music::new(a, env)),
+        // Flash Title Cards' own styles
+        "cinema" => Box::new(flash::Cinema::new(a, env)),
+        "split panel" => Box::new(flash::SplitPanel::new(a, env)),
+        "glass pill" => Box::new(flash::GlassPill::new(a, env)),
+        "neon" => Box::new(flash::Neon::new(a, env)),
+        "vhs" => Box::new(flash::Vhs::new(a, env)),
+        "big number" => Box::new(flash::BigNumber::new(a, env)),
+        "corner title" => Box::new(flash::BigNumber::corner(a, env)),
+        "logo magazine" => Box::new(flash::LogoMagazine::new(a, env)),
+        "snapshot" => Box::new(flash::Snapshot::new(a, env)),
         other => return Err(format!("unknown card style \"{other}\"")),
     };
     Ok(c)

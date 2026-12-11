@@ -18,5 +18,7 @@ your Plex server and uploads them. It's a rebuild of TitleCardMaker as a desktop
    episodes every hour. It can upload new cards straight away and start with Windows
  - The original episode picture is downloaded once and kept, so a card made again is never
    built on top of an earlier card
+ - 9 styles of its own: Cinema, Split Panel, Glass Pill, Neon, VHS, Big Number, Corner Title,
+   Logo Magazine and Snapshot, each with its own options
  - Comes with its own ImageMagick 6 (portable, Q16, the version TitleCardMaker's commands are written for), so nothing else needs installing
  - Setup wizard (no admin needed), update check from GitHub, and an About page with credits

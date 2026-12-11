@@ -3975,5 +3975,808 @@
     "default": "•"
    }
   ]
+ },
+ {
+  "identifier": "cinema",
+  "name": "Cinema",
+  "module": "Flash",
+  "example": "cinema.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Letterbox bars top and bottom, like a film. Season and episode in small spaced capitals in the top bar; the title as a serif subtitle in the bottom bar.",
+  "font_file": "dictionary/Georgia Italic.ttf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 40,
+  "title_max_line_count": 1,
+  "title_split_style": "top",
+  "episode_text_format": "EPISODE {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "bar_color",
+   "bar_height",
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "episode_text_font_size",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "separator",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Bar Height",
+    "identifier": "bar_height",
+    "description": "Height of each letterbox bar, in pixels of a 3200×1800 card",
+    "tooltip": "Default is 250.",
+    "default": 250
+   },
+   {
+    "name": "Bar Color",
+    "identifier": "bar_color",
+    "description": "Color of the letterbox bars",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the season and episode text",
+    "tooltip": "Default is #E5A00D.",
+    "default": "#E5A00D"
+   },
+   {
+    "name": "Episode Text Font Size",
+    "identifier": "episode_text_font_size",
+    "description": "How much to scale the season and episode text",
+    "tooltip": "Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Separator Character",
+    "identifier": "separator",
+    "description": "Character between the season and episode text",
+    "tooltip": "Default is ·.",
+    "default": "·"
+   }
+  ]
+ },
+ {
+  "identifier": "split panel",
+  "name": "Split Panel",
+  "module": "Flash",
+  "example": "split_panel.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A solid panel in a colour taken from the episode picture, fading into the picture, with a big faint episode number behind the title.",
+  "font_file": "banner/Gill Sans Nova ExtraBold.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 14,
+  "title_max_line_count": 3,
+  "title_split_style": "top",
+  "episode_text_format": "EPISODE {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "number_color",
+   "number_text",
+   "number_toggle",
+   "panel_color",
+   "panel_side",
+   "panel_width",
+   "season_text",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Panel Color",
+    "identifier": "panel_color",
+    "description": "Color of the panel. Leave empty to take it from the episode picture",
+    "tooltip": "Default is a colour taken from the picture.",
+    "default": null
+   },
+   {
+    "name": "Panel Width",
+    "identifier": "panel_width",
+    "description": "Width of the panel, in pixels of a 3200×1800 card",
+    "tooltip": "Default is 1133.",
+    "default": 1133
+   },
+   {
+    "name": "Panel Side",
+    "identifier": "panel_side",
+    "description": "Which side the panel is on",
+    "tooltip": "Default is left.",
+    "default": "left",
+    "allowed_values": [
+     "left",
+     "right"
+    ]
+   },
+   {
+    "name": "Number Toggle",
+    "identifier": "number_toggle",
+    "description": "Whether to show the big episode number",
+    "tooltip": "Default is True.",
+    "default": true,
+    "allowed_values": [
+     true,
+     false
+    ]
+   },
+   {
+    "name": "Number Text",
+    "identifier": "number_text",
+    "description": "Text for the big number. Leave empty for the episode number",
+    "tooltip": "Default is the episode number, like 04.",
+    "default": null
+   },
+   {
+    "name": "Number Color",
+    "identifier": "number_color",
+    "description": "Color of the big number",
+    "tooltip": "Default is rgba(255,255,255,0.19).",
+    "default": "rgba(255,255,255,0.19)"
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the season and episode text",
+    "tooltip": "Default is white.",
+    "default": "white"
+   }
+  ]
+ },
+ {
+  "identifier": "glass pill",
+  "name": "Glass Pill",
+  "module": "Flash",
+  "example": "glass_pill.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A frosted, blurred pill in a corner with an episode badge, in the same look as Flash Title Cards.",
+  "font_file": "music/Gotham-Bold.otf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 30,
+  "title_max_line_count": 2,
+  "title_split_style": "top",
+  "episode_text_format": "EPISODE {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "badge_color",
+   "badge_text",
+   "badge_text_color",
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "glass_blur",
+   "glass_darken",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "position",
+   "season_text",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Position",
+    "identifier": "position",
+    "description": "Which corner the pill sits in",
+    "tooltip": "Default is lower left.",
+    "default": "lower left",
+    "allowed_values": [
+     "lower left",
+     "lower right",
+     "upper left",
+     "upper right"
+    ]
+   },
+   {
+    "name": "Badge Text",
+    "identifier": "badge_text",
+    "description": "Text in the round badge. Leave empty for E and the episode number",
+    "tooltip": "Default is like E4.",
+    "default": null
+   },
+   {
+    "name": "Badge Color",
+    "identifier": "badge_color",
+    "description": "Color of the round badge",
+    "tooltip": "Default is #E5A00D.",
+    "default": "#E5A00D"
+   },
+   {
+    "name": "Badge Text Color",
+    "identifier": "badge_text_color",
+    "description": "Color of the text in the badge",
+    "tooltip": "Default is #1A1300.",
+    "default": "#1A1300"
+   },
+   {
+    "name": "Glass Blur",
+    "identifier": "glass_blur",
+    "description": "How much the pill blurs the picture behind it",
+    "tooltip": "Default is 37.",
+    "default": 37
+   },
+   {
+    "name": "Glass Darken",
+    "identifier": "glass_darken",
+    "description": "How much the pill darkens the picture behind it, 0 to 100",
+    "tooltip": "Default is 35.",
+    "default": 35
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the season and episode text",
+    "tooltip": "Default is rgba(255,255,255,0.8).",
+    "default": "rgba(255,255,255,0.8)"
+   }
+  ]
+ },
+ {
+  "identifier": "neon",
+  "name": "Neon",
+  "module": "Flash",
+  "example": "neon.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "The picture darkened and tinted, with the title as a glowing neon outline and the season and episode in a second neon colour.",
+  "font_file": "landscape/Geometos.ttf",
+  "font_color": "#FF9FF8",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 16,
+  "title_max_line_count": 2,
+  "title_split_style": "top",
+  "episode_text_format": "E{episode_number:02}",
+  "season_text_format": "S{season_number:02}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "glow_color",
+   "glow_size",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "tint_color",
+   "tint_strength",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Glow Color",
+    "identifier": "glow_color",
+    "description": "Color of the glow around the title",
+    "tooltip": "Default is #FF3DF0.",
+    "default": "#FF3DF0"
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the season and episode text (its glow too)",
+    "tooltip": "Default is #5EF2FF.",
+    "default": "#5EF2FF"
+   },
+   {
+    "name": "Glow Size",
+    "identifier": "glow_size",
+    "description": "How much to scale the glow",
+    "tooltip": "Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Tint Color",
+    "identifier": "tint_color",
+    "description": "Color the picture is tinted with",
+    "tooltip": "Default is #0A0620.",
+    "default": "#0A0620"
+   },
+   {
+    "name": "Tint Strength",
+    "identifier": "tint_strength",
+    "description": "How strong the tint is, 0 to 100",
+    "tooltip": "Default is 55.",
+    "default": 55
+   }
+  ]
+ },
+ {
+  "identifier": "vhs",
+  "name": "VHS",
+  "module": "Flash",
+  "example": "vhs.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A played-back tape: colour fringing, scanlines and grain, with PLAY and the episode in the corners and the title bottom left.",
+  "font_file": "white_border/Arial_Bold.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 24,
+  "title_max_line_count": 2,
+  "title_split_style": "top",
+  "episode_text_format": "E{episode_number:02}",
+  "season_text_format": "S{season_number:02}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "counter_text",
+   "episode_text",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "fringe",
+   "grain",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "play_text",
+   "scanlines",
+   "season_text",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Play Text",
+    "identifier": "play_text",
+    "description": "Text in the top left corner",
+    "tooltip": "Default is PLAY ►.",
+    "default": "PLAY ►"
+   },
+   {
+    "name": "Counter Text",
+    "identifier": "counter_text",
+    "description": "Text under the title",
+    "tooltip": "Default is SP  -0:23:41.",
+    "default": "SP  -0:23:41"
+   },
+   {
+    "name": "Fringe",
+    "identifier": "fringe",
+    "description": "How far the colours are split, in pixels",
+    "tooltip": "Default is 12.",
+    "default": 12
+   },
+   {
+    "name": "Scanlines",
+    "identifier": "scanlines",
+    "description": "Whether to draw scanlines",
+    "tooltip": "Default is True.",
+    "default": true,
+    "allowed_values": [
+     true,
+     false
+    ]
+   },
+   {
+    "name": "Grain",
+    "identifier": "grain",
+    "description": "How much grain to add, 0 for none",
+    "tooltip": "Default is 0.25.",
+    "default": 0.25
+   }
+  ]
+ },
+ {
+  "identifier": "big number",
+  "name": "Big Number",
+  "module": "Flash",
+  "example": "big_number.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A huge see-through episode number on one side, with a large title bottom left and the series and season above it.",
+  "font_file": "olivier/Montserrat-Bold.ttf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 20,
+  "title_max_line_count": 2,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "darken",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_season_text",
+   "number_color",
+   "number_side",
+   "number_size",
+   "number_text",
+   "season_text",
+   "source_file",
+   "title_text",
+   "top_text"
+  ],
+  "extras": [
+   {
+    "name": "Number Text",
+    "identifier": "number_text",
+    "description": "Text for the big number. Leave empty for the episode number",
+    "tooltip": "Default is the episode number.",
+    "default": null
+   },
+   {
+    "name": "Number Side",
+    "identifier": "number_side",
+    "description": "Which side the big number is on",
+    "tooltip": "Default is right.",
+    "default": "right",
+    "allowed_values": [
+     "right",
+     "left"
+    ]
+   },
+   {
+    "name": "Number Size",
+    "identifier": "number_size",
+    "description": "How much to scale the big number",
+    "tooltip": "Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Number Color",
+    "identifier": "number_color",
+    "description": "Color of the big number",
+    "tooltip": "Default is rgba(255,255,255,0.22).",
+    "default": "rgba(255,255,255,0.22)"
+   },
+   {
+    "name": "Darken",
+    "identifier": "darken",
+    "description": "How much to darken the picture, 0 to 100",
+    "tooltip": "Default is 35.",
+    "default": 35
+   },
+   {
+    "name": "Top Text",
+    "identifier": "top_text",
+    "description": "Text above the title. Leave empty for the series and season",
+    "tooltip": "Default is like THE RAMPARTS OF ICE · SEASON 1.",
+    "default": null
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the text above the title",
+    "tooltip": "Default is #E5A00D.",
+    "default": "#E5A00D"
+   }
+  ]
+ },
+ {
+  "identifier": "corner title",
+  "name": "Corner Title",
+  "module": "Flash",
+  "example": "corner_title.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Just the writing, bottom left: a large title with the series and season above it, over the untouched picture with a soft shadow for legibility.",
+  "font_file": "olivier/Montserrat-Bold.ttf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 20,
+  "title_max_line_count": 2,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": null,
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "darken",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_season_text",
+   "season_text",
+   "shadow",
+   "source_file",
+   "title_text",
+   "top_text"
+  ],
+  "extras": [
+   {
+    "name": "Top Text",
+    "identifier": "top_text",
+    "description": "Text above the title. Leave empty for the series and season",
+    "tooltip": "Default is like THE RAMPARTS OF ICE · SEASON 1.",
+    "default": null
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the text above the title",
+    "tooltip": "Default is #F2B533.",
+    "default": "#F2B533"
+   },
+   {
+    "name": "Shadow",
+    "identifier": "shadow",
+    "description": "Whether to put a soft shadow behind the writing",
+    "tooltip": "Default is True.",
+    "default": true,
+    "allowed_values": [
+     true,
+     false
+    ]
+   },
+   {
+    "name": "Darken",
+    "identifier": "darken",
+    "description": "How much to darken the picture, 0 to 100",
+    "tooltip": "Default is 0.",
+    "default": 0
+   }
+  ]
+ },
+ {
+  "identifier": "logo magazine",
+  "name": "Logo Magazine",
+  "module": "Flash",
+  "example": "logo_magazine.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "The series logo top left, a heavy serif title over a dark fade, a thin rule, and the season and episode in words with an issue number.",
+  "font_file": "dictionary/Mencken-Std-Text-Extra-Bold.otf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 22,
+  "title_max_line_count": 2,
+  "title_split_style": "bottom",
+  "episode_text_format": "episode {to_cardinal(episode_number)}",
+  "season_text_format": "Season {to_cardinal(season_number)}",
+  "uses_source_images": true,
+  "needs_logo": true,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "gradient_strength",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "issue_text",
+   "logo_file",
+   "logo_size",
+   "rule_color",
+   "season_text",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Logo Size",
+    "identifier": "logo_size",
+    "description": "How much to scale the logo",
+    "tooltip": "Default is 1.0.",
+    "default": 1.0
+   },
+   {
+    "name": "Rule Color",
+    "identifier": "rule_color",
+    "description": "Color of the thin line under the title",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Issue Text",
+    "identifier": "issue_text",
+    "description": "Text bottom right. Leave empty for No. and the episode number",
+    "tooltip": "Default is like No. 04.",
+    "default": null
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the season, episode and issue text",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Gradient Strength",
+    "identifier": "gradient_strength",
+    "description": "How dark the fade at the bottom gets, 0 to 1",
+    "tooltip": "Default is 0.82.",
+    "default": 0.82
+   }
+  ]
+ },
+ {
+  "identifier": "snapshot",
+  "name": "Snapshot",
+  "module": "Flash",
+  "example": "snapshot.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "The episode picture as a tilted photo print with a handwritten title, on a blurred copy of itself.",
+  "font_file": "calligraphy/SlashSignature.ttf",
+  "font_color": "#222222",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 30,
+  "title_max_line_count": 1,
+  "title_split_style": "top",
+  "episode_text_format": "E{episode_number}",
+  "season_text_format": "S{season_number}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "angle",
+   "background_blur",
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "frame_color",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Angle",
+    "identifier": "angle",
+    "description": "How far the photo is tilted, in degrees",
+    "tooltip": "Default is -4.0.",
+    "default": -4.0
+   },
+   {
+    "name": "Frame Color",
+    "identifier": "frame_color",
+    "description": "Color of the photo's border",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Background Blur",
+    "identifier": "background_blur",
+    "description": "How much to blur the background",
+    "tooltip": "Default is 42.",
+    "default": 42
+   },
+   {
+    "name": "Episode Text Color",
+    "identifier": "episode_text_color",
+    "description": "Color of the season and episode text",
+    "tooltip": "Default is white.",
+    "default": "white"
+   }
+  ]
  }
 ]
