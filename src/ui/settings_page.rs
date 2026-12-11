@@ -328,11 +328,11 @@ fn engine_section(app: &mut App, ui: &mut egui::Ui) {
         switch(ui, &mut app.draft.use_own_imagemagick, "Use my own installed ImageMagick instead");
         if app.draft.use_own_imagemagick {
             let w = ui.available_width();
-            field(ui, "magick.exe", |ui| {
+            field(ui, "convert.exe (ImageMagick 6) or magick.exe", |ui| {
                 ui.horizontal(|ui| {
-                    text_field(ui, &mut app.draft.own_imagemagick, "C:\\Program Files\\ImageMagick\\magick.exe", false, w - 100.0);
+                    text_field(ui, &mut app.draft.own_imagemagick, "C:\\Program Files\\ImageMagick-6\\convert.exe", false, w - 100.0);
                     if small_button(ui, "Browse…").clicked() {
-                        if let Some(f) = rfd::FileDialog::new().add_filter("magick", &["exe"]).pick_file() {
+                        if let Some(f) = rfd::FileDialog::new().add_filter("ImageMagick", &["exe"]).pick_file() {
                             app.draft.own_imagemagick = f.display().to_string();
                         }
                     }

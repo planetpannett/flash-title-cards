@@ -115,8 +115,8 @@ pub fn pack(folder: &Path, out: &Path) -> Result<(usize, usize), String> {
             return Err(format!("{} is missing the {f} folder", folder.display()));
         }
     }
-    if !folder.join("magick").join("magick.exe").is_file() {
-        return Err("magick\\magick.exe is missing".into());
+    if !folder.join("magick").join("convert.exe").is_file() {
+        return Err("magick\\convert.exe is missing".into());
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let me = std::fs::read(&exe).map_err(|e| format!("couldn't read {}: {e}", exe.display()))?;

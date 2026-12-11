@@ -249,7 +249,10 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
     let p = ui.painter_at(rect);
     p.rect_filled(rect, Rounding::same(10.0), PANEL);
     let img_rect = egui::Rect::from_min_size(rect.min, vec2(w, img_h));
-    match file.as_ref().and_then(|f| app.images.get(f, 640)) {
+    // our card if there is one, otherwise what Plex shows for the episode now
+    let on_plex = if file.is_none() && app.settings.plex_ready() { app.plex_thumbs.get(&ep.key, &ep.thumb) } else { None };
+    let shown = file.as_ref().or(on_plex.as_ref()).and_then(|f| app.images.get(f, 640));
+    match shown {
         Some(tex) => {
             ui.painter().with_clip_rect(img_rect).image(
                 tex.id(),
@@ -257,8 +260,18 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
                 egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
                 Color32::WHITE,
             );
+            if file.is_none() {
+                let g = ui.painter().layout_no_wrap("Now on Plex".into(), bold(11.0), Color32::WHITE);
+                let r = egui::Rect::from_min_size(img_rect.min + vec2(8.0, 8.0), g.size() + vec2(12.0, 6.0));
+                ui.painter().rect_filled(r, Rounding::same(r.height() / 2.0), Color32::from_black_alpha(170));
+                ui.painter().galley(r.min + vec2(6.0, 3.0), g, Color32::WHITE);
+            }
         }
-        None => placeholder(ui, img_rect, if file.is_some() { "Loading…" } else { "No card yet" }),
+        None => placeholder(
+            ui,
+            img_rect,
+            if file.is_some() || (app.settings.plex_ready() && !ep.thumb.is_empty()) { "Loading…" } else { "No card yet" },
+        ),
     }
     let stroke = if resp.hovered() { Stroke::new(1.5_f32, ACCENT) } else { Stroke::new(1.0_f32, Color32::from_rgb(35, 39, 45)) };
     ui.painter().rect_stroke(rect, Rounding::same(10.0), stroke);

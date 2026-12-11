@@ -40,10 +40,10 @@ versions.
 ## Building
 
 Run `build.bat`. The first time, it installs Rust and the Visual Studio C++ build tools if
-they're missing, then downloads the portable ImageMagick. It makes:
+they're missing, then downloads the portable ImageMagick 6. It makes:
 
 * `dist\FlashTitleCards-Setup-<version>.exe`: the installer, as one file
-* `dist\app\`: the app folder it installs (`FlashTitleCards.exe`, `magick\`, `assets\`)
+* `dist\app\`: the app folder it installs (`FlashTitleCards.exe`, `magick\` with ImageMagick 6, `assets\`)
 
 GitHub Actions does the same build on every push (see `.github/workflows/build.yml`). It also
 makes one card of every style as a test, and attaches the installer to tagged releases.
@@ -80,5 +80,5 @@ does the same for title line splitting.
 
 * Card designs, fonts and artwork come from **TitleCardMaker** by Collin Heist and its
   contributors (GPL-3.0). Each style's creators are shown on the Card styles page.
-* Pictures are drawn with **ImageMagick** (ImageMagick License), which comes with the app.
+* Pictures are drawn with **ImageMagick 6** (ImageMagick License), which comes with the app.
 * Flash Title Cards is licensed under the GPL-3.0, the same as TitleCardMaker. See `LICENSE`.

@@ -34,7 +34,7 @@ jobs:
       - name: Smoke test – make one card of every style
         shell: pwsh
         run: |
-          $env:FTC_MAGICK = "$PWD\dist\app\magick\magick.exe"
+          $env:FTC_MAGICK = "$PWD\dist\app\magick\convert.exe"
           cargo run --release --example render_all -- "$PWD\dist\app\assets" "$PWD\card-assets\sample.jpg" "$PWD\logo.png" "$PWD\smoke"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $n = (Get-ChildItem smoke -Filter *.jpg).Count

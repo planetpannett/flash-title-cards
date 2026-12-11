@@ -1,5 +1,6 @@
 //! The window: Library, Card styles, Settings and About, as in the approved mock-up.
 pub mod images;
+mod plex_thumbs;
 mod library_page;
 mod settings_page;
 mod styles_page;
@@ -35,6 +36,7 @@ pub struct App {
     pub season: Option<i64>,
     pub search: String,
     pub images: images::Images,
+    pub plex_thumbs: plex_thumbs::PlexThumbs,
     pub examples: HashMap<String, egui::TextureHandle>,
     pub icon: Option<egui::TextureHandle>,
     pub progress: Shared,
@@ -98,6 +100,7 @@ impl App {
             season: None,
             search: String::new(),
             images: images::Images::new(&cc.egui_ctx),
+            plex_thumbs: plex_thumbs::PlexThumbs::new(&cc.egui_ctx),
             examples: HashMap::new(),
             icon,
             progress: Arc::new(Mutex::new(Progress::default())),
@@ -488,7 +491,7 @@ impl App {
                     )
                     .color(SOFT),
                 );
-                ui.label(RichText::new("Pictures are drawn with ImageMagick (ImageMagick License), which comes with the app.").color(SOFT));
+                ui.label(RichText::new("Pictures are drawn with ImageMagick 6 (ImageMagick License), which comes with the app.").color(SOFT));
                 ui.horizontal(|ui| {
                     if small_button(ui, "TitleCardMaker").clicked() {
                         crate::win::open_url("https://github.com/TitleCardMaker/TitleCardMaker");

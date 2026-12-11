@@ -25,7 +25,8 @@ impl Dimensions {
 pub type RunFilter = Box<dyn FnMut(&str) -> bool + Send>;
 
 pub struct Magick {
-    /// magick.exe; None runs plain `convert` from PATH (used by the tests on Linux)
+    /// ImageMagick 6's convert.exe, or ImageMagick 7's magick.exe (run as `magick convert`);
+    /// None runs plain `convert` from PATH (used by the tests on Linux)
     pub executable: Option<PathBuf>,
     pub timeout: Duration,
     pub history: Vec<(String, String)>,
@@ -79,7 +80,19 @@ impl Magick {
             }
         }
         let full = match &self.executable {
-            Some(exe) => format!("\"{}\" {command}", crate::paths::for_magick(exe).display()),
+            Some(exe) => {
+                // convert.exe is the command itself; magick.exe takes "convert" after it
+                let is_convert = exe
+                    .file_stem()
+                    .map(|n| n.to_string_lossy().eq_ignore_ascii_case("convert"))
+                    .unwrap_or(false);
+                let rest = match command.strip_prefix("convert ") {
+                    Some(r) if is_convert => r.to_string(),
+                    _ if is_convert && command == "convert" => String::new(),
+                    _ => command.clone(),
+                };
+                format!("\"{}\" {rest}", crate::paths::for_magick(exe).display())
+            }
             None => command.clone(),
         };
         let args = match crate::shlex::split(&full) {
@@ -275,7 +288,10 @@ fn run_process(args: &[String], timeout: Duration, workdir: Option<&Path>) -> (V
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let Ok(mut child) = cmd.spawn() else { return (Vec::new(), Vec::new()) };
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => return (Vec::new(), format!("couldn't start ImageMagick ({}): {e}", args[0]).into_bytes()),
+    };
     let mut so = child.stdout.take().unwrap();
     let mut se = child.stderr.take().unwrap();
     let t1 = std::thread::spawn(move || {

@@ -285,12 +285,26 @@ pub fn render(
     let _ = std::fs::remove_file(card_file);
     cards::make(style_id, &args, &env)?.create(&mut m)?;
     if !card_file.exists() {
-        let err = m
-            .history
-            .last()
-            .map(|(_, e)| e.lines().filter(|l| !l.to_lowercase().contains("deprecated")).take(3).collect::<Vec<_>>().join(" "))
-            .unwrap_or_default();
-        return Err(if err.trim().is_empty() { "ImageMagick didn't make the card".into() } else { err });
+        // what ImageMagick said (leaving out IM7's "convert is deprecated" notice)
+        let said = |e: &str| {
+            e.lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty() && !l.to_lowercase().contains("deprecated"))
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        };
+        let err = m.history.iter().rev().map(|(_, e)| said(e)).find(|l| !l.is_empty()).unwrap_or_default();
+        // the full story for troubleshooting: every command and everything ImageMagick said
+        let mut log = format!("{} – {} S{:02}E{:02} ({style_id})\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"), info.series_name, info.season_number, info.episode_number);
+        for (c, e) in &m.history {
+            log.push_str(&format!("\n> {c}\n{e}\n"));
+        }
+        let _ = std::fs::write(crate::paths::data_dir().join("last-error.txt"), log);
+        return Err(if err.is_empty() {
+            "ImageMagick didn't make the card (details in last-error.txt)".into()
+        } else {
+            err.into_iter().take(3).collect::<Vec<_>>().join(" ")
+        });
     }
     Ok(())
 }

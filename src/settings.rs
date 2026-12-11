@@ -121,7 +121,7 @@ impl Settings {
             return Some(bundled);
         }
         if cfg!(windows) {
-            Some(PathBuf::from("magick.exe"))
+            Some(PathBuf::from("convert.exe"))
         } else {
             None // plain `convert` from PATH
         }

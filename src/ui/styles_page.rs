@@ -161,7 +161,7 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         ui.label(RichText::new(format!("Preview failed: {e}")).size(12.5).color(BAD));
     }
     ui.horizontal(|ui| {
-        if small_button(ui, "Preview with my settings").clicked() {
+        if small_button(ui, "Refresh preview").clicked() {
             start_preview(app, ctx, &style.identifier, &opts);
         }
         let using = preview_source_name(app);
@@ -303,8 +303,17 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
 
     if opts != before {
         app.style_opts.insert(style.identifier.clone(), opts.clone());
-        if app.preview.lock().unwrap().file.is_some() {
-            app.preview_wanted = Some(Instant::now());
+        // redraw the preview a moment after you stop changing things
+        app.preview_wanted = Some(Instant::now());
+    }
+    // a style you've just picked is previewed straight away, on one of your episodes
+    {
+        let pv = app.preview.lock().unwrap();
+        let shown = pv.style == style.identifier && (pv.file.is_some() || pv.error.is_some());
+        let busy_here = pv.busy && pv.style == style.identifier;
+        drop(pv);
+        if !shown && !busy_here && app.preview_wanted.is_none() {
+            app.preview_wanted = Some(Instant::now() - Duration::from_secs(5));
         }
     }
 
@@ -435,7 +444,7 @@ fn start_preview(app: &mut App, ctx: &egui::Context, style: &str, opts: &CardOpt
 /// Re-render the preview a moment after the options stop changing
 fn debounce_preview(app: &mut App, ctx: &egui::Context) {
     let Some(t) = app.preview_wanted else { return };
-    if t.elapsed() >= Duration::from_millis(800) && !app.preview.lock().unwrap().busy {
+    if t.elapsed() >= Duration::from_millis(450) && !app.preview.lock().unwrap().busy {
         let style = app.style_sel.clone();
         let opts = opts_for(app, &style);
         start_preview(app, ctx, &style, &opts);

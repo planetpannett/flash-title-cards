@@ -44,8 +44,10 @@ pub fn assets_dir() -> PathBuf {
 }
 
 /// The ImageMagick that comes with the app
+/// (ImageMagick 6's convert.exe – TitleCardMaker's commands are written for ImageMagick 6, and
+/// ImageMagick 7.1.2 no longer runs them)
 pub fn bundled_magick() -> PathBuf {
-    exe_dir().join("magick").join(if cfg!(windows) { "magick.exe" } else { "magick" })
+    exe_dir().join("magick").join(if cfg!(windows) { "convert.exe" } else { "convert" })
 }
 
 /// Turn a series or episode name into a safe file name

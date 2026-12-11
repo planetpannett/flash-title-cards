@@ -1,6 +1,6 @@
 # Flash Title Cards: one-click build of FlashTitleCards.exe and the setup .exe.
 # Installs anything missing (Visual Studio C++ Build Tools, Rust) the first time, and downloads
-# the portable ImageMagick that ships with the app.
+# the portable ImageMagick 6 that ships with the app.
 #
 #   dist\FlashTitleCards-Setup-<version>.exe   the installer (one file)
 #   dist\app\                                  the app folder it installs (can be run as-is)
@@ -50,19 +50,19 @@ Step "Building Flash Title Cards $version"
 cargo build --release --bin FlashTitleCards --bin FlashTitleCardsSetup
 if ($LASTEXITCODE -ne 0) { throw 'The build failed - see the errors above' }
 
-# 4. ImageMagick (portable, Q16, 64-bit) - downloaded once and kept in build-cache\
-Step 'Getting ImageMagick'
+# 4. ImageMagick 6 (portable, Q16, 64-bit) - downloaded once and kept in build-cache\
+#    TitleCardMaker's commands are written for ImageMagick 6 (`convert`); ImageMagick 7.1.2
+#    refuses them, so the version is pinned here.
+$imVersion = '6.9.13-61'
+Step "Getting ImageMagick $imVersion"
 New-Item -ItemType Directory -Force build-cache | Out-Null
-$magickDir = 'build-cache\magick'
-if (-not (Test-Path "$magickDir\magick.exe")) {
-    $headers = @{ 'User-Agent' = 'flash-title-cards-build' }
-    if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
-    $release = Invoke-RestMethod -Headers $headers 'https://api.github.com/repos/ImageMagick/ImageMagick/releases/latest'
-    $asset = $release.assets | Where-Object { $_.name -match '-portable-Q16-x64\.7z$' } | Select-Object -First 1
-    if (-not $asset) { throw "Couldn't find the portable ImageMagick in release $($release.tag_name)" }
-    Write-Host "Downloading $($asset.name)"
-    $archive = "build-cache\$($asset.name)"
-    Invoke-WebRequest -Headers $headers $asset.browser_download_url -OutFile $archive
+$magickDir = "build-cache\magick-$imVersion"
+if (-not (Test-Path "$magickDir\convert.exe")) {
+    $name = "ImageMagick-$imVersion-portable-Q16-x64.7z"
+    $url = "https://github.com/ImageMagick/ImageMagick6/releases/download/$imVersion/$name"
+    Write-Host "Downloading $name"
+    $archive = "build-cache\$name"
+    Invoke-WebRequest -Headers @{ 'User-Agent' = 'flash-title-cards-build' } $url -OutFile $archive
 
     # unpack: 7-Zip if it's there, otherwise the tiny standalone 7zr.exe from 7-zip.org
     $sevenZip = @("$env:ProgramFiles\7-Zip\7z.exe", "${env:ProgramFiles(x86)}\7-Zip\7z.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -75,17 +75,21 @@ if (-not (Test-Path "$magickDir\magick.exe")) {
     if (Test-Path $unpack) { Remove-Item -Recurse -Force $unpack }
     & $sevenZip x $archive "-o$unpack" -y | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Unpacking ImageMagick failed' }
-    # the archive may hold one top folder - use whichever folder has magick.exe in it
-    $exeFound = Get-ChildItem -Path $unpack -Recurse -Filter magick.exe | Select-Object -First 1
-    if (-not $exeFound) { throw 'magick.exe not found in the ImageMagick download' }
+    $exeFound = Get-ChildItem -Path $unpack -Recurse -Filter convert.exe | Select-Object -First 1
+    if (-not $exeFound) { throw 'convert.exe not found in the ImageMagick download' }
     if (Test-Path $magickDir) { Remove-Item -Recurse -Force $magickDir }
     Move-Item $exeFound.DirectoryName $magickDir
     Remove-Item -Recurse -Force $unpack -ErrorAction SilentlyContinue
     Remove-Item -Force $archive
+    # only convert.exe is used - leave the other tools out to keep the setup small
+    foreach ($tool in 'compare', 'composite', 'conjure', 'identify', 'mogrify', 'montage', 'stream') {
+        Remove-Item -Force "$magickDir\$tool.exe" -ErrorAction SilentlyContinue
+    }
+    Remove-Item -Force "$magickDir\ChangeLog.md" -ErrorAction SilentlyContinue
 }
 # TitleCardMaker's resource limits
 Copy-Item card-assets\policy.xml "$magickDir\policy.xml" -Force
-& "$magickDir\magick.exe" -version | Select-Object -First 1
+& "$magickDir\convert.exe" -version | Select-Object -First 1
 
 # 5. The app folder: FlashTitleCards.exe, magick\, assets\
 Step 'Putting the app folder together'
