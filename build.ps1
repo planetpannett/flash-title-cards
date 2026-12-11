@@ -52,8 +52,10 @@ if ($LASTEXITCODE -ne 0) { throw 'The build failed - see the errors above' }
 
 # 4. ImageMagick 6 (portable, Q16, 64-bit) - downloaded once and kept in build-cache\
 #    TitleCardMaker's commands are written for ImageMagick 6 (`convert`); ImageMagick 7.1.2
-#    refuses them, so the version is pinned here.
-$imVersion = '6.9.13-61'
+#    refuses them. 6.9.13-34 and later move text anchored to the top of the card (gravity
+#    north/northwest/northeast) up by a few pixels, which shifts Olivier's and Banner's titles,
+#    so the version is pinned to the last one before that change.
+$imVersion = '6.9.13-33'
 Step "Getting ImageMagick $imVersion"
 New-Item -ItemType Directory -Force build-cache | Out-Null
 $magickDir = "build-cache\magick-$imVersion"
