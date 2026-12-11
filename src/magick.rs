@@ -102,6 +102,8 @@ impl Magick {
                 return (Vec::new(), Vec::new());
             }
         };
+        // FTC_KEEP_GROUPS turns the strict-ImageMagick fixes off (for checking they change nothing)
+        let args = if std::env::var_os("FTC_KEEP_GROUPS").is_some() { args } else { for_strict_imagemagick(args) };
         let (out, err) = run_process(&args, self.timeout, self.workdir.as_deref());
         self.history.push((command, String::from_utf8_lossy(&err).to_string()));
         (out, err)
@@ -318,4 +320,98 @@ fn run_process(args: &[String], timeout: Duration, workdir: Option<&Path>) -> (V
         }
     }
     (t1.join().unwrap_or_default(), t2.join().unwrap_or_default())
+}
+
+/// Options whose next word is their value (never a picture)
+const TAKES_VALUE: &[&str] = &[
+    "-font", "-fill", "-stroke", "-background", "-annotate", "-bordercolor", "-mattecolor", "-undercolor",
+    "-define", "-format", "-size", "-gravity", "-compose", "-pointsize", "-kerning", "-family", "-weight",
+    "-interline-spacing", "-interword-spacing", "-strokewidth", "-resize", "-extent", "-crop", "-geometry",
+    "-draw", "-distort", "+distort", "-colorspace", "-alpha", "-blur", "-modulate", "-quality", "-density",
+    "-fx", "-evaluate", "-channel", "-level", "-shadow", "-rotate", "-sigmoidal-contrast", "-sampling-factor",
+    "-profile", "+profile", "-set", "-border", "-shave", "-transparent", "-opaque", "-fuzz", "-motion-blur",
+    "-gaussian-blur", "-vignette", "-tint", "-colorize", "-brightness-contrast", "-gamma", "-threshold",
+    "-repage", "-page", "-scale", "-sample", "-thumbnail", "-swirl", "-implode", "-wave", "-roll", "-chop",
+    "-splice", "-frame", "-raise", "-composite-geometry", "-clut", "-negate-channel", "-dissolve", "-blend",
+    "-label", "-depth", "-type", "-units", "-virtual-pixel", "-interpolate", "-filter", "-direction",
+    "-stretch", "-style", "-align", "-encoding", "-dither", "-colors", "-posterize", "-sharpen", "-unsharp",
+    "-adaptive-blur", "-spread", "-paint", "-charcoal", "-emboss", "-edge", "-statistic", "-morphology",
+    "-trim-fuzz", "-write", "-delete", "-swap", "-flatten-color", "-matte-color", "-linewidth", "-tile",
+    "-texture", "-region", "-lat", "-white-threshold", "-black-threshold", "-level-colors", "+level-colors",
+    "-sparse-color", "-function", "-auto-level-channel", "-shear", "-affine", "-transform-matrix", "-pointsize-scale",
+];
+
+/// The words that make a picture: `xc:`, `label:` and the like, a picture file, or a clone.
+fn makes_picture(args: &[String], i: usize) -> bool {
+    let t = args[i].as_str();
+    if t == "-clone" || t == "+clone" || t == "-duplicate" || t == "+duplicate" {
+        return true;
+    }
+    let is_option = (t.starts_with('-') || t.starts_with('+'))
+        && t.len() > 1
+        && !t[1..].starts_with(|c: char| c.is_ascii_digit() || c == '.');
+    if is_option || t == "(" || t == ")" {
+        return false;
+    }
+    if i > 0 && TAKES_VALUE.contains(&args[i - 1].as_str()) {
+        return false;
+    }
+    let lower = t.to_lowercase();
+    let spec = lower.find(':').map(|p| p > 1 && lower[..p].chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).unwrap_or(false);
+    spec || [".png", ".jpg", ".jpeg", ".webp", ".gif", ".tif", ".tiff", ".svg", ".bmp"].iter().any(|e| lower.ends_with(e))
+}
+
+/// TitleCardMaker's commands as ImageMagick 6.9.12 took them, made acceptable to newer, stricter
+/// versions without changing what they draw: picture-less `( … )` groups lose their brackets, and
+/// a text measurement (drawn onto `null:`) gets a blank 1-pixel picture to draw on.
+pub fn for_strict_imagemagick(args: Vec<String>) -> Vec<String> {
+    // TitleCardMaker's commands were written for a shell: `2>&1` is a redirect, not a file name
+    // (stderr is collected here anyway)
+    let mut args: Vec<String> = args.into_iter().filter(|a| a != "2>&1").collect();
+    args = drop_empty_groups(args);
+    if args.last().map(|a| a == "null:").unwrap_or(false) {
+        if let Some(first) = args.iter().position(|a| a == "-annotate") {
+            if !(0..first).any(|i| makes_picture(&args, i)) {
+                args.insert(first, "xc:".into());
+            }
+        }
+    }
+    args
+}
+
+/// TitleCardMaker sometimes draws text inside `( … )` with no picture in the group (Olivier's
+/// title and its outline). ImageMagick 6.9.12 drew it onto the picture before the group; newer
+/// ImageMagick 6 and 7 stop with "no images found". Leaving out the brackets of a group that
+/// makes no picture keeps what it drew and works with every version.
+pub fn drop_empty_groups(args: Vec<String>) -> Vec<String> {
+    let mut open: Vec<(usize, bool)> = Vec::new(); // (index of "(", has a picture)
+    let mut remove = std::collections::HashSet::new();
+    for i in 0..args.len() {
+        match args[i].as_str() {
+            "(" => open.push((i, false)),
+            ")" => {
+                if let Some((start, has)) = open.pop() {
+                    if has {
+                        if let Some(parent) = open.last_mut() {
+                            parent.1 = true;
+                        }
+                    } else {
+                        remove.insert(start);
+                        remove.insert(i);
+                    }
+                }
+            }
+            _ => {
+                if makes_picture(&args, i) {
+                    if let Some(g) = open.last_mut() {
+                        g.1 = true;
+                    }
+                }
+            }
+        }
+    }
+    if remove.is_empty() {
+        return args;
+    }
+    args.into_iter().enumerate().filter(|(i, _)| !remove.contains(i)).map(|(_, a)| a).collect()
 }
