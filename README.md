@@ -9,6 +9,23 @@ of TitleCardMaker's card styles, and the cards come out the same because they're
 ImageMagick with the same instructions. It also has 9 styles of its own: Cinema, Split Panel,
 Glass Pill, Neon, VHS, Big Number, Corner Title, Logo Magazine and Snapshot.
 
+<p align="center">
+  <img src="docs/screenshots/library.png" alt="Flash Title Cards library showing a demo series with its title cards" width="820">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/styles.png" alt="Card styles page with a live preview of the Glass Pill style" width="49%">
+  <img src="docs/screenshots/settings.png" alt="Settings for Plex, Sonarr, episode pictures, cards and automation" width="49%">
+</p>
+
+## All 43 styles
+
+TitleCardMaker's 34 and Flash Title Cards' own 9, each drawn from the same sample photo:
+
+<p align="center">
+  <img src="docs/screenshots/styles-grid.jpg" alt="Every card style drawn from one sample photo" width="900">
+</p>
+
 ## What it does
 
 * **Library**: shows your Plex TV shows and how many cards each one has. Pick a show and a

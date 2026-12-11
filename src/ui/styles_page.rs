@@ -165,7 +165,8 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             start_preview(app, ctx, &style.identifier, &opts);
         }
         let using = preview_source_name(app);
-        muted(ui, &format!("Uses {using}"));
+        // a long series name is cut short rather than widening the panel
+        ui.add(egui::Label::new(RichText::new(format!("Uses {using}")).size(13.0).color(MUTED)).truncate());
     });
 
     ui.add_space(6.0);
