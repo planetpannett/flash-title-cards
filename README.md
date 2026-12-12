@@ -14,7 +14,7 @@ Glass Pill, Neon, VHS, Big Number, Corner Title, Logo Magazine and Snapshot.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/editor.png" alt="Style editor: the title being dragged and snapped to the centre line" width="820">
+  <img src="docs/screenshots/editor.png" alt="Style editor: the Comic Book title and its box being dragged to the centre of the card" width="820">
 </p>
 
 <p align="center">
@@ -33,7 +33,8 @@ TitleCardMaker's 34 and Flash Title Cards' own 9, each drawn from the same sampl
 ## What it does
 
 * **Library**: shows your Plex TV shows and how many cards each one has. If they come from
-  more than one Plex library (TV Shows, Anime…), you can look at one library at a time. Pick a
+  more than one Plex library (TV Shows, Anime…), you can look at one library at a time, and
+  show only the series with cards, or without. Pick a
   show and a season to see its cards: Uploaded, Created, Missing or Out of date. **Create
   missing cards** and **Upload all to Plex** work on one series. Right-click a card to make it
   again, upload it, open it or show it in its folder.
@@ -43,9 +44,14 @@ TitleCardMaker's 34 and Flash Title Cards' own 9, each drawn from the same sampl
 * **Card styles**: has all 43 styles with an example of each. You can preview a style on one
   of your own episodes and change its font, colours, sizes, season and episode text and the
   style's own options. Then set it as the default, or apply it to some of your series.
-* **Style editor**: drag a style's title, or its season and episode text, around the card.
-  Text snaps to the centre lines and can be locked to them. Your edits are saved with the
-  style, and **Reset to its default** puts the style back to how it came.
+* **Style editor**: drag and resize a style's title, its season and episode text, and the
+  boxes, bars and lines it draws. Text snaps to the centre lines and can be locked to them,
+  boxes follow their text (or move on their own), and with **Redraw automatically** off you
+  get a quick preview until you press **Redraw**. Your edits are saved with the style, and
+  **Reset to its default** puts the style back to how it came.
+* **Colour picker** next to every colour option, with a hex box.
+* **Copy card style**: right-click a card or series to copy its style, then paste it onto
+  another series (or copy it as text to keep or share).
 * **Settings**:
   * Plex, plus Sonarr if you want only the series Sonarr is monitoring
   * TMDB stills, for episodes Plex has no picture for

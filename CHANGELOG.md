@@ -1,3 +1,28 @@
+## Flash Title Cards 1.2.0
+
+ - Cards are remembered properly. The window and the tray part both save the list of cards
+   made; if one couldn't read it for a moment while the other was saving, it was taken as
+   empty and saved that way, so every card's record was lost. Now a failed read is tried again
+   and never saved over, the two parts take turns saving, and a backup copy is kept
+ - Cards already in the cards folder that the app has no record of are taken back in when it
+   opens and on every refresh. A card Plex already has stays Uploaded even if its file is
+   tidied away. The count next to each series includes cards waiting to be remade, with
+   "n out of date" under it
+ - Library: Any / With cards / No cards yet, to see the series you've done (or not). This
+   and the library filter are remembered
+ - Style editor: boxes, bars and lines can now be moved, resized or left out, not just the
+   text. A box follows the text it sits around (choose "Moves on its own" to unlink it), and
+   resizing text resizes its box with it. Drag a corner of the selected piece to resize it,
+   or use the Size slider; the season and episode text can be resized too
+ - Redraw automatically switch in the editor: off, you see a quick preview of your changes and
+   the card is drawn for real when you press Redraw
+ - Resized text and boxes are measured after drawing and put right if a style drew them a
+   different size or from one side
+ - Colour picker: every colour option has a swatch. Click it to pick a colour (see-through
+   ones too), type a hex code, or reuse a colour already on the card
+ - Right-click a card or a series: Copy card style, then Paste card style on another series.
+   Copy card style as text / Paste card style from text… keep or share a style
+
 ## Flash Title Cards 1.1.0
 
  - Style editor: on Card styles, pick a style and press Move text… to drag its title, or its

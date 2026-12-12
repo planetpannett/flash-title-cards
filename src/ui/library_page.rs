@@ -7,15 +7,155 @@ use crate::pipeline;
 use egui::{pos2, vec2, Align2, Color32, FontId, RichText, Rounding, Sense, Stroke};
 use std::path::PathBuf;
 
-fn counts(app: &App, s: &Series) -> (usize, usize) {
+/// (cards made, episodes, cards made with other settings)
+fn counts(app: &App, s: &Series) -> (usize, usize, usize) {
     let total = s.episodes.len();
-    let done = s
-        .episodes
-        .iter()
-        .filter(|e| matches!(engine::status(&app.settings, &app.lib, s, e), Status::Created | Status::Uploaded))
-        .count();
-    (done, total)
+    let (mut made, mut old) = (0, 0);
+    for e in &s.episodes {
+        match engine::status(&app.settings, &app.lib, s, e) {
+            Status::Created | Status::Uploaded => made += 1,
+            Status::Outdated => {
+                made += 1;
+                old += 1;
+            }
+            Status::Missing => {}
+        }
+    }
+    (made, total, old)
 }
+
+/// Copy a series' card style (with its options) to paste onto another series
+pub fn copy_style(app: &mut App, series_key: &str) {
+    let cfg = app.lib.config_for(series_key);
+    let (style, options) = engine::style_and_options(&app.settings, &cfg);
+    let from = app.lib.find(series_key).map(|s| s.title.clone()).unwrap_or_default();
+    let name = pipeline::style(&style).map(|s| s.name.clone()).unwrap_or(style.clone());
+    app.style_clip = Some(super::StyleClip { style, options, from: from.clone() });
+    app.toast(format!("Copied {name} from {from} – right-click another series to paste it"), true);
+}
+
+/// Put a copied style on a series
+pub fn paste_style(app: &mut App, series_key: &str, clip: super::StyleClip) {
+    let Some(style) = pipeline::style(&clip.style).cloned() else {
+        app.toast("That isn't a style this app knows", false);
+        return;
+    };
+    let follows_style = clip.options == app.settings.options_for_style(&clip.style);
+    let key = series_key.to_string();
+    match Library::update(|l| {
+        let c = l.config.entry(key.clone()).or_default();
+        c.style = Some(clip.style.clone());
+        c.options = if follows_style { None } else { Some(clip.options.clone()) };
+    }) {
+        Ok(lib) => {
+            app.lib = lib;
+            let title = app.lib.find(series_key).map(|s| s.title.clone()).unwrap_or_default();
+            let has_cards = app.lib.find(series_key).map(|sr| sr.episodes.iter().any(|e| app.lib.cards.contains_key(&e.key))).unwrap_or(false);
+            if has_cards {
+                app.toast(format!("{title} now uses {} – its cards are out of date until they're made again", style.name), true);
+            } else {
+                app.toast(format!("{title} now uses {} – Continue makes its cards", style.name), true);
+            }
+        }
+        Err(e) => app.toast(e, false),
+    }
+}
+
+/// The copy and paste items of a right-click menu, for one series
+fn style_menu(app: &mut App, ui: &mut egui::Ui, series_key: &str) {
+    if ui.button("Copy card style").clicked() {
+        copy_style(app, series_key);
+        ui.close_menu();
+    }
+    let clip = app.style_clip.clone();
+    let label = match &clip {
+        Some(c) => {
+            let name = pipeline::style(&c.style).map(|s| s.name.clone()).unwrap_or(c.style.clone());
+            if c.from.is_empty() {
+                format!("Paste card style ({name})")
+            } else {
+                format!("Paste card style ({name} from {})", c.from)
+            }
+        }
+        None => "Paste card style".to_string(),
+    };
+    if ui.add_enabled(clip.is_some(), egui::Button::new(label)).clicked() {
+        if let Some(c) = clip {
+            paste_style(app, series_key, c);
+        }
+        ui.close_menu();
+    }
+    if ui
+        .button("Copy card style as text")
+        .on_hover_text("To keep it, or share it with someone else using Flash Title Cards")
+        .clicked()
+    {
+        let cfg = app.lib.config_for(series_key);
+        let (style, options) = engine::style_and_options(&app.settings, &cfg);
+        let from = app.lib.find(series_key).map(|s| s.title.clone()).unwrap_or_default();
+        let clip = super::StyleClip { style, options, from };
+        if let Ok(text) = serde_json::to_string_pretty(&clip) {
+            ui.ctx().copy_text(text);
+            app.toast("Card style copied as text", true);
+        }
+        ui.close_menu();
+    }
+    if ui.button("Paste card style from text…").clicked() {
+        app.paste_text = Some(String::new());
+        app.paste_target = Some(series_key.to_string());
+        ui.close_menu();
+    }
+}
+
+/// The box for pasting a style copied as text
+fn paste_text_dialog(app: &mut App, ctx: &egui::Context) {
+    let Some(mut text) = app.paste_text.clone() else { return };
+    let mut open = true;
+    let mut apply = false;
+    egui::Window::new("Paste a card style")
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(460.0)
+        .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .show(ctx, |ui| {
+            muted(ui, "Paste the text from \"Copy card style as text\" (Ctrl+V):");
+            ui.add_space(4.0);
+            ui.add(
+                egui::TextEdit::multiline(&mut text)
+                    .desired_rows(8)
+                    .desired_width(f32::INFINITY)
+                    .font(egui::TextStyle::Monospace),
+            );
+            ui.add_space(6.0);
+            let parsed =
+                serde_json::from_str::<super::StyleClip>(text.trim()).ok().filter(|c| pipeline::style(&c.style).is_some());
+            ui.horizontal(|ui| {
+                match &parsed {
+                    Some(c) => muted(ui, &format!("{} style", pipeline::style(&c.style).map(|s| s.name.clone()).unwrap_or_default())),
+                    None if !text.trim().is_empty() => {
+                        ui.label(RichText::new("That isn't a copied card style").color(BAD));
+                    }
+                    None => {}
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_enabled_ui(parsed.is_some(), |ui| {
+                        if primary(ui, "Use it for this series").clicked() {
+                            apply = true;
+                        }
+                    });
+                });
+            });
+        });
+    if apply {
+        if let (Some(c), Some(key)) = (serde_json::from_str::<super::StyleClip>(text.trim()).ok(), app.paste_target.clone()) {
+            paste_style(app, &key, c);
+        }
+        open = false;
+    }
+    app.paste_text = if open { Some(text) } else { None };
+}
+
 
 /// The Plex libraries the shows come from, in the order first seen
 pub fn libraries(app: &App) -> Vec<String> {
@@ -35,6 +175,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .show(ctx, |ui| main(app, ctx, ui));
     series_dialog(app, ctx);
     log_window(app, ctx);
+    paste_text_dialog(app, ctx);
 }
 
 fn series_list(app: &mut App, ctx: &egui::Context) {
@@ -70,11 +211,13 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
                     let total = app.lib.series.len();
                     if chip(ui, &format!("All  {total}"), app.lib_filter.is_empty()).clicked() {
                         app.lib_filter.clear();
+                        app.save_view();
                     }
                     for l in &libs {
                         let n = app.lib.series.iter().filter(|s| &s.library == l).count();
                         if chip(ui, &format!("{l}  {n}"), &app.lib_filter == l).clicked() {
                             app.lib_filter = l.clone();
+                            app.save_view();
                             // keep the selection inside the library being shown
                             if app.selected.as_ref().and_then(|k| app.lib.find(k)).map(|s| &s.library != l).unwrap_or(true) {
                                 app.selected = app.lib.series.iter().find(|s| &s.library == l).map(|s| s.key.clone());
@@ -86,6 +229,16 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
                 ui.add_space(2.0);
             }
             field(ui, "Search library", |ui| text_field(ui, &mut app.search, "Filter series…", false, ui.available_width()));
+            ui.add_space(2.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                for (v, label) in [("", "Any"), ("with", "With cards"), ("without", "No cards yet")] {
+                    if chip(ui, label, app.cards_filter == v).clicked() && app.cards_filter != v {
+                        app.cards_filter = v.to_string();
+                        app.save_view();
+                    }
+                }
+            });
             ui.add_space(4.0);
             // Continue all: new episodes of every series (in this library) with a remembered style
             let pending: Vec<(String, usize)> = app
@@ -124,7 +277,7 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
                 return;
             }
             let q = app.search.to_lowercase();
-            let rows: Vec<(String, String, String, (usize, usize), bool)> = app
+            let rows: Vec<(String, String, String, (usize, usize, usize), bool)> = app
                 .lib
                 .series
                 .iter()
@@ -132,18 +285,35 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
                 .filter(|s| q.is_empty() || s.title.to_lowercase().contains(&q))
                 .map(|s| {
                     let seasons = s.seasons().iter().filter(|n| **n > 0).count();
-                    let meta = format!(
+                    let c = counts(app, s);
+                    let mut meta = format!(
                         "{} season{} · {} episodes",
                         seasons,
                         if seasons == 1 { "" } else { "s" },
                         s.episodes.len()
                     );
-                    (s.key.clone(), s.title.clone(), meta, counts(app, s), app.lib.config_for(&s.key).disabled)
+                    if c.2 > 0 {
+                        meta.push_str(&format!(" · {} out of date", c.2));
+                    }
+                    (s.key.clone(), s.title.clone(), meta, c, app.lib.config_for(&s.key).disabled)
+                })
+                .filter(|(_, _, _, c, _)| match app.cards_filter.as_str() {
+                    "with" => c.0 > 0,
+                    "without" => c.0 == 0,
+                    _ => true,
                 })
                 .collect();
+            if rows.is_empty() && !app.lib.series.is_empty() {
+                ui.add_space(8.0);
+                muted(ui, match app.cards_filter.as_str() {
+                    "with" => "No series here has cards yet.",
+                    "without" => "Every series here has cards.",
+                    _ => "No series match.",
+                });
+            }
             egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                for (key, title, meta, (done, total), disabled) in rows {
+                for (key, title, meta, (done, total, _old), disabled) in rows {
                     let on = app.selected.as_deref() == Some(&key);
                     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::click());
                     let bg = if on {
@@ -188,6 +358,10 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
                         app.selected = Some(key.clone());
                         app.season = None;
                     }
+                    resp.context_menu(|ui| {
+                        ui.set_min_width(240.0);
+                        style_menu(app, ui, &key);
+                    });
                 }
             });
         });
@@ -452,6 +626,8 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
             app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::Season(k, s_no), What::Remake, p, c));
             ui.close_menu();
         }
+        ui.separator();
+        style_menu(app, ui, &key);
     });
 }
 

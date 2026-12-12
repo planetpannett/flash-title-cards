@@ -269,6 +269,7 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         if style.extras.is_empty() {
             muted(ui, "This style has no extra options.");
         }
+        let used = used_colours(&opts);
         egui::Grid::new("extras").num_columns(2).spacing(vec2(12.0, 8.0)).striped(false).show(ui, |ui| {
             for ex in &style.extras {
                 let r = ui.label(RichText::new(&ex.name).size(13.0).color(SOFT));
@@ -285,6 +286,12 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                                 let t = value_text(&Some(a.clone()));
                                 ui.selectable_value(&mut value, t.clone(), t);
                             }
+                        });
+                    }
+                    _ if is_colour_option(&ex.identifier) => {
+                        ui.horizontal(|ui| {
+                            colour_swatch(ui, &ex.identifier, &mut value, &default, &used);
+                            text_field(ui, &mut value, if default.is_empty() { "Default" } else { &default }, false, 158.0);
                         });
                     }
                     _ => {
@@ -360,17 +367,12 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
 }
 
 fn colour_field(ui: &mut egui::Ui, label: &str, opts: &mut CardOptions, key: &str, default: &str) {
+    let used = used_colours(opts);
     field(ui, label, |ui| {
         ui.horizontal(|ui| {
             let mut v = opts.values.get(key).cloned().unwrap_or_default();
-            let shown = if v.is_empty() { default.to_string() } else { v.clone() };
-            if let Some(c) = parse_colour(&shown) {
-                let mut rgb = [c.r(), c.g(), c.b()];
-                if ui.color_edit_button_srgb(&mut rgb).changed() {
-                    v = format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]);
-                }
-            }
-            text_field(ui, &mut v, default, false, 120.0);
+            colour_swatch(ui, key, &mut v, default, &used);
+            text_field(ui, &mut v, default, false, 140.0);
             if v.is_empty() {
                 opts.values.remove(key);
             } else {
@@ -378,6 +380,146 @@ fn colour_field(ui: &mut egui::Ui, label: &str, opts: &mut CardOptions, key: &st
             }
         });
     });
+}
+
+/// Whether a style option is a colour (by its name)
+pub fn is_colour_option(identifier: &str) -> bool {
+    let i = identifier.to_lowercase();
+    i.contains("color") || i.contains("colour")
+}
+
+/// The colours already used on this card, to pick again
+fn used_colours(opts: &CardOptions) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (k, v) in &opts.values {
+        if is_colour_option(k) && parse_colour_alpha(v).is_some() && !out.iter().any(|o| o.eq_ignore_ascii_case(v)) {
+            out.push(v.clone());
+        }
+    }
+    for c in ["#FFFFFF", "#000000", "#E5A00D", "#F2B533", "#3B82F6", "#E04F5F"] {
+        if out.len() < 10 && !out.iter().any(|o| o.eq_ignore_ascii_case(c)) {
+            out.push(c.to_string());
+        }
+    }
+    out
+}
+
+/// A colour swatch: click it to pick a colour, see-through ones too, or type a hex code
+pub fn colour_swatch(ui: &mut egui::Ui, id: &str, value: &mut String, default: &str, used: &[String]) {
+    let shown = if value.trim().is_empty() { default.to_string() } else { value.clone() };
+    let colour = parse_colour_alpha(&shown);
+    let (rect, resp) = ui.allocate_exact_size(vec2(34.0, 30.0), Sense::click());
+    let p = ui.painter();
+    // a chequerboard under see-through colours
+    let half = rect.shrink(1.0);
+    p.rect_filled(half, Rounding::same(7.0), Color32::from_gray(90));
+    for i in 0..4 {
+        for j in 0..4 {
+            if (i + j) % 2 == 0 {
+                let w = half.width() / 4.0;
+                let h = half.height() / 4.0;
+                p.rect_filled(
+                    egui::Rect::from_min_size(half.min + vec2(i as f32 * w, j as f32 * h), vec2(w, h)),
+                    Rounding::ZERO,
+                    Color32::from_gray(150),
+                );
+            }
+        }
+    }
+    match colour {
+        Some(c) => {
+            p.rect_filled(half, Rounding::same(7.0), c);
+        }
+        None => {
+            p.rect_filled(half, Rounding::same(7.0), Color32::from_gray(40));
+            p.text(half.center(), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(14.0), MUTED);
+        }
+    }
+    let popup = ui.make_persistent_id(("colour", id));
+    let open = ui.memory(|m| m.is_popup_open(popup));
+    p.rect_stroke(rect, Rounding::same(8.0), Stroke::new(1.0_f32, if open || resp.hovered() { ACCENT } else { BORDER }));
+    let resp = resp.on_hover_text("Pick a colour");
+    if resp.clicked() {
+        ui.memory_mut(|m| m.toggle_popup(popup));
+    }
+    egui::popup_below_widget(ui, popup, &resp, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+        ui.set_min_width(250.0);
+        let mut c = colour.unwrap_or(Color32::WHITE);
+        if egui::color_picker::color_picker_color32(ui, &mut c, egui::color_picker::Alpha::OnlyBlend) {
+            *value = to_hex(c);
+        }
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Hex").size(12.0).color(MUTED));
+            let mut hex = if value.trim().is_empty() { colour.map(to_hex).unwrap_or_default() } else { value.clone() };
+            let r = ui.add(egui::TextEdit::singleline(&mut hex).desired_width(110.0).font(egui::TextStyle::Monospace));
+            if r.changed() {
+                let h = hex.trim();
+                let h = if !h.starts_with('#') && h.len() >= 6 && h.chars().all(|c| c.is_ascii_hexdigit()) { format!("#{h}") } else { h.to_string() };
+                *value = h;
+            }
+            if let Some(c) = parse_colour_alpha(value) {
+                ui.label(RichText::new(format!("{}% opaque", (c.a() as f32 / 2.55).round())).size(12.0).color(MUTED));
+            }
+        });
+        ui.add_space(6.0);
+        ui.label(RichText::new("Used on this card").size(12.0).color(MUTED));
+        ui.horizontal_wrapped(|ui| {
+            for u in used {
+                if let Some(c) = parse_colour_alpha(u) {
+                    let (r, sresp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
+                    ui.painter().rect_filled(r, Rounding::same(5.0), c);
+                    ui.painter().rect_stroke(r, Rounding::same(5.0), Stroke::new(1.0_f32, BORDER));
+                    if sresp.on_hover_text(u).clicked() {
+                        *value = u.clone();
+                    }
+                }
+            }
+        });
+        ui.add_space(4.0);
+        if !value.trim().is_empty() && ui.small_button(format!("Back to the style's colour ({default})")).clicked() {
+            value.clear();
+        }
+    });
+}
+
+fn to_hex(c: Color32) -> String {
+    let (r, g, b, a) = c.to_srgba_unmultiplied().into();
+    if a == 255 {
+        format!("#{r:02X}{g:02X}{b:02X}")
+    } else {
+        format!("#{r:02X}{g:02X}{b:02X}{a:02X}")
+    }
+}
+
+/// A colour as ImageMagick reads it: #RGB, #RRGGBB, #RRGGBBAA, rgb()/rgba() or a few names
+pub fn parse_colour_alpha(s: &str) -> Option<Color32> {
+    let t = s.trim();
+    if let Some(h) = t.strip_prefix('#') {
+        let h = if h.len() == 3 { h.chars().flat_map(|c| [c, c]).collect::<String>() } else { h.to_string() };
+        if !h.chars().all(|c| c.is_ascii_hexdigit()) {
+            return None;
+        }
+        return match h.len() {
+            6 => {
+                let v = u32::from_str_radix(&h, 16).ok()?;
+                Some(Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
+            }
+            8 => {
+                let v = u32::from_str_radix(&h, 16).ok()?;
+                Some(Color32::from_rgba_unmultiplied((v >> 24) as u8, (v >> 16) as u8, (v >> 8) as u8, v as u8))
+            }
+            _ => None,
+        };
+    }
+    if let Some(inner) = t.strip_prefix("rgba(") {
+        let p: Vec<f32> = inner.trim_end_matches(')').split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        if p.len() == 4 {
+            let a = if p[3] <= 1.0 { p[3] * 255.0 } else { p[3] };
+            return Some(Color32::from_rgba_unmultiplied(p[0] as u8, p[1] as u8, p[2] as u8, a as u8));
+        }
+    }
+    parse_colour(t)
 }
 
 fn number_field(ui: &mut egui::Ui, label: &str, opts: &mut CardOptions, key: &str, hint: &str) {

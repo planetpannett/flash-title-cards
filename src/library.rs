@@ -95,29 +95,126 @@ fn file() -> PathBuf {
     crate::paths::data_dir().join("library.json")
 }
 
+/// Held while the library is read, changed and saved, so the window and the tray part don't
+/// save over each other's changes (a lock file both of them respect).
+struct FileLock(PathBuf);
+
+impl FileLock {
+    fn take() -> FileLock {
+        let path = crate::paths::data_dir().join("library.lock");
+        for _ in 0..200 {
+            match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(_) => return FileLock(path),
+                Err(_) => {
+                    // left behind by a part of the app that stopped mid-save
+                    let stale = std::fs::metadata(&path)
+                        .and_then(|m| m.modified())
+                        .map(|t| t.elapsed().map(|d| d.as_secs() > 15).unwrap_or(false))
+                        .unwrap_or(false);
+                    if stale {
+                        let _ = std::fs::remove_file(&path);
+                        continue;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+            }
+        }
+        FileLock(PathBuf::new())
+    }
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        if !self.0.as_os_str().is_empty() {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+}
+
+fn backup() -> PathBuf {
+    crate::paths::data_dir().join("library.backup.json")
+}
+
+/// Read library.json. The window and the tray part both save it, and on Windows a file being
+/// replaced can't be read for a moment, so a failed read is tried again. If it still can't be
+/// read, this says so – it never pretends the library is empty, which would wipe every card
+/// record the next time something is saved.
+fn read() -> Result<Library, String> {
+    let mut last = String::new();
+    for attempt in 0..12 {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+        }
+        match std::fs::read_to_string(file()) {
+            Ok(text) => match serde_json::from_str::<Library>(&text) {
+                Ok(lib) => return Ok(lib),
+                Err(e) => last = format!("library.json couldn't be read ({e})"),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                // never saved yet – or lost: fall back to the copy kept on the last good save
+                return Ok(read_backup().unwrap_or_default());
+            }
+            Err(e) => last = format!("library.json couldn't be read ({e})"),
+        }
+    }
+    // the file is there but unreadable: use the backup if there is one
+    read_backup().ok_or(last)
+}
+
+fn read_backup() -> Option<Library> {
+    std::fs::read_to_string(backup()).ok().and_then(|t| serde_json::from_str(&t).ok())
+}
+
 impl Library {
     pub fn load() -> Library {
         let _g = LOCK.lock();
-        std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        read().unwrap_or_default()
     }
 
     fn save_inner(&self) -> Result<(), String> {
         let json = serde_json::to_string(self).map_err(|e| e.to_string())?;
         let tmp = file().with_extension(format!("json.{}.tmp", std::process::id()));
-        std::fs::write(&tmp, json).map_err(|e| format!("couldn't save the library ({e})"))?;
-        std::fs::rename(&tmp, file()).map_err(|e| format!("couldn't save the library ({e})"))
+        std::fs::write(&tmp, &json).map_err(|e| format!("couldn't save the library ({e})"))?;
+        let mut last = None;
+        for attempt in 0..12 {
+            if attempt > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(60));
+            }
+            match std::fs::rename(&tmp, file()) {
+                Ok(()) => {
+                    last = None;
+                    break;
+                }
+                Err(e) => last = Some(e),
+            }
+        }
+        if let Some(e) = last {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("couldn't save the library ({e})"));
+        }
+        // a second copy, for when library.json is lost or can't be read
+        if !self.cards.is_empty() || !self.config.is_empty() {
+            let btmp = backup().with_extension(format!("json.{}.tmp", std::process::id()));
+            if std::fs::write(&btmp, &json).is_ok() && std::fs::rename(&btmp, backup()).is_err() {
+                let _ = std::fs::remove_file(&btmp);
+            }
+        }
+        Ok(())
     }
 
     pub fn save(&self) -> Result<(), String> {
         let _g = LOCK.lock();
+        let _f = FileLock::take();
         self.save_inner()
     }
 
     /// Re-read, change and save in one go (other parts of the app may have saved meanwhile).
+    /// If the saved library can't be read, nothing is changed: saving over it would lose the
+    /// records of every card made.
     pub fn update(f: impl FnOnce(&mut Library)) -> Result<Library, String> {
         let _g = LOCK.lock();
-        let mut lib: Library =
-            std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let _f = FileLock::take();
+        let mut lib = read()?;
         f(&mut lib);
         lib.save_inner()?;
         Ok(lib)

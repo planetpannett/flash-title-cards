@@ -37,7 +37,9 @@ fn render(style_id: &str, assets: &Path, src: &Path, logo: &Path, out: &Path, op
     };
     let args = build_args(&req, assets);
     let mut m = Magick::new(None);
-    m.moves = text_moves(opts, &args);
+    let (moves, shapes) = edits(opts, &args);
+    m.moves = moves;
+    m.shapes = shapes;
     let _ = std::fs::remove_file(out);
     let _ = make(style_id, &args, &env).and_then(|c| c.create(&mut m));
     out.exists()

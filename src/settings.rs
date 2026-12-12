@@ -28,6 +28,12 @@ pub struct Settings {
     pub default_style: String,
     /// options for the default style (font, colours, style extras)
     pub default_options: CardOptions,
+    /// Library page: the Plex library shown ("" = all)
+    pub library_filter: String,
+    /// Library page: "" = every series, "with" = series with cards, "without" = none yet
+    pub cards_filter: String,
+    /// style editor: draw the card again after every change
+    pub editor_auto_redraw: bool,
     /// styles you've edited (text moved, colours, options), by style; a style that isn't here
     /// uses its own defaults
     pub style_options: std::collections::BTreeMap<String, CardOptions>,
@@ -70,6 +76,9 @@ impl Default for Settings {
             output_dir: default_output_dir(),
             default_style: "standard".into(),
             default_options: CardOptions::default(),
+            library_filter: String::new(),
+            cards_filter: String::new(),
+            editor_auto_redraw: false,
             style_options: Default::default(),
             card_size: "1920x1080".into(),
             card_format: "jpg".into(),

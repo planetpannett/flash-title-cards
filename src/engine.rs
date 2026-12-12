@@ -108,10 +108,64 @@ pub fn refresh_library(s: &Settings, p: &Shared) -> Result<Library, String> {
         update(p, |g| g.done += 1);
     }
     shows.sort_by_key(|a| a.title.to_lowercase());
-    Library::update(|lib| {
+    let lib = Library::update(|lib| {
         lib.series = shows;
         lib.refreshed = now();
-    })
+    })?;
+    match adopt_found_cards(s) {
+        Ok(0) => Ok(lib),
+        Ok(n) => {
+            log(p, format!("Found {n} cards already in the cards folder"));
+            Ok(Library::load())
+        }
+        Err(_) => Ok(lib),
+    }
+}
+
+/// Cards in the cards folder that the library has no record of (made before its records were
+/// lost, or by another copy of the app) are taken back in, as made with the series' current
+/// style. Returns how many were found.
+pub fn adopt_found_cards(s: &Settings) -> Result<usize, String> {
+    let lib = Library::load();
+    let mut found = Vec::new();
+    for series in &lib.series {
+        let cfg = lib.config_for(&series.key);
+        let (style, opts) = style_and_options(s, &cfg);
+        for ep in &series.episodes {
+            if lib.cards.contains_key(&ep.key) {
+                continue;
+            }
+            let card = card_path(s, series, ep);
+            let Ok(meta) = std::fs::metadata(&card) else { continue };
+            let made = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or_else(now);
+            found.push((
+                ep.key.clone(),
+                CardRecord {
+                    file: card.display().to_string(),
+                    made,
+                    uploaded: false,
+                    fingerprint: fingerprint(s, &style, &opts, ep),
+                    look: look_for(s, ep),
+                    source: source_path(series, ep).display().to_string(),
+                },
+            ));
+        }
+    }
+    if found.is_empty() {
+        return Ok(0);
+    }
+    let n = found.len();
+    Library::update(|l| {
+        for (k, r) in found {
+            l.cards.entry(k).or_insert(r);
+        }
+    })?;
+    Ok(n)
 }
 
 // ---------------------------------------------------------------------------
@@ -258,7 +312,7 @@ pub fn render(
     logo: Option<PathBuf>,
     card_file: &Path,
     look: &str,
-) -> Result<(), String> {
+) -> Result<usize, String> {
     let style = pipeline::style(style_id).ok_or_else(|| format!("unknown style {style_id}"))?;
     if let Some(d) = card_file.parent() {
         std::fs::create_dir_all(d).map_err(|e| format!("couldn't create {} ({e})", d.display()))?;
@@ -280,7 +334,9 @@ pub fn render(
     let args = pipeline::build_args(&req, &env.assets);
     let mut m = Magick::new(s.magick_exe());
     m.workdir = Some(crate::paths::temp_dir());
-    m.moves = pipeline::text_moves(&opts, &args);
+    let (moves, shapes) = pipeline::edits(&opts, &args);
+    m.moves = moves;
+    m.shapes = shapes;
     let _ = std::fs::remove_file(card_file);
     cards::make(style_id, &args, &env)?.create(&mut m)?;
     if !card_file.exists() {
@@ -305,7 +361,7 @@ pub fn render(
             err.into_iter().take(3).collect::<Vec<_>>().join(" ")
         });
     }
-    Ok(())
+    Ok(m.drawn)
 }
 
 /// Make (and optionally upload) the card for one episode.
@@ -377,7 +433,8 @@ pub enum Status {
 pub fn status(s: &Settings, lib: &Library, series: &Series, ep: &Episode) -> Status {
     let Some(rec) = lib.cards.get(&ep.key) else { return Status::Missing };
     if !Path::new(&rec.file).exists() {
-        return Status::Missing;
+        // the card file was tidied away, but Plex already has it
+        return if rec.uploaded { Status::Uploaded } else { Status::Missing };
     }
     let cfg = lib.config_for(&series.key);
     let (style, opts) = style_and_options(s, &cfg);
@@ -565,7 +622,7 @@ pub fn scheduled_run(s: &Settings, p: &Shared, cancel: &AtomicBool, only_new: bo
 
 /// A preview of a style on one source image (for the Card styles page).
 pub fn preview(s: &Settings, style: &str, opts: &CardOptions, series: Option<(&Series, &Episode)>, out: &Path) -> Result<(), String> {
-    preview_at(s, style, opts, series, out, "1280x720")
+    preview_at(s, style, opts, series, out, "1280x720").map(|_| ())
 }
 
 /// A preview at a given size ("960x540")
@@ -576,7 +633,7 @@ pub fn preview_at(
     series: Option<(&Series, &Episode)>,
     out: &Path,
     size: &str,
-) -> Result<(), String> {
+) -> Result<usize, String> {
     let (info, source, logo) = match series {
         Some((sr, ep)) => {
             let uploaded = Library::load().cards.get(&ep.key).map(|c| c.uploaded).unwrap_or(false);

@@ -376,22 +376,82 @@ pub fn moves_as_block(style: &str) -> bool {
 /// The style editor's moves for one card: the title, and the season and episode text, shifted
 /// by the pixels stored in `ftc_title_x`, `ftc_title_y`, `ftc_index_x` and `ftc_index_y`.
 pub fn text_moves(options: &CardOptions, args: &Args) -> Vec<crate::magick::TextMove> {
-    let n = |k: &str| move_value(options, k);
+    edits(options, args).0
+}
+
+/// A size set in the style editor, as a share (ftc_…_s is a percentage; 100 = as drawn)
+pub fn scale_value(options: &CardOptions, key: &str) -> f64 {
+    options.values.get(key).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| *v > 1.0).map(|v| v / 100.0).unwrap_or(1.0)
+}
+
+/// Shapes the style editor has changed: ftc_shape<n>_x, _y, _s, _hide and _link
+pub fn shape_numbers(options: &CardOptions) -> Vec<usize> {
+    let mut out: Vec<usize> = options
+        .values
+        .keys()
+        .filter_map(|k| k.strip_prefix("ftc_shape"))
+        .filter_map(|k| k.split('_').next())
+        .filter_map(|k| k.parse().ok())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The style editor's changes for one card: the text moves (title first, then the season and
+/// episode text) and the shape changes
+pub fn edits(options: &CardOptions, args: &Args) -> (Vec<crate::magick::TextMove>, Vec<crate::magick::ShapeEdit>) {
+    // a style that moves its text itself (Glass Pill moves the pill): the text isn't moved again
+    let own = args.opt_s("move_x").is_some();
+    let n = |k: &str| if own { 0 } else { move_value(options, k) };
     let mut out = Vec::new();
-    if args.opt_s("move_x").is_some() {
-        // the style moves its text itself (Glass Pill moves the pill)
-        return out;
-    }
+    let mut title_at = None;
+    let mut index_at = None;
     let title = args.s("title_text", "");
     if !title.trim().is_empty() {
-        out.push(crate::magick::TextMove { texts: vec![title], whole: true, dx: n("ftc_title_x"), dy: n("ftc_title_y") });
+        title_at = Some(out.len());
+        out.push(crate::magick::TextMove {
+            texts: vec![title],
+            whole: true,
+            dx: n("ftc_title_x"),
+            dy: n("ftc_title_y"),
+            scale: scale_value(options, "ftc_title_s"),
+            hide: options.values.get("ftc_title_hide").map(|v| v == "1").unwrap_or(false),
+        });
     }
     let index: Vec<String> =
         ["season_text", "episode_text"].iter().map(|k| args.s(k, "")).filter(|t| !t.trim().is_empty()).collect();
     if !index.is_empty() {
-        out.push(crate::magick::TextMove { texts: index, whole: false, dx: n("ftc_index_x"), dy: n("ftc_index_y") });
+        index_at = Some(out.len());
+        out.push(crate::magick::TextMove {
+            texts: index,
+            whole: false,
+            dx: n("ftc_index_x"),
+            dy: n("ftc_index_y"),
+            scale: scale_value(options, "ftc_index_s"),
+            hide: options.values.get("ftc_index_hide").map(|v| v == "1").unwrap_or(false),
+        });
     }
-    out
+    let shapes = shape_numbers(options)
+        .into_iter()
+        .map(|i| {
+            let k = |suffix: &str| format!("ftc_shape{i}_{suffix}");
+            let link = match options.values.get(&k("link")).map(|v| v.as_str()) {
+                Some("title") => title_at,
+                Some("index") => index_at,
+                _ => None,
+            };
+            crate::magick::ShapeEdit {
+                n: i,
+                dx: n(&k("x")),
+                dy: n(&k("y")),
+                scale: scale_value(options, &k("s")),
+                hide: options.values.get(&k("hide")).map(|v| v == "1").unwrap_or(false),
+                link,
+            }
+        })
+        .collect();
+    (out, shapes)
 }
 
 pub fn build_args(req: &CardRequest, assets: &std::path::Path) -> Args {

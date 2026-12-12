@@ -60,8 +60,16 @@ pub struct App {
     pub preview_wanted: Option<Instant>,
     pub apply_dialog: Option<ApplyDialog>,
     pub editor: Option<editor_page::Editor>,
+    reload_lib: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Library page: show one Plex library ("" = all)
     pub lib_filter: String,
+    /// Library page: "" / "with" / "without" cards
+    pub cards_filter: String,
+    /// a series' card style, copied to paste onto another series
+    pub style_clip: Option<StyleClip>,
+    /// the "Paste a style from text" box, when open
+    pub paste_text: Option<String>,
+    pub paste_target: Option<String>,
     // Settings page
     pub plex_sections: Vec<String>,
     pub pending_sections: Option<Arc<Mutex<Option<Vec<String>>>>>,
@@ -69,6 +77,16 @@ pub struct App {
     pub magick_version: Arc<Mutex<Option<String>>>,
     // Updates
     pub update: Arc<Mutex<update::State>>,
+}
+
+/// A card style copied from a series
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct StyleClip {
+    #[serde(rename = "flash_title_cards_style")]
+    pub style: String,
+    pub options: CardOptions,
+    #[serde(default)]
+    pub from: String,
 }
 
 /// "Use this style for…": the series ticked and what to do
@@ -100,7 +118,24 @@ impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> App {
         setup(&cc.egui_ctx);
         let settings = Settings::load();
+        let lib_filter = settings.library_filter.clone();
+        let cards_filter = settings.cards_filter.clone();
         let lib = Library::load();
+        // cards in the cards folder the library has lost track of are taken back in
+        let reload_lib = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        {
+            let s = settings.clone();
+            let flag = reload_lib.clone();
+            let ctx = cc.egui_ctx.clone();
+            std::thread::spawn(move || {
+                if let Ok(n) = crate::engine::adopt_found_cards(&s) {
+                    if n > 0 {
+                        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                        ctx.request_repaint();
+                    }
+                }
+            });
+        }
         let icon = image::load_from_memory(ICON_PNG).ok().map(|i| {
             let i = i.to_rgba8();
             cc.egui_ctx.load_texture(
@@ -141,7 +176,12 @@ impl App {
             preview_wanted: None,
             apply_dialog: None,
             editor: None,
-            lib_filter: String::new(),
+            reload_lib,
+            lib_filter,
+            cards_filter,
+            style_clip: None,
+            paste_text: None,
+            paste_target: None,
             plex_sections: Vec::new(),
             pending_sections: None,
             tests: Arc::new(Mutex::new(HashMap::new())),
@@ -180,6 +220,16 @@ impl App {
             });
             *slot.lock().unwrap() = Some(v.unwrap_or_else(|| "not found".into()));
         });
+    }
+
+    /// Remember how the Library page was filtered (and the editor's redraw switch)
+    pub fn save_view(&mut self) {
+        self.settings.library_filter = self.lib_filter.clone();
+        self.settings.cards_filter = self.cards_filter.clone();
+        self.draft.library_filter = self.lib_filter.clone();
+        self.draft.cards_filter = self.cards_filter.clone();
+        self.draft.editor_auto_redraw = self.settings.editor_auto_redraw;
+        let _ = self.settings.save();
     }
 
     /// Save edits to a style (in the settings being edited on the Settings page too)
@@ -267,7 +317,7 @@ impl App {
         }
         let gen = self.progress.lock().map(|g| g.generation).unwrap_or(0)
             + self.outside.as_ref().map(|o| o.generation).unwrap_or(0);
-        if gen != self.seen_generation {
+        if gen != self.seen_generation || self.reload_lib.swap(false, std::sync::atomic::Ordering::SeqCst) {
             self.seen_generation = gen;
             self.lib = Library::load();
             if self.selected.as_ref().map(|k| self.lib.find(k).is_none()).unwrap_or(true) {
