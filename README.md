@@ -10,16 +10,90 @@ ImageMagick with the same instructions. It also has 9 styles of its own: Cinema,
 Glass Pill, Neon, VHS, Big Number, Corner Title, Logo Magazine and Snapshot.
 
 <p align="center">
-  <img src="docs/screenshots/library.png" alt="Flash Title Cards library with the library filter and a Continue banner for new episodes" width="820">
+  <img src="docs/screenshots/library.png" alt="Flash Title Cards library with the library filter and a Continue banner for new episodes" width="860">
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/editor.png" alt="Style editor: the Comic Book title and its box being dragged to the centre of the card" width="820">
-</p>
+## What it does
+
+### Library
+
+Your Plex shows, with how many cards each one has. Pick a show and a season to see its
+cards: **Uploaded**, **Created**, **Missing** or **Out of date**. Episodes with no card yet
+show the picture Plex has now.
+
+* **All / TV Shows / Anime** – one Plex library at a time, and **Any / With cards / No cards
+  yet** to see the series you've done (or not). Both are remembered.
+* **Create missing cards** and **Upload all to Plex** work on one series.
+* **Continue** – a series remembers the style you gave it. When Plex has new episodes, the
+  series shows how many, and **Continue** makes just their cards. **Continue all** does every
+  series in the library you're looking at.
+* Fast with big libraries (tested with 950 series).
 
 <p align="center">
-  <img src="docs/screenshots/styles.png" alt="Card styles page with a live preview of the Glass Pill style" width="49%">
-  <img src="docs/screenshots/settings.png" alt="Settings for Plex, Sonarr, episode pictures, cards and automation" width="49%">
+  <img src="docs/screenshots/menu.png" alt="Right-click menu on a card: make it again, upload, clean pictures, copy and paste the card style" width="860">
+</p>
+
+**Right-click a card or a series** to make a card again, upload it, open it or show it in
+its folder, and:
+
+* **Copy card style** / **Paste card style** – put one series' look (style, colours, moves)
+  on another. **Copy card style as text** keeps or shares it, and **Paste card style from
+  text…** brings it back.
+* **Get clean pictures and remake cards** – for cards drawn on top of older title cards:
+  downloads Plex's own frames again and remakes the series.
+
+### Card styles
+
+All 43 styles, with an example of each. Preview a style on one of your own episodes and
+change its font, colours, sizes, season and episode text and the style's own options. Every
+colour has a **colour picker** with a hex box. Then set it as the default, or apply it to some
+of your series.
+
+<p align="center">
+  <img src="docs/screenshots/styles.png" alt="Card styles page with the colour picker open" width="860">
+</p>
+
+**Apply to series…** picks series (filtered by library), can **remember the style for new
+episodes**, and can make the missing cards straight away.
+
+<p align="center">
+  <img src="docs/screenshots/apply.png" alt="Apply a style to series, with remember for new episodes and make the missing cards now" width="860">
+</p>
+
+### Style editor
+
+Press **Move text…** on a style to open it.
+
+* Drag the title, the season and episode text, and the boxes, bars and lines the style draws.
+  Drag a corner (or use the Size slider) to resize.
+* Text **snaps to the centre lines**, and can be **locked** to them. **Centre across** and
+  **Centre up/down** do it in one click.
+* A box **follows the text** it sits around (or choose **Moves on its own**). Shadows, glows
+  and outlines move with their text. Any shape can be left out.
+* **Redraw automatically** off: you see a quick preview, and the card is drawn for real when
+  you press **Redraw**. Resized pieces are measured afterwards and put right if a style drew
+  them a different size.
+* **Save changes** saves the edits with the style (every series using it gets them).
+  **Reset … to its default** puts the style back to how it came.
+
+<p align="center">
+  <img src="docs/screenshots/editor.png" alt="Style editor: the Comic Book title and its box being dragged to the centre of the card" width="860">
+</p>
+
+### Settings and automation
+
+* Plex (choose which libraries), plus Sonarr if you only want the series it's monitoring
+* Episode pictures: Plex's own frame or a TMDB still first. Pictures are downloaded once and
+  kept, so a card made again is built from the real frame, never from an earlier card
+* The cards folder, card size and file format, and blur or greyscale for episodes you haven't
+  watched yet
+* **Automation**: a small system tray part fills in missing cards every night and checks for
+  new episodes every hour. It can upload new cards to Plex straight away and start with
+  Windows
+* ImageMagick comes with the app, so there's nothing else to install
+
+<p align="center">
+  <img src="docs/screenshots/settings.png" alt="Settings for Plex, Sonarr, episode pictures, cards, automation and the image engine" width="860">
 </p>
 
 ## All 43 styles
@@ -29,40 +103,6 @@ TitleCardMaker's 34 and Flash Title Cards' own 9, each drawn from the same sampl
 <p align="center">
   <img src="docs/screenshots/styles-grid.jpg" alt="Every card style drawn from one sample photo" width="900">
 </p>
-
-## What it does
-
-* **Library**: shows your Plex TV shows and how many cards each one has. If they come from
-  more than one Plex library (TV Shows, Anime…), you can look at one library at a time, and
-  show only the series with cards, or without. Pick a
-  show and a season to see its cards: Uploaded, Created, Missing or Out of date. **Create
-  missing cards** and **Upload all to Plex** work on one series. Right-click a card to make it
-  again, upload it, open it or show it in its folder.
-* **Continue**: a series remembers the style you gave it. When Plex has new episodes,
-  **Continue** makes just their cards in that style, and **Continue all** does every series in
-  the library you're looking at.
-* **Card styles**: has all 43 styles with an example of each. You can preview a style on one
-  of your own episodes and change its font, colours, sizes, season and episode text and the
-  style's own options. Then set it as the default, or apply it to some of your series.
-* **Style editor**: drag and resize a style's title, its season and episode text, and the
-  boxes, bars and lines it draws. Text snaps to the centre lines and can be locked to them,
-  boxes follow their text (or move on their own), and with **Redraw automatically** off you
-  get a quick preview until you press **Redraw**. Your edits are saved with the style, and
-  **Reset to its default** puts the style back to how it came.
-* **Colour picker** next to every colour option, with a hex box.
-* **Copy card style**: right-click a card or series to copy its style, then paste it onto
-  another series (or copy it as text to keep or share).
-* **Settings**:
-  * Plex, plus Sonarr if you want only the series Sonarr is monitoring
-  * TMDB stills, for episodes Plex has no picture for
-  * The cards folder, card size and file format
-  * Blur or greyscale for episodes you haven't watched yet
-* **Automation**: a small system tray part fills in missing cards every night and checks for
-  new episodes every hour. It can upload new cards to Plex straight away and start with
-  Windows.
-
-Each episode's original picture is downloaded once and kept. That way a card made again is
-built from the real frame, never from an earlier card.
 
 ## Download
 

@@ -1,3 +1,14 @@
+## Flash Title Cards 1.2.1
+
+ - Much faster with big libraries: card statuses and series counts are worked out once (and
+   again when something changes), not for every episode many times a second, and only the
+   series on screen are drawn
+ - Episode pictures come from Plex's own frame (or TMDB), never a picture uploaded to the
+   episode – an older title card from another app would end up under the new one. Right-click
+   a series: Get clean pictures and remake cards fixes cards already made that way
+ - Style editor: Cascade's faded copies of the title move with it
+ - The colour picker stays inside the window
+
 ## Flash Title Cards 1.2.0
 
  - Cards are remembered properly. The window and the tray part both save the list of cards

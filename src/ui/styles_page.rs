@@ -442,45 +442,61 @@ pub fn colour_swatch(ui: &mut egui::Ui, id: &str, value: &mut String, default: &
     if resp.clicked() {
         ui.memory_mut(|m| m.toggle_popup(popup));
     }
-    egui::popup_below_widget(ui, popup, &resp, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
-        ui.set_min_width(250.0);
-        let mut c = colour.unwrap_or(Color32::WHITE);
-        if egui::color_picker::color_picker_color32(ui, &mut c, egui::color_picker::Alpha::OnlyBlend) {
-            *value = to_hex(c);
-        }
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Hex").size(12.0).color(MUTED));
-            let mut hex = if value.trim().is_empty() { colour.map(to_hex).unwrap_or_default() } else { value.clone() };
-            let r = ui.add(egui::TextEdit::singleline(&mut hex).desired_width(110.0).font(egui::TextStyle::Monospace));
-            if r.changed() {
-                let h = hex.trim();
-                let h = if !h.starts_with('#') && h.len() >= 6 && h.chars().all(|c| c.is_ascii_hexdigit()) { format!("#{h}") } else { h.to_string() };
-                *value = h;
-            }
-            if let Some(c) = parse_colour_alpha(value) {
-                ui.label(RichText::new(format!("{}% opaque", (c.a() as f32 / 2.55).round())).size(12.0).color(MUTED));
-            }
-        });
-        ui.add_space(6.0);
-        ui.label(RichText::new("Used on this card").size(12.0).color(MUTED));
-        ui.horizontal_wrapped(|ui| {
-            for u in used {
-                if let Some(c) = parse_colour_alpha(u) {
-                    let (r, sresp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
-                    ui.painter().rect_filled(r, Rounding::same(5.0), c);
-                    ui.painter().rect_stroke(r, Rounding::same(5.0), Stroke::new(1.0_f32, BORDER));
-                    if sresp.on_hover_text(u).clicked() {
-                        *value = u.clone();
-                    }
+    if open {
+        // kept inside the window, whichever side the swatch is on
+        let w = 410.0;
+        let screen = ui.ctx().screen_rect();
+        let x = rect.left().min(screen.right() - w - 8.0).max(screen.left() + 8.0);
+        let y = if rect.bottom() + 470.0 > screen.bottom() { (rect.top() - 470.0).max(screen.top() + 8.0) } else { rect.bottom() + 4.0 };
+        let area = egui::Area::new(popup.with("area")).order(egui::Order::Foreground).fixed_pos(pos2(x, y)).show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.set_width(w - 20.0);
+                let mut c = colour.unwrap_or(Color32::WHITE);
+                if egui::color_picker::color_picker_color32(ui, &mut c, egui::color_picker::Alpha::OnlyBlend) {
+                    *value = to_hex(c);
                 }
-            }
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Hex").size(12.0).color(MUTED));
+                    let mut hex = if value.trim().is_empty() { colour.map(to_hex).unwrap_or_default() } else { value.clone() };
+                    let r = ui.add(egui::TextEdit::singleline(&mut hex).desired_width(110.0).font(egui::TextStyle::Monospace));
+                    if r.changed() {
+                        let h = hex.trim();
+                        let h = if !h.starts_with('#') && h.len() >= 6 && h.chars().all(|c| c.is_ascii_hexdigit()) { format!("#{h}") } else { h.to_string() };
+                        *value = h;
+                    }
+                    if let Some(c) = parse_colour_alpha(value) {
+                        ui.label(RichText::new(format!("{}% opaque", (c.a() as f32 / 2.55).round())).size(12.0).color(MUTED));
+                    }
+                });
+                ui.add_space(6.0);
+                ui.label(RichText::new("Used on this card").size(12.0).color(MUTED));
+                ui.horizontal_wrapped(|ui| {
+                    for u in used {
+                        if let Some(c) = parse_colour_alpha(u) {
+                            let (r, sresp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
+                            ui.painter().rect_filled(r, Rounding::same(5.0), c);
+                            ui.painter().rect_stroke(r, Rounding::same(5.0), Stroke::new(1.0_f32, BORDER));
+                            if sresp.on_hover_text(u).clicked() {
+                                *value = u.clone();
+                            }
+                        }
+                    }
+                });
+                ui.add_space(4.0);
+                if !value.trim().is_empty() && ui.small_button(format!("Back to the style's colour ({default})")).clicked() {
+                    value.clear();
+                }
+        
+            });
         });
-        ui.add_space(4.0);
-        if !value.trim().is_empty() && ui.small_button(format!("Back to the style's colour ({default})")).clicked() {
-            value.clear();
+        // a click outside closes it
+        let clicked_outside = ui.input(|i| i.pointer.any_pressed())
+            && ui.input(|i| i.pointer.interact_pos()).map(|p| !area.response.rect.contains(p) && !rect.contains(p)).unwrap_or(false);
+        if clicked_outside || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            ui.memory_mut(|m| m.close_popup());
         }
-    });
+    }
 }
 
 fn to_hex(c: Color32) -> String {
