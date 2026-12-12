@@ -727,7 +727,7 @@ fn apply_dialog(app: &mut App, ctx: &egui::Context) {
             }
         }) {
             Ok(lib) => {
-                app.lib = lib;
+                app.set_lib(lib);
                 app.toast(format!("{} now used for {} series", style.name, keys.len()), true);
                 if d.make_now {
                     app.start(ctx, move |s, p, c| engine::run_batch(s, engine::Scope::SeriesList(keys), engine::What::Missing, p, c));

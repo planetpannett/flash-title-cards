@@ -163,6 +163,15 @@ impl Plex {
         Ok(None)
     }
 
+    /// Whether a picture was ever uploaded to the episode (by this app or another)
+    pub fn has_uploaded_picture(&self, episode_key: &str) -> bool {
+        let Ok(v) = self.get(&format!("/library/metadata/{episode_key}/posters")) else { return true };
+        v["MediaContainer"]["Metadata"]
+            .as_array()
+            .map(|items| items.iter().any(|m| s(m, "ratingKey").starts_with("upload://") || s(m, "provider") == "local"))
+            .unwrap_or(false)
+    }
+
     /// Upload a card as the episode's picture
     pub fn upload(&self, episode_key: &str, image: &[u8]) -> Result<(), String> {
         let url = format!("{}/library/metadata/{episode_key}/posters?X-Plex-Token={}", self.url, self.token);

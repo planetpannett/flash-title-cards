@@ -9,19 +9,8 @@ use std::path::PathBuf;
 
 /// (cards made, episodes, cards made with other settings)
 fn counts(app: &App, s: &Series) -> (usize, usize, usize) {
-    let total = s.episodes.len();
-    let (mut made, mut old) = (0, 0);
-    for e in &s.episodes {
-        match engine::status(&app.settings, &app.lib, s, e) {
-            Status::Created | Status::Uploaded => made += 1,
-            Status::Outdated => {
-                made += 1;
-                old += 1;
-            }
-            Status::Missing => {}
-        }
-    }
-    (made, total, old)
+    let c = app.counts_of(&s.key);
+    (c.made, c.total, c.old)
 }
 
 /// Copy a series' card style (with its options) to paste onto another series
@@ -48,7 +37,7 @@ pub fn paste_style(app: &mut App, series_key: &str, clip: super::StyleClip) {
         c.options = if follows_style { None } else { Some(clip.options.clone()) };
     }) {
         Ok(lib) => {
-            app.lib = lib;
+            app.set_lib(lib);
             let title = app.lib.find(series_key).map(|s| s.title.clone()).unwrap_or_default();
             let has_cards = app.lib.find(series_key).map(|sr| sr.episodes.iter().any(|e| app.lib.cards.contains_key(&e.key))).unwrap_or(false);
             if has_cards {
@@ -63,6 +52,18 @@ pub fn paste_style(app: &mut App, series_key: &str, clip: super::StyleClip) {
 
 /// The copy and paste items of a right-click menu, for one series
 fn style_menu(app: &mut App, ui: &mut egui::Ui, series_key: &str) {
+    let busy = app.busy();
+    if ui
+        .add_enabled(!busy, egui::Button::new("Get clean pictures and remake cards"))
+        .on_hover_text("For cards drawn on top of older title cards: downloads Plex's own frames (or TMDB stills) again and makes every card of this series again")
+        .clicked()
+    {
+        engine::forget_sources(series_key);
+        let k = series_key.to_string();
+        app.start(ui.ctx(), move |s, p, c| engine::run_batch(s, Scope::Series(k), What::Remake, p, c));
+        ui.close_menu();
+    }
+    ui.separator();
     if ui.button("Copy card style").clicked() {
         copy_style(app, series_key);
         ui.close_menu();
@@ -246,7 +247,7 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
                 .series
                 .iter()
                 .filter(|s| in_lib(s, &app.lib_filter) && !app.lib.config_for(&s.key).disabled)
-                .map(|s| (s.key.clone(), engine::continue_count(&app.settings, &app.lib, s)))
+                .map(|s| (s.key.clone(), app.counts_of(&s.key).new))
                 .filter(|(_, n)| *n > 0)
                 .collect();
             if !pending.is_empty() {
@@ -311,9 +312,11 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
                     _ => "No series match.",
                 });
             }
-            egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+            // only the rows on screen are drawn (libraries can have a thousand series)
+            ui.spacing_mut().item_spacing.y = 2.0;
+            egui::ScrollArea::vertical().auto_shrink([false; 2]).show_rows(ui, 52.0, rows.len(), |ui, range| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                for (key, title, meta, (done, total, _old), disabled) in rows {
+                for (key, title, meta, (done, total, _old), disabled) in rows[range].iter().cloned() {
                     let on = app.selected.as_deref() == Some(&key);
                     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::click());
                     let bg = if on {
@@ -394,13 +397,10 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     let cfg = app.lib.config_for(&series.key);
     let (style_id, _) = engine::style_and_options(&app.settings, &cfg);
     let style_name = pipeline::style(&style_id).map(|s| s.name.clone()).unwrap_or(style_id.clone());
-    let missing = series
-        .episodes
-        .iter()
-        .filter(|e| matches!(engine::status(&app.settings, &app.lib, &series, e), Status::Missing | Status::Outdated))
-        .count();
-    let unuploaded = series.episodes.iter().filter(|e| engine::status(&app.settings, &app.lib, &series, e) == Status::Created).count();
-    let new = engine::continue_count(&app.settings, &app.lib, &series);
+    let n = app.counts_of(&series.key);
+    let missing = n.missing + n.old;
+    let unuploaded = n.unuploaded;
+    let new = n.new;
 
     // header: buttons on the right, the title takes what's left (and is cut short if needed)
     let busy = app.busy();
@@ -527,7 +527,7 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
 }
 
 fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &Series, ep: &Episode, w: f32) {
-    let st = engine::status(&app.settings, &app.lib, series, ep);
+    let st = app.status_of(&ep.key);
     let file: Option<PathBuf> = app.lib.cards.get(&ep.key).map(|c| PathBuf::from(&c.file)).filter(|p| p.exists());
     let img_h = w * 9.0 / 16.0;
     let total = vec2(w, img_h + 62.0);
@@ -773,7 +773,7 @@ fn series_dialog(app: &mut App, ctx: &egui::Context) {
         if let Ok(lib) = Library::update(|l| {
             l.config.insert(key.clone(), saved);
         }) {
-            app.lib = lib;
+            app.set_lib(lib);
         }
     }
     if go_styles {

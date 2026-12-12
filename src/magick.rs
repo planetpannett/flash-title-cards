@@ -261,9 +261,29 @@ pub fn apply_edits(args: Vec<String>, moves: &[TextMove], shapes: &[ShapeEdit], 
     let mut fill = String::from("black");
     let mut stroke = String::from("none");
     let mut pending: Option<usize> = None; // a whole group waiting for its -composite
+    // copies made from a moved group (Cascade's echoes): groups that clone it are laid on the
+    // card where it went
+    let mut echo: Option<usize> = None;
+    let mut groups: Vec<bool> = Vec::new(); // open groups: whether each clones an image
     let mut k = 0;
     while k < n {
         let a = args[k].clone();
+        match a.as_str() {
+            "(" => groups.push(close[k] != usize::MAX && (k..close[k]).any(|j| args[j] == "-clone")),
+            ")" => {
+                groups.pop();
+            }
+            _ if groups.is_empty() => echo = None,
+            _ => {}
+        }
+        if let Some(m) = echo {
+            if a == "-geometry" && k + 1 < n && groups.last() == Some(&true) && whole_of(k).is_none() {
+                out.push(a);
+                out.push(shift(&args[k + 1], &gravity, &moves[m]));
+                k += 2;
+                continue;
+            }
+        }
         match a.as_str() {
             "-gravity" if k + 1 < n => gravity = args[k + 1].to_lowercase(),
             "+gravity" => gravity = "northwest".into(),
@@ -361,7 +381,10 @@ pub fn apply_edits(args: Vec<String>, moves: &[TextMove], shapes: &[ShapeEdit], 
                 out.push(shift("+0+0", &gravity, &moves[m]));
                 pending = None;
             } else if a == "(" || a.ends_with("-append") || a == "-layers" || a == "-flatten" || a == "-mosaic" {
-                // laid out some other way: leave it where it is
+                // laid out some other way: leave it where it is (but copies made from it follow)
+                if a == "(" {
+                    echo = Some(m);
+                }
                 pending = None;
             }
         }

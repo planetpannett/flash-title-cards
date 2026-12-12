@@ -235,13 +235,14 @@ pub fn ensure_source(s: &Settings, series: &Series, ep: &Episode, uploaded_befor
         return Ok(path);
     }
     let plex = Plex::new(&s.plex_url, &s.plex_token);
+    // Plex's own frame from the episode, never a picture someone uploaded (that would be an
+    // older title card, and the new card would be drawn on top of it). The episode's current
+    // picture is only used when it has none and nothing was ever uploaded to it.
     let from_plex = || -> Result<Option<Vec<u8>>, String> {
-        if uploaded_before {
-            plex.original_frame(&ep.key)
-        } else if !ep.thumb.is_empty() {
-            plex.image(&ep.thumb).map(Some)
-        } else {
-            Ok(None)
+        match plex.original_frame(&ep.key) {
+            Ok(Some(b)) => Ok(Some(b)),
+            _ if !uploaded_before && !ep.thumb.is_empty() && !plex.has_uploaded_picture(&ep.key) => plex.image(&ep.thumb).map(Some),
+            _ => Ok(None),
         }
     };
     let from_tmdb = || -> Result<Option<Vec<u8>>, String> {
@@ -672,5 +673,14 @@ pub fn continue_count(s: &Settings, lib: &Library, series: &Series) -> usize {
         return 0;
     }
     series.episodes.iter().filter(|e| status(s, lib, series, e) == Status::Missing).count()
+}
+
+/// Forget a series' downloaded episode pictures, so they're fetched again (Plex's own frames,
+/// not older title cards). Returns how many were removed.
+pub fn forget_sources(series_key: &str) -> usize {
+    let dir = crate::paths::sources_dir().join(series_key);
+    let n = std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0);
+    let _ = std::fs::remove_dir_all(&dir);
+    n
 }
 

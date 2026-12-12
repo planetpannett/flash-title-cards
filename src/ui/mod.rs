@@ -7,7 +7,7 @@ mod settings_page;
 mod styles_page;
 pub mod theme;
 
-use crate::engine::{self, Progress, Shared};
+use crate::engine::{self, Progress, Shared, Status};
 use crate::library::Library;
 use crate::pipeline::CardOptions;
 use crate::settings::Settings;
@@ -60,6 +60,9 @@ pub struct App {
     pub preview_wanted: Option<Instant>,
     pub apply_dialog: Option<ApplyDialog>,
     pub editor: Option<editor_page::Editor>,
+    /// every card's status and each series' counts, worked out once (not every frame)
+    pub cache: StatusCache,
+    lib_version: u64,
     reload_lib: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Library page: show one Plex library ("" = all)
     pub lib_filter: String,
@@ -77,6 +80,29 @@ pub struct App {
     pub magick_version: Arc<Mutex<Option<String>>>,
     // Updates
     pub update: Arc<Mutex<update::State>>,
+}
+
+/// Card statuses and series counts, worked out once
+#[derive(Default)]
+pub struct StatusCache {
+    stamp: u64,
+    at: Option<Instant>,
+    eps: HashMap<String, Status>,
+    series: HashMap<String, SeriesCounts>,
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct SeriesCounts {
+    pub total: usize,
+    /// cards made (out of date ones too)
+    pub made: usize,
+    /// made with other settings: will be remade
+    pub old: usize,
+    pub missing: usize,
+    /// made but not uploaded yet
+    pub unuploaded: usize,
+    /// what Continue makes
+    pub new: usize,
 }
 
 /// A card style copied from a series
@@ -176,6 +202,8 @@ impl App {
             preview_wanted: None,
             apply_dialog: None,
             editor: None,
+            cache: StatusCache::default(),
+            lib_version: 0,
             reload_lib,
             lib_filter,
             cards_filter,
@@ -220,6 +248,68 @@ impl App {
             });
             *slot.lock().unwrap() = Some(v.unwrap_or_else(|| "not found".into()));
         });
+    }
+
+    /// Use a newly loaded or changed library (the card statuses are worked out again)
+    pub fn set_lib(&mut self, lib: Library) {
+        self.lib = lib;
+        self.lib_version += 1;
+    }
+
+    /// Work the card statuses out again if the library or the settings changed (or now and
+    /// then, for card files tidied away outside the app)
+    fn refresh_cache(&mut self) {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.lib_version.hash(&mut h);
+        serde_json::to_string(&self.settings).unwrap_or_default().hash(&mut h);
+        let stamp = h.finish();
+        let age = self.cache.at.map(|t| t.elapsed());
+        if stamp == self.cache.stamp && age.map(|a| a < Duration::from_secs(60)).unwrap_or(false) {
+            return;
+        }
+        // while cards are being made the library changes every few seconds: not more often than this
+        if age.map(|a| a < Duration::from_millis(1500)).unwrap_or(false) && !self.cache.series.is_empty() {
+            return;
+        }
+        let mut c = StatusCache { stamp, at: Some(Instant::now()), ..Default::default() };
+        for series in &self.lib.series {
+            let cfg = self.lib.config_for(&series.key);
+            let started = cfg.style.is_some();
+            let mut n = SeriesCounts { total: series.episodes.len(), ..Default::default() };
+            for ep in &series.episodes {
+                let st = crate::engine::status(&self.settings, &self.lib, series, ep);
+                match st {
+                    Status::Created => {
+                        n.made += 1;
+                        n.unuploaded += 1;
+                    }
+                    Status::Uploaded => n.made += 1,
+                    Status::Outdated => {
+                        n.made += 1;
+                        n.old += 1;
+                    }
+                    Status::Missing => n.missing += 1,
+                }
+                c.eps.insert(ep.key.clone(), st);
+            }
+            // Continue: a series with a remembered style, or with cards made before
+            if started || series.episodes.iter().any(|e| self.lib.cards.contains_key(&e.key)) {
+                n.new = n.missing;
+            }
+            c.series.insert(series.key.clone(), n);
+        }
+        self.cache = c;
+    }
+
+    /// A card's status, as last worked out
+    pub fn status_of(&self, ep_key: &str) -> Status {
+        self.cache.eps.get(ep_key).copied().unwrap_or(Status::Missing)
+    }
+
+    /// A series' counts, as last worked out
+    pub fn counts_of(&self, series_key: &str) -> SeriesCounts {
+        self.cache.series.get(series_key).copied().unwrap_or_default()
     }
 
     /// Remember how the Library page was filtered (and the editor's redraw switch)
@@ -319,7 +409,7 @@ impl App {
             + self.outside.as_ref().map(|o| o.generation).unwrap_or(0);
         if gen != self.seen_generation || self.reload_lib.swap(false, std::sync::atomic::Ordering::SeqCst) {
             self.seen_generation = gen;
-            self.lib = Library::load();
+            self.set_lib(Library::load());
             if self.selected.as_ref().map(|k| self.lib.find(k).is_none()).unwrap_or(true) {
                 self.selected = self.lib.series.first().map(|s| s.key.clone());
             }
@@ -612,6 +702,7 @@ impl eframe::App for App {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll(ctx);
+        self.refresh_cache();
         self.title_bar(ctx);
         self.nav(ctx);
         match self.page {
