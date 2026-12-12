@@ -30,17 +30,29 @@ show the picture Plex has now.
 * Fast with big libraries (tested with 950 series).
 
 <p align="center">
-  <img src="docs/screenshots/menu.png" alt="Right-click menu on a card: make it again, upload, clean pictures, copy and paste the card style" width="860">
+  <img src="docs/screenshots/menu.png" alt="Right-click menu on a card: the design it uses and the series it's used on, copy and paste the design, saved designs" width="860">
 </p>
 
 **Right-click a card or a series** to make a card again, upload it, open it or show it in
-its folder, and:
+its folder. The top of the menu shows the card's **design** – its name, what it is, and every
+series it's used on – and:
 
-* **Copy card style** / **Paste card style** – put one series' look (style, colours, moves)
-  on another. **Copy card style as text** keeps or shares it, and **Paste card style from
-  text…** brings it back.
+* **Copy card design…** – the card's pieces are found for you. Click them on the card (or tick
+  them) to choose what to copy: the title text, the season and episode text, a box or bar,
+  or everything (the style itself). Text only is picked to begin with. Give it a name to keep
+  it as a **saved design**.
+* **Paste design** / **Use a saved design** – put it on another series. Text only on a
+  different style takes the font, colours, size, shadow and outline across.
+* A series keeps **its own copy** of its design, so editing the style elsewhere never changes
+  it, and **Put this series' design back** returns it in one click.
 * **Get clean pictures and remake cards** – for cards drawn on top of older title cards:
   downloads Plex's own frames again and remakes the series.
+* **Copy and paste the whole style** – the style and all its settings, also as text to keep or
+  share.
+
+<p align="center">
+  <img src="docs/screenshots/designs.png" alt="Copy card design: the title and the season and episode text picked on the card" width="860">
+</p>
 
 ### Card styles
 
@@ -64,8 +76,14 @@ episodes**, and can make the missing cards straight away.
 
 Press **Move text…** on a style to open it.
 
-* Drag the title, the season and episode text, and the boxes, bars and lines the style draws.
-  Drag a corner (or use the Size slider) to resize.
+* Each **line of the title**, the **season text** and the **episode text** are pieces of their
+  own, as are the boxes, bars and lines the style draws. Drag them; drag a corner (or use the
+  Size slider) to resize.
+* **Pick several**: drag a box round them on an empty spot, or Shift-click. They move and
+  resize together, and **Line up Left / Centre / Right** lines them up.
+* Change the **font** and **colour** of what's picked – one piece or several at once (it shows
+  "Mixed" when they differ).
+* **Undo** and **Redo** at the top (Ctrl+Z and Ctrl+Y).
 * Text **snaps to the centre lines**, and can be **locked** to them. **Centre across** and
   **Centre up/down** do it in one click.
 * A box **follows the text** it sits around (or choose **Moves on its own**). Shadows, glows
@@ -77,7 +95,7 @@ Press **Move text…** on a style to open it.
   **Reset … to its default** puts the style back to how it came.
 
 <p align="center">
-  <img src="docs/screenshots/editor.png" alt="Style editor: the Comic Book title and its box being dragged to the centre of the card" width="860">
+  <img src="docs/screenshots/editor.png" alt="Style editor: the title and the season and episode text picked together with a box drawn round them" width="860">
 </p>
 
 ### Settings and automation

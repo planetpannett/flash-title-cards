@@ -1,12 +1,16 @@
-//! The style editor: move and resize a style's title, its season and episode text, and the
-//! boxes, bars and lines it draws. Text snaps to the centre lines and can be locked to them,
-//! boxes can follow their text, and the style can be put back to how it came.
+//! The style editor: move, resize, recolour and change the font of a style's pieces – each line
+//! of the title, the season text, the episode text, and the boxes, bars and lines it draws.
+//! Click a piece, shift-click to add more, or drag a box round several; the picked pieces move,
+//! resize and change together. Text snaps to the centre lines and can be locked to them, boxes
+//! follow their text, changes can be undone and redone, and the style can be put back to how it
+//! came.
 //!
 //! How it works on every style: the card is drawn as it is, without each piece, and with
-//! nothing at all. Where the card differs from "without the title" is the title, and so on, so
-//! each piece can be lifted off and moved or resized over the bare card straight away. The card
-//! is drawn for real when you press Redraw (or after each change, with Redraw automatically on).
-//! The changes are saved as `ftc_title_x/y/s`, `ftc_index_…` and `ftc_shape<n>_x/y/s/hide/link`
+//! nothing at all. Where the card differs from "without the first line of the title" is that
+//! line, and so on, so each piece can be lifted off and moved or resized over the bare card
+//! straight away. The card is drawn for real when you press Redraw (or after each change, with
+//! Redraw automatically on). The changes are saved as `ftc_<piece>_x/y/s/hide/fill/font` (pieces:
+//! `title`, `line0`…, `season`, `episode`, `index`) and `ftc_shape<n>_x/y/s/hide/fill/link`
 //! (pixels on the 3200×1800 canvas, sizes in percent).
 use super::theme::*;
 use super::{App, Page};
@@ -22,24 +26,36 @@ const H: u32 = 540;
 const SNAP: f32 = 0.02;
 /// at most this many shapes are offered (each one is drawn once more to find it)
 const MAX_SHAPES: usize = 8;
+/// how many changes Undo can go back
+const HISTORY: usize = 100;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// One piece of the card: a piece of text (by its key: title, line0, season, episode, index)
+/// or a shape the style draws
+#[derive(Clone, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
 pub enum El {
-    Title,
-    Index,
+    Text(String),
     Shape(usize),
 }
 
 impl El {
-    fn key(self, what: &str) -> String {
+    fn key(&self, what: &str) -> String {
         match self {
-            El::Title => format!("ftc_title_{what}"),
-            El::Index => format!("ftc_index_{what}"),
+            El::Text(k) => format!("ftc_{k}_{what}"),
             El::Shape(n) => format!("ftc_shape{n}_{what}"),
         }
     }
-    fn is_text(self) -> bool {
-        !matches!(self, El::Shape(_))
+    fn is_text(&self) -> bool {
+        matches!(self, El::Text(_))
+    }
+    fn order(&self) -> (usize, usize) {
+        match self {
+            El::Text(k) if k == "title" => (0, 0),
+            El::Text(k) if k.starts_with("line") => (0, 1 + k[4..].parse::<usize>().unwrap_or(0)),
+            El::Text(k) if k == "season" => (1, 0),
+            El::Text(k) if k == "episode" => (1, 1),
+            El::Text(_) => (1, 2),
+            El::Shape(n) => (2, *n),
+        }
     }
 }
 
@@ -49,14 +65,16 @@ struct Piece {
     /// where it is, as shares of the card
     rect: Rect,
     sprite: egui::TextureHandle,
+    /// its colour as drawn (for showing in the panel)
+    colour: Color32,
 }
 
 /// What a finished set of drawings gives the editor
 #[derive(Default)]
 pub struct Shots {
-    card: Option<egui::ColorImage>,
-    bare: Option<egui::ColorImage>,
-    pieces: Vec<(El, Rect, egui::ColorImage)>,
+    pub card: Option<egui::ColorImage>,
+    pub bare: Option<egui::ColorImage>,
+    pub pieces: Vec<(El, Rect, egui::ColorImage, Color32)>,
 }
 
 #[derive(Default)]
@@ -75,12 +93,18 @@ struct Expect {
     before: (Option<String>, Option<String>),
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+enum DragKind {
+    Move,
+    Resize,
+    /// picking pieces with a box; `base` = what was picked before (shift)
+    Marquee { base: Vec<El> },
+}
+
+#[derive(Clone)]
 struct Drag {
-    el: El,
     start: Pos2,
-    /// resizing from a corner (else moving)
-    resize: bool,
+    kind: DragKind,
 }
 
 pub struct Editor {
@@ -90,7 +114,7 @@ pub struct Editor {
     drawn: CardOptions,
     /// draw the card again after every change
     pub auto: bool,
-    sel: El,
+    sel: Vec<El>,
     snap: bool,
     lock_x: bool,
     lock_y: bool,
@@ -103,12 +127,17 @@ pub struct Editor {
     error: Option<String>,
     drag: Option<Drag>,
     expect: Vec<Expect>,
-    /// drawings left that only put resized text right
+    /// drawings left that only put resized pieces right
     correcting: u8,
     note: Option<String>,
+    /// the options after each change, for Undo and Redo
+    history: Vec<CardOptions>,
+    hpos: usize,
+    /// fonts to choose from: (name, file)
+    fonts: Option<Vec<(String, String)>>,
 }
 
-fn kind_of(r: Option<Rect>) -> &'static str {
+pub fn kind_of(r: Option<Rect>) -> &'static str {
     match r {
         Some(r) if r.height() < 0.025 || r.width() < 0.015 => "Line",
         Some(r) if r.width() > 0.8 => "Bar",
@@ -124,14 +153,20 @@ fn scale_about(r: Rect, c: Pos2, f: f32) -> Rect {
     Rect::from_min_max(c + (r.min - c) * f, c + (r.max - c) * f)
 }
 
+fn union(rects: impl Iterator<Item = Rect>) -> Option<Rect> {
+    rects.reduce(|a, b| a.union(b))
+}
+
 impl Editor {
     pub fn new(style: &str, opts: CardOptions) -> Editor {
         Editor {
             style: style.to_string(),
             drawn: opts.clone(),
+            history: vec![opts.clone()],
+            hpos: 0,
             opts,
             auto: false,
-            sel: El::Title,
+            sel: Vec::new(),
             snap: true,
             lock_x: false,
             lock_y: false,
@@ -146,6 +181,7 @@ impl Editor {
             expect: Vec::new(),
             correcting: 0,
             note: None,
+            fonts: None,
         }
     }
 
@@ -153,39 +189,46 @@ impl Editor {
         pipeline::moves_as_block(&self.style)
     }
 
-    fn piece(&self, el: El) -> Option<&Piece> {
-        self.pieces.iter().find(|p| p.el == el)
+    fn piece(&self, el: &El) -> Option<&Piece> {
+        self.pieces.iter().find(|p| &p.el == el)
     }
 
+    /// every piece: as drawn, and those left out (so they can be shown again)
     fn els(&self) -> Vec<El> {
-        let mut v: Vec<El> = self.pieces.iter().map(|p| p.el).collect();
-        // left-out shapes stay in the list, so they can be shown again
-        for n in pipeline::shape_numbers(&self.opts) {
-            if self.hidden(El::Shape(n)) && !v.contains(&El::Shape(n)) {
-                v.push(El::Shape(n));
+        let mut v: Vec<El> = self.pieces.iter().map(|p| p.el.clone()).collect();
+        for (k, val) in &self.opts.values {
+            if val != "1" || !k.ends_with("_hide") {
+                continue;
+            }
+            let name = &k[4..k.len() - 5];
+            let el = match name.strip_prefix("shape").and_then(|n| n.parse().ok()) {
+                Some(n) => El::Shape(n),
+                None => El::Text(name.to_string()),
+            };
+            if !v.contains(&el) {
+                v.push(el);
             }
         }
-        v.sort_by_key(|e| match e {
-            El::Title => 0,
-            El::Index => 1,
-            El::Shape(n) => 2 + *n,
-        });
+        v.sort_by_key(|e| e.order());
         v
     }
 
-    fn name(&self, el: El) -> String {
+    fn name(&self, el: &El) -> String {
         match el {
-            El::Title if self.block() => "Text panel".into(),
-            El::Title => "Title".into(),
-            El::Index => "Season and episode text".into(),
+            El::Text(k) if k == "title" && self.block() => "Text panel".into(),
+            El::Text(k) if k == "title" => "Title".into(),
+            El::Text(k) if k.starts_with("line") => format!("Title – line {}", k[4..].parse::<usize>().unwrap_or(0) + 1),
+            El::Text(k) if k == "season" => "Season text".into(),
+            El::Text(k) if k == "episode" => "Episode text".into(),
+            El::Text(_) => "Season and episode text".into(),
             El::Shape(_) => {
                 let kind = kind_of(self.piece(el).map(|p| p.rect));
                 let before = self
                     .els()
                     .into_iter()
                     .filter(|e| matches!(e, El::Shape(_)))
-                    .take_while(|e| *e != el)
-                    .filter(|e| kind_of(self.piece(*e).map(|p| p.rect)) == kind)
+                    .take_while(|e| e != el)
+                    .filter(|e| kind_of(self.piece(e).map(|p| p.rect)) == kind)
                     .count();
                 if before == 0 {
                     kind.to_string()
@@ -196,11 +239,19 @@ impl Editor {
         }
     }
 
-    fn num(&self, el: El, what: &str) -> f64 {
+    fn group(&self, el: &El) -> &'static str {
+        match el {
+            El::Text(k) if k == "title" || k.starts_with("line") => "Title",
+            El::Text(_) => "Season/episode",
+            El::Shape(_) => "Shape",
+        }
+    }
+
+    fn num(&self, el: &El, what: &str) -> f64 {
         self.opts.values.get(&el.key(what)).and_then(|v| v.trim().parse().ok()).unwrap_or(if what == "s" { 100.0 } else { 0.0 })
     }
 
-    fn set_num(&mut self, el: El, what: &str, v: f64) {
+    fn set_num(&mut self, el: &El, what: &str, v: f64) {
         let default = if what == "s" { 100.0 } else { 0.0 };
         let v = (v * 10.0).round() / 10.0;
         if (v - default).abs() < 0.05 {
@@ -212,60 +263,87 @@ impl Editor {
         self.tidy_shape(el);
     }
 
+    fn text_value(&self, el: &El, what: &str) -> Option<String> {
+        self.opts.values.get(&el.key(what)).cloned().filter(|v| !v.trim().is_empty())
+    }
+
+    fn set_text_value(&mut self, el: &El, what: &str, v: Option<String>) {
+        match v.filter(|v| !v.trim().is_empty()) {
+            Some(v) => {
+                self.opts.values.insert(el.key(what), v);
+                if let El::Shape(_) = el {
+                    self.write_link(el);
+                }
+            }
+            None => {
+                self.opts.values.remove(&el.key(what));
+                self.tidy_shape(el);
+            }
+        }
+    }
+
     /// a shape with nothing changed keeps no settings (not even its link)
-    fn tidy_shape(&mut self, el: El) {
+    fn tidy_shape(&mut self, el: &El) {
         if let El::Shape(_) = el {
-            let untouched = ["x", "y", "s", "hide"].iter().all(|w| !self.opts.values.contains_key(&el.key(w)));
+            let untouched = ["x", "y", "s", "hide", "fill"].iter().all(|w| !self.opts.values.contains_key(&el.key(w)));
             if untouched {
                 self.opts.values.remove(&el.key("link"));
             }
         }
     }
 
-    fn hidden(&self, el: El) -> bool {
+    fn hidden(&self, el: &El) -> bool {
         self.opts.values.get(&el.key("hide")).map(|v| v == "1").unwrap_or(false)
     }
 
     /// the text a shape follows: chosen by you, or (until you choose) the text it sits around
-    fn link_of(&self, el: El) -> Option<El> {
+    fn link_of(&self, el: &El) -> Option<El> {
         let El::Shape(_) = el else { return None };
         match self.opts.values.get(&el.key("link")).map(|s| s.as_str()) {
-            Some("title") => Some(El::Title),
-            Some("index") => Some(El::Index),
-            Some(_) => None,
+            Some("none") => None,
+            Some(k) => Some(El::Text(k.to_string())),
             None => {
                 let r = self.piece(el)?.rect;
                 if r.width() > 0.8 {
                     return None; // full-width bars stay put
                 }
-                [El::Title, El::Index].into_iter().find(|t| {
-                    self.piece(*t)
-                        .map(|p| {
-                            let i = p.rect.intersect(r);
-                            i.is_positive() && i.area() > 0.3 * p.rect.area().min(r.area())
-                        })
-                        .unwrap_or(false)
-                })
+                self.pieces
+                    .iter()
+                    .filter(|p| p.el.is_text())
+                    .filter_map(|p| {
+                        let i = p.rect.intersect(r);
+                        (i.is_positive() && i.area() > 0.3 * p.rect.area().min(r.area())).then(|| (p.el.clone(), i.area()))
+                    })
+                    .max_by(|a, b| a.1.total_cmp(&b.1))
+                    .map(|x| x.0)
             }
         }
     }
 
-    fn linked_to(&self, text: El) -> Vec<El> {
-        self.els().into_iter().filter(|e| self.link_of(*e) == Some(text)).collect()
+    /// write down a shape's link (so the card is drawn knowing it)
+    fn write_link(&mut self, shape: &El) {
+        let v = match self.link_of(shape) {
+            Some(El::Text(k)) => k,
+            _ => "none".to_string(),
+        };
+        self.opts.values.insert(shape.key("link"), v);
     }
 
-    /// write down a shape's link (so the card is drawn knowing it)
-    fn write_link(&mut self, shape: El) {
-        let v = match self.link_of(shape) {
-            Some(El::Title) => "title",
-            Some(El::Index) => "index",
-            _ => "none",
-        };
-        self.opts.values.insert(shape.key("link"), v.into());
+    /// the pieces given, and the shapes that follow any text among them
+    fn with_links(&self, els: &[El]) -> Vec<El> {
+        let mut v: Vec<El> = els.to_vec();
+        for e in self.els() {
+            if let Some(t) = self.link_of(&e) {
+                if els.contains(&t) && !v.contains(&e) {
+                    v.push(e);
+                }
+            }
+        }
+        v
     }
 
     /// What's changed since the card on screen was drawn: (move as shares of the card, size ratio)
-    fn pending(&self, el: El) -> (Vec2, f32) {
+    fn pending(&self, el: &El) -> (Vec2, f32) {
         let get = |o: &CardOptions, w: &str| -> f64 {
             o.values.get(&el.key(w)).and_then(|v| v.trim().parse().ok()).unwrap_or(if w == "s" { 100.0 } else { 0.0 })
         };
@@ -276,61 +354,55 @@ impl Editor {
     }
 
     /// where a piece is now (with changes not drawn yet)
-    fn rect_now(&self, el: El) -> Option<Rect> {
+    fn rect_now(&self, el: &El) -> Option<Rect> {
         let p = self.piece(el)?;
         let (d, r) = self.pending(el);
         Some(scale_rect(p.rect, r).translate(d))
     }
 
-    /// Move a piece (and the shapes that follow it) by a share of the card
-    fn move_by(&mut self, el: El, d: Vec2) {
+    /// the frame round the picked pieces
+    fn sel_rect(&self) -> Option<Rect> {
+        union(self.sel.iter().filter(|e| !self.hidden(e)).filter_map(|e| self.rect_now(e)))
+    }
+
+    /// Move pieces (and the shapes that follow their text) by a share of the card
+    fn move_els(&mut self, els: &[El], d: Vec2) {
         if d.x.abs() < 0.0005 && d.y.abs() < 0.0005 {
             return;
         }
-        let mut list = vec![el];
-        if el.is_text() {
-            list.extend(self.linked_to(el));
-        }
-        for e in list {
-            // the link is written first: it decides how the moved shape is drawn
+        for e in self.with_links(els) {
             if let El::Shape(_) = e {
-                self.write_link(e);
+                self.write_link(&e);
             }
-            let x = self.num(e, "x") + (d.x * 3200.0) as f64;
-            let y = self.num(e, "y") + (d.y * 1800.0) as f64;
-            self.set_num(e, "x", x);
-            self.set_num(e, "y", y);
+            let x = self.num(&e, "x") + (d.x * 3200.0) as f64;
+            let y = self.num(&e, "y") + (d.y * 1800.0) as f64;
+            self.set_num(&e, "x", x);
+            self.set_num(&e, "y", y);
         }
         self.changed();
     }
 
-    /// Resize a piece by `r` around its middle (and the shapes that follow it, around the same middle)
-    fn resize_by(&mut self, el: El, r: f32) {
+    /// Resize pieces by `r` around the middle of them all (each keeps its place around it)
+    fn resize_els(&mut self, els: &[El], r: f32) {
         if (r - 1.0).abs() < 0.005 {
             return;
         }
-        let Some(centre) = self.rect_now(el).map(|b| b.center()) else { return };
-        let mut list = vec![el];
-        if el.is_text() {
-            list.extend(self.linked_to(el));
-        }
-        for e in list {
+        let all = self.with_links(els);
+        let Some(centre) = union(els.iter().filter_map(|e| self.rect_now(e))).map(|b| b.center()) else { return };
+        for e in all {
             if let El::Shape(_) = e {
-                self.write_link(e);
+                self.write_link(&e);
             }
-            if e != el {
-                // keep its place around the text's middle
-                if let Some(b) = self.rect_now(e) {
-                    let c = b.center();
-                    let moved = centre + (c - centre) * r - c;
-                    let x = self.num(e, "x") + (moved.x * 3200.0) as f64;
-                    let y = self.num(e, "y") + (moved.y * 1800.0) as f64;
-                    self.set_num(e, "x", x);
-                    self.set_num(e, "y", y);
-                }
+            if let Some(b) = self.rect_now(&e) {
+                let c = b.center();
+                let moved = centre + (c - centre) * r - c;
+                let x = self.num(&e, "x") + (moved.x * 3200.0) as f64;
+                let y = self.num(&e, "y") + (moved.y * 1800.0) as f64;
+                self.set_num(&e, "x", x);
+                self.set_num(&e, "y", y);
             }
-            let s = (self.num(e, "s") * r as f64).clamp(20.0, 400.0);
-            self.set_num(e, "s", s);
+            let s = (self.num(&e, "s") * r as f64).clamp(20.0, 400.0);
+            self.set_num(&e, "s", s);
         }
         self.changed();
     }
@@ -344,19 +416,35 @@ impl Editor {
 
     /// how many pieces have changes the card on screen wasn't drawn with
     fn waiting(&self) -> usize {
-        self.els()
+        if self.opts == self.drawn {
+            return 0;
+        }
+        let n = self
+            .els()
             .into_iter()
             .filter(|e| {
-                let (d, r) = self.pending(*e);
-                let h = |o: &CardOptions| o.values.get(&e.key("hide")).cloned();
-                d.length() > 0.0005 || (r - 1.0).abs() > 0.005 || h(&self.opts) != h(&self.drawn)
+                let (d, r) = self.pending(e);
+                let o = |o: &CardOptions, w: &str| o.values.get(&e.key(w)).cloned();
+                d.length() > 0.0005
+                    || (r - 1.0).abs() > 0.005
+                    || ["hide", "fill", "font"].iter().any(|w| o(&self.opts, w) != o(&self.drawn, w))
             })
-            .count()
+            .count();
+        n.max(1)
+    }
+
+    /// whether the card on screen can't show the changes in its quick preview (colours, fonts,
+    /// pieces left out or shown again)
+    fn needs_drawing(&self) -> bool {
+        self.els().iter().any(|e| {
+            let o = |o: &CardOptions, w: &str| o.values.get(&e.key(w)).cloned();
+            ["fill", "font"].iter().any(|w| o(&self.opts, w) != o(&self.drawn, w))
+        })
     }
 
     /// The move a drag of `d` becomes once snapping and locks have had their say
-    fn constrain(&self, el: El, d: Vec2) -> (Vec2, bool, bool) {
-        let Some(b) = self.rect_now(el) else { return (d, false, false) };
+    fn constrain(&self, d: Vec2) -> (Vec2, bool, bool) {
+        let Some(b) = self.sel_rect() else { return (d, false, false) };
         let c = b.center();
         let mut d = d;
         let (mut on_x, mut on_y) = (false, false);
@@ -373,6 +461,89 @@ impl Editor {
 
     fn redraw_now(&mut self) {
         self.wanted = Some(Instant::now() - Duration::from_secs(5));
+    }
+
+    /// Remember the options after a change (for Undo); corrections the editor makes itself
+    /// replace the last step rather than adding one
+    fn record(&mut self) {
+        if self.drag.is_some() || self.history.get(self.hpos) == Some(&self.opts) {
+            return;
+        }
+        if self.correcting > 0 && self.hpos > 0 {
+            self.history[self.hpos] = self.opts.clone();
+            return;
+        }
+        self.history.truncate(self.hpos + 1);
+        self.history.push(self.opts.clone());
+        if self.history.len() > HISTORY {
+            self.history.remove(0);
+        }
+        self.hpos = self.history.len() - 1;
+    }
+
+    fn can_undo(&self) -> bool {
+        self.hpos > 0
+    }
+
+    fn can_redo(&self) -> bool {
+        self.hpos + 1 < self.history.len()
+    }
+
+    fn undo(&mut self) {
+        if self.can_undo() {
+            self.hpos -= 1;
+            self.go_to_history();
+        }
+    }
+
+    fn redo(&mut self) {
+        if self.can_redo() {
+            self.hpos += 1;
+            self.go_to_history();
+        }
+    }
+
+    fn go_to_history(&mut self) {
+        self.opts = self.history[self.hpos].clone();
+        self.expect.clear();
+        self.correcting = 0;
+        self.note = None;
+        if self.auto || self.needs_drawing() {
+            self.redraw_now();
+        }
+    }
+
+    /// Fonts to choose from: the styles' own, and the ones installed on this computer
+    fn fonts(&mut self) -> &Vec<(String, String)> {
+        if self.fonts.is_none() {
+            let mut dirs = vec![crate::paths::assets_dir()];
+            if cfg!(windows) {
+                dirs.push(std::path::PathBuf::from(std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())).join("Fonts"));
+                if let Ok(l) = std::env::var("LOCALAPPDATA") {
+                    dirs.push(std::path::PathBuf::from(l).join("Microsoft").join("Windows").join("Fonts"));
+                }
+            }
+            let mut found: Vec<(String, String)> = Vec::new();
+            fn walk(dir: &std::path::Path, depth: usize, out: &mut Vec<(String, String)>) {
+                let Ok(rd) = std::fs::read_dir(dir) else { return };
+                for e in rd.flatten() {
+                    let p = e.path();
+                    if p.is_dir() && depth < 3 {
+                        walk(&p, depth + 1, out);
+                    } else if p.extension().map(|x| matches!(x.to_string_lossy().to_lowercase().as_str(), "ttf" | "otf" | "ttc")).unwrap_or(false) {
+                        let name = p.file_stem().unwrap_or_default().to_string_lossy().replace(['-', '_'], " ");
+                        out.push((name, crate::paths::for_magick(&p).display().to_string()));
+                    }
+                }
+            }
+            for d in dirs {
+                walk(&d, 0, &mut found);
+            }
+            found.sort_by_key(|f| f.0.to_lowercase());
+            found.dedup_by(|a, b| a.0.eq_ignore_ascii_case(&b.0));
+            self.fonts = Some(found);
+        }
+        self.fonts.as_ref().unwrap()
     }
 }
 
@@ -391,16 +562,29 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     };
     take_render(&mut ed, ctx);
+    // Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) when no text box is being typed in
+    if ctx.memory(|m| m.focused().is_none()) {
+        let (undo, redo) = ctx.input(|i| {
+            let z = i.modifiers.command && i.key_pressed(egui::Key::Z);
+            (z && !i.modifiers.shift, (z && i.modifiers.shift) || (i.modifiers.command && i.key_pressed(egui::Key::Y)))
+        });
+        if undo {
+            ed.undo();
+        } else if redo {
+            ed.redo();
+        }
+    }
     let mut leave = false;
     egui::SidePanel::right("editor_panel")
-        .exact_width(340.0)
+        .exact_width(350.0)
         .resizable(false)
         .show_separator_line(false)
-        .frame(egui::Frame::none().fill(SIDE).inner_margin(20.0).stroke(Stroke::new(1.0_f32, Color32::from_rgb(35, 39, 45))))
+        .frame(egui::Frame::none().fill(SIDE).inner_margin(18.0).stroke(Stroke::new(1.0_f32, Color32::from_rgb(35, 39, 45))))
         .show(ctx, |ui| panel(app, &mut ed, ui, &mut leave));
     egui::CentralPanel::default()
-        .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(24.0, 20.0)))
+        .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(24.0, 18.0)))
         .show(ctx, |ui| canvas(app, &mut ed, ui));
+    ed.record();
     start_render(app, &mut ed, ctx);
     // the working options are kept for the Card styles page, saved or not
     app.style_opts.insert(ed.style.clone(), ed.opts.clone());
@@ -412,17 +596,24 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     }
 }
 
+fn tool_button(ui: &mut egui::Ui, label: &str, enabled: bool, tip: &str) -> bool {
+    ui.add_enabled(enabled, egui::Button::new(RichText::new(label).size(13.0)).fill(RAISED).rounding(7.0).min_size(vec2(0.0, 28.0)))
+        .on_hover_text(tip)
+        .clicked()
+}
+
 fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
     let style = pipeline::style(&ed.style).unwrap().clone();
     let saved = app.settings.options_for_style(&ed.style);
     let busy = ed.render.lock().unwrap().busy;
+    // title row: name, Undo / Redo, Redraw
     ui.horizontal(|ui| {
         ui.label(RichText::new("Card styles").color(MUTED));
         ui.label(RichText::new("›").color(MUTED));
         heading(ui, &format!("Edit {}", style.name));
         let waiting = ed.waiting();
         if waiting > 0 && !ed.auto {
-            pill(ui, &format!("{waiting} change{} not drawn yet", if waiting == 1 { "" } else { "s" }), WARN_BG, WARN);
+            pill(ui, &format!("{waiting} not drawn", ), WARN_BG, WARN);
         } else if ed.opts != saved {
             pill(ui, "Not saved", WARN_BG, WARN);
         } else if app.settings.style_options.contains_key(&ed.style) {
@@ -433,11 +624,11 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
                 let b = egui::Button::new(RichText::new("Redraw").font(bold(13.5)).color(if ed.auto { MUTED } else { ON_ACCENT }))
                     .fill(if ed.auto { RAISED } else { ACCENT })
                     .rounding(8.0);
-                if ui.add_sized(vec2(100.0, 32.0), b).on_hover_text("Draw the card again with your changes").clicked() {
+                if ui.add_sized(vec2(92.0, 32.0), b).on_hover_text("Draw the card again with your changes").clicked() {
                     ed.redraw_now();
                 }
             });
-            ui.add_space(6.0);
+            ui.add_space(4.0);
             let mut auto = ed.auto;
             if switch(ui, &mut auto, "Redraw automatically").changed() {
                 ed.auto = auto;
@@ -447,12 +638,67 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
                     ed.redraw_now();
                 }
             }
+            ui.add_space(10.0);
+            if tool_button(ui, "Redo ↪", ed.can_redo(), "Redo (Ctrl+Y)") {
+                ed.redo();
+            }
+            if tool_button(ui, "↩ Undo", ed.can_undo(), "Undo (Ctrl+Z)") {
+                ed.undo();
+            }
         });
     });
-    ui.add_space(10.0);
+    ui.add_space(8.0);
+
+    // the bar for what's picked: lining up and centring
+    let sel_n = ed.sel.len();
+    egui::Frame::none().fill(SIDE).stroke(Stroke::new(1.0_f32, BORDER)).rounding(10.0).inner_margin(egui::Margin::symmetric(10.0, 6.0)).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            let what = match sel_n {
+                0 => "Nothing picked".to_string(),
+                1 => ed.name(&ed.sel[0]),
+                n => format!("{n} pieces picked"),
+            };
+            ui.add_sized(vec2(160.0, 28.0), egui::Label::new(RichText::new(what).size(13.0).color(SOFT)).truncate());
+            ui.separator();
+            ui.label(RichText::new("Line up").size(12.0).color(MUTED));
+            let several = sel_n > 1 && !busy;
+            for (label, how, tip) in [("Left", 0, "Line up their left edges"), ("Centre", 1, "Line up their middles"), ("Right", 2, "Line up their right edges")] {
+                if tool_button(ui, label, several, tip) {
+                    if let Some(b) = ed.sel_rect() {
+                        let els = ed.sel.clone();
+                        for e in els {
+                            if let Some(r) = ed.rect_now(&e) {
+                                let dx = match how {
+                                    0 => b.left() - r.left(),
+                                    1 => b.center().x - r.center().x,
+                                    _ => b.right() - r.right(),
+                                };
+                                ed.move_els(std::slice::from_ref(&e), vec2(dx, 0.0));
+                            }
+                        }
+                    }
+                }
+            }
+            ui.separator();
+            let any = sel_n > 0 && !busy;
+            if tool_button(ui, "Centre across", any, "Put the middle of what's picked on the card's middle line, across") {
+                if let Some(b) = ed.sel_rect() {
+                    let els = ed.sel.clone();
+                    ed.move_els(&els, vec2(0.5 - b.center().x, 0.0));
+                }
+            }
+            if tool_button(ui, "Centre up/down", any, "Put the middle of what's picked on the card's middle line, up and down") {
+                if let Some(b) = ed.sel_rect() {
+                    let els = ed.sel.clone();
+                    ed.move_els(&els, vec2(0.0, 0.5 - b.center().y));
+                }
+            }
+        });
+    });
+    ui.add_space(8.0);
 
     // the card, as big as fits
-    let avail = ui.available_size() - vec2(0.0, 80.0);
+    let avail = ui.available_size() - vec2(0.0, 50.0);
     let w = avail.x.min(avail.y * 16.0 / 9.0).max(320.0);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, w * 9.0 / 16.0), Sense::click_and_drag());
     let p = ui.painter_at(rect);
@@ -461,22 +707,22 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
     let to_screen = |r: Rect| Rect::from_min_max(rect.lerp_inside(r.min.to_vec2()), rect.lerp_inside(r.max.to_vec2()));
     let frac = |pp: Pos2| ((pp - rect.min) / rect.size()).to_pos2();
     let pointer = resp.interact_pointer_pos().or(resp.hover_pos());
+    let shift = ui.input(|i| i.modifiers.shift);
 
-    // the corner handles of the selected piece
     let handles = |r: Rect| [r.left_top(), r.right_top(), r.left_bottom(), r.right_bottom()];
-    let sel_box = ed.rect_now(ed.sel).filter(|_| !ed.hidden(ed.sel)).map(|b| to_screen(b).expand(4.0));
+    let sel_box = ed.sel_rect().map(|b| to_screen(b).expand(5.0));
     let on_handle = |pp: Pos2| sel_box.map(|b| handles(b).iter().any(|h| h.distance(pp) < 9.0)).unwrap_or(false);
+    // what's under the pointer: text before the box it sits on, then the smallest piece
     let hit = |ed: &Editor, f: Pos2| -> Option<El> {
-        // text before the box it sits on, then the smallest piece under the pointer
         let mut best: Option<(El, f32)> = None;
         for el in ed.els() {
-            if ed.hidden(el) {
+            if ed.hidden(&el) {
                 continue;
             }
-            if let Some(b) = ed.rect_now(el) {
-                if b.expand(0.008).contains(f) {
+            if let Some(b) = ed.rect_now(&el) {
+                if b.expand(0.006).contains(f) {
                     let a = b.area() + if el.is_text() { 0.0 } else { 10.0 };
-                    if best.map(|(_, x)| a < x).unwrap_or(true) {
+                    if best.as_ref().map(|(_, x)| a < *x).unwrap_or(true) {
                         best = Some((el, a));
                     }
                 }
@@ -485,56 +731,94 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
         best.map(|b| b.0)
     };
     if resp.drag_started() && ed.card.is_some() {
-        // where the button went down, not where the drag was noticed
         if let Some(pos) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
-            if on_handle(pos) {
-                ed.drag = Some(Drag { el: ed.sel, start: pos, resize: true });
+            if on_handle(pos) && !ed.sel.is_empty() {
+                ed.drag = Some(Drag { start: pos, kind: DragKind::Resize });
             } else if let Some(el) = hit(ed, frac(pos)) {
-                ed.sel = el;
-                ed.drag = Some(Drag { el, start: pos, resize: false });
+                if shift {
+                    if !ed.sel.contains(&el) {
+                        ed.sel.push(el);
+                    }
+                } else if !ed.sel.contains(&el) {
+                    ed.sel = vec![el];
+                }
+                ed.drag = Some(Drag { start: pos, kind: DragKind::Move });
+            } else {
+                let base = if shift { ed.sel.clone() } else { Vec::new() };
+                ed.sel = base.clone();
+                ed.drag = Some(Drag { start: pos, kind: DragKind::Marquee { base } });
             }
         }
     }
     if resp.clicked() {
         if let Some(pos) = resp.interact_pointer_pos() {
-            if let Some(el) = hit(ed, frac(pos)) {
-                ed.sel = el;
+            match hit(ed, frac(pos)) {
+                Some(el) if shift => {
+                    if let Some(i) = ed.sel.iter().position(|e| e == &el) {
+                        ed.sel.remove(i);
+                    } else {
+                        ed.sel.push(el);
+                    }
+                }
+                Some(el) => ed.sel = vec![el],
+                None if !shift => ed.sel.clear(),
+                None => {}
             }
         }
     }
 
-    // a drag in progress: (piece, move, size, snapped across, snapped up/down)
-    let mut live: Option<(El, Vec2, f32, bool, bool)> = None;
-    if let Some(d) = ed.drag {
+    // a drag in progress: (move, size, snapped across, snapped up/down)
+    let mut live: Option<(Vec2, f32, bool, bool)> = None;
+    let mut marquee: Option<Rect> = None;
+    if let Some(d) = ed.drag.clone() {
         let now = pointer.unwrap_or(d.start);
-        if d.resize {
-            let c = ed.rect_now(d.el).map(|b| to_screen(b).center()).unwrap_or(rect.center());
-            // from the middle out (a little damped, so small pieces don't jump in size)
-            let r = ((now.distance(c) + 30.0) / (d.start.distance(c) + 30.0)).clamp(0.25, 4.0);
-            live = Some((d.el, Vec2::ZERO, r, false, false));
-        } else {
-            let raw = (now - d.start) / rect.size();
-            let (mv, x, y) = ed.constrain(d.el, raw);
-            live = Some((d.el, mv, 1.0, x, y));
+        let released = resp.drag_stopped() || !ui.input(|i| i.pointer.primary_down());
+        match &d.kind {
+            DragKind::Resize => {
+                let c = ed.sel_rect().map(|b| to_screen(b).center()).unwrap_or(rect.center());
+                let r = ((now.distance(c) + 30.0) / (d.start.distance(c) + 30.0)).clamp(0.25, 4.0);
+                live = Some((Vec2::ZERO, r, false, false));
+            }
+            DragKind::Move => {
+                let (mv, x, y) = ed.constrain((now - d.start) / rect.size());
+                live = Some((mv, 1.0, x, y));
+            }
+            DragKind::Marquee { base } => {
+                let m = Rect::from_two_pos(frac(d.start), frac(now));
+                marquee = Some(m);
+                let mut sel = base.clone();
+                for el in ed.els() {
+                    if ed.hidden(&el) {
+                        continue;
+                    }
+                    if ed.rect_now(&el).map(|b| b.intersects(m)).unwrap_or(false) && !sel.contains(&el) {
+                        sel.push(el);
+                    }
+                }
+                ed.sel = sel;
+            }
         }
-        if resp.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
+        if released {
             ed.drag = None;
-            let (el, mv, r, _, _) = live.take().unwrap();
-            if d.resize {
-                ed.resize_by(el, r);
-            } else {
-                ed.move_by(el, mv);
+            marquee = None;
+            let els = ed.sel.clone();
+            if let Some((mv, r, _, _)) = live.take() {
+                match d.kind {
+                    DragKind::Resize => ed.resize_els(&els, r),
+                    _ => ed.move_els(&els, mv),
+                }
             }
         }
     }
-    // the pieces a drag carries along (a text's shapes go with it): (move, size, around)
-    let carried = |ed: &Editor, el: El| -> Option<(Vec2, f32, Pos2)> {
-        let (lel, mv, r, _, _) = live?;
-        let centre = ed.rect_now(lel)?.center();
-        if el == lel || (lel.is_text() && ed.link_of(el) == Some(lel)) {
-            Some((mv, r, centre))
-        } else {
-            None
+    // the pieces a drag carries along: the picked ones and the shapes following their text
+    let carried: Vec<El> = if live.is_some() { ed.with_links(&ed.sel) } else { Vec::new() };
+    let live_centre = ed.sel_rect().map(|b| b.center()).unwrap_or(pos2(0.5, 0.5));
+    let place = |el: &El, r: Rect| -> Rect {
+        match live {
+            Some((mv, lr, _, _)) if carried.contains(el) => {
+                scale_about(r, rect.lerp_inside(live_centre.to_vec2()), lr).translate(mv * rect.size())
+            }
+            _ => r,
         }
     };
 
@@ -544,18 +828,14 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
         match (&ed.bare, preview) {
             (Some(bare), true) => {
                 p.image(bare.id(), rect, full, Color32::WHITE);
-                // shapes under the text
                 let mut order: Vec<&Piece> = ed.pieces.iter().filter(|pc| !pc.el.is_text()).collect();
                 order.extend(ed.pieces.iter().filter(|pc| pc.el.is_text()));
                 for pc in order {
-                    if ed.hidden(pc.el) {
+                    if ed.hidden(&pc.el) {
                         continue;
                     }
-                    let (d, r) = ed.pending(pc.el);
-                    let mut dest = scale_about(rect, to_screen(pc.rect).center(), r).translate(d * rect.size());
-                    if let Some((mv, lr, centre)) = carried(ed, pc.el) {
-                        dest = scale_about(dest, rect.lerp_inside(centre.to_vec2()), lr).translate(mv * rect.size());
-                    }
+                    let (d, r) = ed.pending(&pc.el);
+                    let dest = place(&pc.el, scale_about(rect, to_screen(pc.rect).center(), r).translate(d * rect.size()));
                     p.image(pc.sprite.id(), dest, full, Color32::WHITE);
                 }
             }
@@ -565,46 +845,58 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
                 }
             }
         }
-        // outlines and handles
+        // outlines
         for el in ed.els() {
-            if ed.hidden(el) {
+            if ed.hidden(&el) {
                 continue;
             }
-            let Some(b) = ed.rect_now(el) else { continue };
-            let mut r = to_screen(b).expand(4.0);
-            if let Some((mv, lr, centre)) = carried(ed, el) {
-                r = scale_about(r, rect.lerp_inside(centre.to_vec2()), lr).translate(mv * rect.size());
-            }
+            let Some(b) = ed.rect_now(&el) else { continue };
+            let r = place(&el, to_screen(b).expand(3.0));
+            let picked = ed.sel.contains(&el);
             let hovered = pointer.map(|pp| r.contains(pp)).unwrap_or(false);
-            let stroke = if ed.sel == el {
-                Stroke::new(2.0_f32, ACCENT)
+            let stroke = if picked {
+                Stroke::new(1.5_f32, ACCENT)
             } else if hovered {
                 Stroke::new(1.0_f32, Color32::from_white_alpha(170))
             } else {
                 Stroke::new(1.0_f32, Color32::from_white_alpha(if el.is_text() { 70 } else { 40 }))
             };
             dashed_rect(&p, r, stroke);
-            if ed.sel == el {
-                for h in handles(r) {
-                    let hr = Rect::from_center_size(h, vec2(11.0, 11.0));
-                    p.rect_filled(hr, Rounding::same(3.0), ACCENT);
-                    p.rect_stroke(hr, Rounding::same(3.0), Stroke::new(2.0_f32, BG));
-                }
+        }
+        // the frame round what's picked, with its corner handles
+        if let Some(b) = ed.sel_rect() {
+            let mut r = to_screen(b).expand(5.0);
+            if let Some((mv, lr, _, _)) = live {
+                r = scale_about(r, rect.lerp_inside(live_centre.to_vec2()), lr).translate(mv * rect.size());
             }
+            if ed.sel.len() > 1 {
+                dashed_rect(&p, r, Stroke::new(2.0_f32, ACCENT));
+            }
+            for h in handles(r) {
+                let hr = Rect::from_center_size(h, vec2(11.0, 11.0));
+                p.rect_filled(hr, Rounding::same(3.0), ACCENT);
+                p.rect_stroke(hr, Rounding::same(3.0), Stroke::new(2.0_f32, BG));
+            }
+        }
+        if let Some(m) = marquee {
+            let r = to_screen(m);
+            p.rect_filled(r, Rounding::ZERO, Color32::from_rgba_unmultiplied(229, 160, 13, 30));
+            p.rect_stroke(r, Rounding::ZERO, Stroke::new(1.0_f32, ACCENT));
         }
         if let Some(pp) = pointer {
-            if ed.drag.map(|d| d.resize).unwrap_or(false) || (ed.drag.is_none() && on_handle(pp)) {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe);
-            } else if ed.drag.is_some() {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-            } else if hit(ed, frac(pp)).is_some() {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+            match ed.drag.as_ref().map(|d| &d.kind) {
+                Some(DragKind::Resize) => ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe),
+                Some(DragKind::Move) => ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing),
+                Some(DragKind::Marquee { .. }) => ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair),
+                None if on_handle(pp) => ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe),
+                None if hit(ed, frac(pp)).is_some() => ui.ctx().set_cursor_icon(egui::CursorIcon::Grab),
+                None => ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair),
             }
         }
-        // centre lines while a piece sits on them
-        let sits = ed.rect_now(ed.sel).map(|b| ((b.center().x - 0.5).abs() < 0.004, (b.center().y - 0.5).abs() < 0.004));
+        // centre lines while what's picked sits on them
+        let sits = ed.sel_rect().map(|b| ((b.center().x - 0.5).abs() < 0.004, (b.center().y - 0.5).abs() < 0.004));
         let (on_x, on_y) = match live {
-            Some((_, _, _, x, y)) => (x || ed.lock_x, y || ed.lock_y),
+            Some((_, _, x, y)) => (x || ed.lock_x, y || ed.lock_y),
             None => {
                 let (sx, sy) = sits.unwrap_or((false, false));
                 (ed.lock_x || sx, ed.lock_y || sy)
@@ -620,15 +912,20 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
         if on_x && on_y {
             p.circle_stroke(rect.center(), 11.0, guide);
         }
-        let hint = match live {
-            Some((el, _, r, _, _)) if (r - 1.0).abs() > 0.001 => {
-                format!("Resizing the {} · {}%", ed.name(el).to_lowercase(), (ed.num(el, "s") * r as f64).round())
+        let n = ed.sel.len();
+        let hint = if marquee.is_some() {
+            "Picking everything the box touches".to_string()
+        } else {
+            match live {
+                Some((_, r, _, _)) if (r - 1.0).abs() > 0.001 => format!("Resizing · {}%", (r * 100.0).round()),
+                Some((_, _, true, true)) => "Centred".to_string(),
+                Some((_, _, true, false)) => "Centred across".to_string(),
+                Some((_, _, false, true)) => "Centred up and down".to_string(),
+                Some(_) if n > 1 => format!("Moving {n} pieces"),
+                Some(_) => "Moving".to_string(),
+                None if n > 1 => format!("{n} pieces picked"),
+                None => "Drag a box to pick several".to_string(),
             }
-            Some((_, _, _, true, true)) => "Centred".to_string(),
-            Some((_, _, _, true, false)) => "Centred across".to_string(),
-            Some((_, _, _, false, true)) => "Centred up and down".to_string(),
-            Some((el, _, _, _, _)) => format!("Moving the {}", ed.name(el).to_lowercase()),
-            None => "Drag to move · drag a corner to resize".to_string(),
         };
         let g = p.layout_no_wrap(hint, egui::FontId::proportional(12.5), Color32::WHITE);
         let hr = Rect::from_min_size(pos2(rect.right() - g.size().x - 30.0, rect.top() + 10.0), g.size() + vec2(20.0, 10.0));
@@ -642,156 +939,228 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
         p.galley(hr.min + vec2(10.0, 5.0), g, ON_ACCENT);
     }
     if ed.card.is_none() && ed.error.is_none() {
-        ui.put(Rect::from_center_size(rect.center(), vec2(32.0, 32.0)), egui::Spinner::new().size(28.0));
+        egui::Spinner::new().size(28.0).paint_at(ui, Rect::from_center_size(rect.center(), vec2(32.0, 32.0)));
+        ui.ctx().request_repaint();
     }
     if let Some(e) = &ed.error {
         p.text(rect.center(), egui::Align2::CENTER_CENTER, format!("Preview failed: {e}"), egui::FontId::proportional(14.0), BAD);
     }
-
-    ui.add_space(10.0);
+    ui.add_space(8.0);
     if let Some(n) = &ed.note {
         ui.label(RichText::new(n).size(13.0).color(WARN));
+    } else if !ed.auto && ed.needs_drawing() {
+        ui.label(RichText::new("Colour and font changes show when the card is drawn – press Redraw.").size(13.0).color(WARN));
+    } else {
+        muted(ui, "Each line of the title, the season text and the episode text are pieces of their own. Drag a corner of the frame to resize what's picked.");
     }
-    muted(
-        ui,
-        if ed.auto {
-            "Drag anything to move it; drag a corner of the selected piece to resize it. The card is drawn again after each change."
-        } else {
-            "Drag anything to move it; drag a corner of the selected piece to resize it. You see a quick preview – press Redraw to draw the card for real."
-        },
-    );
 }
 
 fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool) {
     let style = pipeline::style(&ed.style).unwrap().clone();
+    let busy = ed.render.lock().unwrap().busy;
+    let room = (ui.available_height() - 196.0).max(120.0);
+    egui::ScrollArea::vertical().id_salt("editor_panel_scroll").max_height(room).auto_shrink([false, true]).show(ui, |ui| {
     caps(ui, "On the card");
     ui.add_space(4.0);
     let els = ed.els();
-    egui::ScrollArea::vertical().id_salt("pieces").max_height(250.0).auto_shrink([false, true]).show(ui, |ui| {
+    let shift = ui.input(|i| i.modifiers.shift);
+    {
         for el in els {
-            let on = ed.sel == el;
-            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
+            let on = ed.sel.contains(&el);
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
             let (bg, fg, edge) = if on { (ACCENT_DIM, ACCENT_HOVER, Color32::from_rgb(90, 69, 18)) } else { (FIELD, TEXT, BORDER) };
             ui.painter().rect(rect, Rounding::same(8.0), bg, Stroke::new(1.0_f32, edge));
-            let name = ed.name(el);
-            ui.painter().text(
-                pos2(rect.left() + 12.0, rect.top() + 14.0),
-                egui::Align2::LEFT_CENTER,
-                &name,
-                bold(13.5),
-                if ed.hidden(el) { MUTED } else { fg },
-            );
-            let sub = if ed.hidden(el) {
-                "left out".to_string()
-            } else {
-                match (el, ed.link_of(el)) {
-                    (El::Shape(_), Some(t)) => format!("follows the {}", ed.name(t).to_lowercase()),
-                    (El::Shape(_), None) => "moves on its own".into(),
-                    (t, _) if !ed.linked_to(t).is_empty() => {
-                        let n = ed.linked_to(t).len();
-                        format!("{n} shape{} move{} with it", if n == 1 { "" } else { "s" }, if n == 1 { "s" } else { "" })
-                    }
-                    _ => String::new(),
-                }
+            let colour = ed
+                .text_value(&el, "fill")
+                .and_then(|c| super::styles_page::parse_colour_alpha(&c))
+                .or_else(|| ed.piece(&el).map(|p| p.colour))
+                .unwrap_or(Color32::GRAY);
+            let dot = Rect::from_center_size(pos2(rect.left() + 16.0, rect.center().y), vec2(12.0, 12.0));
+            ui.painter().rect_filled(dot, Rounding::same(3.0), colour);
+            ui.painter().rect_stroke(dot, Rounding::same(3.0), Stroke::new(1.0_f32, Color32::from_gray(80)));
+            let label = if ed.hidden(&el) { format!("{} (left out)", ed.name(&el)) } else { ed.name(&el) };
+            ui.painter().text(pos2(rect.left() + 30.0, rect.center().y), egui::Align2::LEFT_CENTER, label, bold(13.0), if ed.hidden(&el) { MUTED } else { fg });
+            let right = match (&el, ed.link_of(&el)) {
+                (El::Shape(_), Some(t)) => format!("follows {}", ed.name(&t).to_lowercase()),
+                _ => ed.group(&el).to_string(),
             };
-            ui.painter().text(
-                pos2(rect.left() + 12.0, rect.bottom() - 11.0),
-                egui::Align2::LEFT_CENTER,
-                sub,
-                egui::FontId::proportional(11.5),
-                MUTED,
-            );
-            ui.painter().text(
-                pos2(rect.right() - 12.0, rect.center().y),
-                egui::Align2::RIGHT_CENTER,
-                format!("{}%", ed.num(el, "s").round()),
-                egui::FontId::proportional(12.0),
-                MUTED,
-            );
+            ui.painter().text(pos2(rect.right() - 10.0, rect.center().y), egui::Align2::RIGHT_CENTER, right, egui::FontId::proportional(11.5), MUTED);
             if resp.clicked() {
-                ed.sel = el;
+                if shift {
+                    if let Some(i) = ed.sel.iter().position(|e| e == &el) {
+                        ed.sel.remove(i);
+                    } else {
+                        ed.sel.push(el.clone());
+                    }
+                } else {
+                    ed.sel = vec![el.clone()];
+                }
             }
-            ui.add_space(4.0);
+            ui.add_space(3.0);
         }
-    });
+    }
     ui.add_space(8.0);
-    let sel = ed.sel;
-    caps(ui, &ed.name(sel));
-    ui.add_space(4.0);
-    let busy = ed.render.lock().unwrap().busy;
-    let ready = ed.card.is_some() && !busy && ed.rect_now(sel).is_some() && !ed.hidden(sel);
-    ui.add_enabled_ui(ready, |ui| {
-        let mut size = ed.num(sel, "s") as f32;
-        field(ui, &format!("Size · {}%", size.round()), |ui| {
-            ui.spacing_mut().slider_width = ui.available_width() - 10.0;
-            let r = ui.add(egui::Slider::new(&mut size, 25.0..=300.0).show_value(false));
-            if r.drag_stopped() || (r.changed() && !r.dragged()) {
-                let ratio = size / ed.num(sel, "s") as f32;
-                ed.resize_by(sel, ratio);
-            }
-        });
-        ui.horizontal(|ui| {
-            let half = (ui.available_width() - 8.0) / 2.0;
-            if ui.add_sized(vec2(half, 32.0), egui::Button::new("Centre across").fill(RAISED).rounding(8.0)).clicked() {
-                if let Some(b) = ed.rect_now(sel) {
-                    ed.move_by(sel, vec2(0.5 - b.center().x, 0.0));
-                }
-            }
-            if ui.add_sized(vec2(half, 32.0), egui::Button::new("Centre up/down").fill(RAISED).rounding(8.0)).clicked() {
-                if let Some(b) = ed.rect_now(sel) {
-                    ed.move_by(sel, vec2(0.0, 0.5 - b.center().y));
-                }
-            }
-        });
-        ui.add_space(4.0);
-        if switch(ui, &mut ed.lock_x, "Lock to the middle line (across)").changed() && ed.lock_x {
-            if let Some(b) = ed.rect_now(sel) {
-                ed.move_by(sel, vec2(0.5 - b.center().x, 0.0));
-            }
-        }
-        if switch(ui, &mut ed.lock_y, "Lock to the middle line (up/down)").changed() && ed.lock_y {
-            if let Some(b) = ed.rect_now(sel) {
-                ed.move_by(sel, vec2(0.0, 0.5 - b.center().y));
-            }
-        }
-        switch(ui, &mut ed.snap, "Snap to centre");
-    });
-    if let El::Shape(_) = sel {
-        ui.add_space(6.0);
-        let current = ed.link_of(sel);
-        let label = |ed: &Editor, l: Option<El>| match l {
-            Some(t) => format!("Follows the {}", ed.name(t).to_lowercase()),
-            None => "Moves on its own".to_string(),
+
+    // what's picked: font, colour, size
+    let sel = ed.sel.clone();
+    egui::Frame::none().fill(FIELD).stroke(Stroke::new(1.0_f32, BORDER)).rounding(12.0).inner_margin(12.0).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let title = match sel.len() {
+            0 => "Pick something to change it".to_string(),
+            1 => ed.name(&sel[0]),
+            n => format!("{n} pieces"),
         };
-        let mut choice = current;
-        egui::ComboBox::from_id_salt("link").width(ui.available_width() - 8.0).selected_text(label(ed, current)).show_ui(ui, |ui| {
-            for opt in [Some(El::Title), Some(El::Index), None] {
-                if opt.map(|t| ed.piece(t).is_some()).unwrap_or(true) {
-                    let text = label(ed, opt);
-                    ui.selectable_value(&mut choice, opt, text);
-                }
-            }
-        });
-        if choice != current {
-            let v = match choice {
-                Some(El::Title) => "title",
-                Some(El::Index) => "index",
-                _ => "none",
-            };
-            ed.opts.values.insert(sel.key("link"), v.into());
+        caps(ui, &title);
+        if sel.is_empty() {
+            muted(ui, "Click a piece on the card or in the list. Shift-click or drag a box to pick more than one.");
+            return;
         }
-        let mut shown = !ed.hidden(sel);
-        if switch(ui, &mut shown, "Show it on the card").changed() {
-            if shown {
-                ed.opts.values.remove(&sel.key("hide"));
-                ed.tidy_shape(sel);
+        ui.add_space(4.0);
+        let texts: Vec<El> = sel.iter().filter(|e| e.is_text()).cloned().collect();
+        // font (text only)
+        if !texts.is_empty() {
+            let fonts: Vec<Option<String>> = texts.iter().map(|e| ed.text_value(e, "font")).collect();
+            let shown = if fonts.iter().all(|f| f == &fonts[0]) {
+                match &fonts[0] {
+                    Some(f) => std::path::Path::new(f).file_stem().map(|s| s.to_string_lossy().replace(['-', '_'], " ")).unwrap_or_default(),
+                    None => "The style's font".to_string(),
+                }
             } else {
-                ed.write_link(sel);
-                ed.opts.values.insert(sel.key("hide"), "1".into());
+                "Mixed".to_string()
+            };
+            let mut choice: Option<Option<String>> = None;
+            field(ui, "Font", |ui| {
+                let list = ed.fonts().clone();
+                egui::ComboBox::from_id_salt("piece_font").width(ui.available_width() - 6.0).selected_text(shown).height(320.0).show_ui(ui, |ui| {
+                    if ui.selectable_label(false, "The style's font").clicked() {
+                        choice = Some(None);
+                    }
+                    if ui.selectable_label(false, "Choose a font file…").clicked() {
+                        if let Some(f) = rfd::FileDialog::new().add_filter("Fonts", &["ttf", "otf", "ttc"]).pick_file() {
+                            choice = Some(Some(crate::paths::for_magick(&f).display().to_string()));
+                        }
+                    }
+                    ui.separator();
+                    for (name, file) in list {
+                        if ui.selectable_label(fonts.iter().all(|f| f.as_deref() == Some(file.as_str())), name).clicked() {
+                            choice = Some(Some(file));
+                        }
+                    }
+                });
+            });
+            if let Some(c) = choice {
+                for e in &texts {
+                    ed.set_text_value(e, "font", c.clone());
+                }
+                ed.changed();
+            }
+        }
+        // colour
+        let fills: Vec<Option<String>> = sel.iter().map(|e| ed.text_value(e, "fill")).collect();
+        let same = fills.iter().all(|f| f == &fills[0]);
+        let drawn_colour = ed.piece(&sel[0]).map(|p| p.colour).unwrap_or(Color32::WHITE);
+        let default = if same {
+            let (r, g, b, _) = drawn_colour.to_tuple();
+            format!("#{r:02X}{g:02X}{b:02X}")
+        } else {
+            "Mixed".to_string()
+        };
+        let mut value = if same { fills[0].clone().unwrap_or_default() } else { String::new() };
+        let before = value.clone();
+        let used: Vec<String> = ed
+            .pieces
+            .iter()
+            .map(|p| {
+                let (r, g, b, _) = p.colour.to_tuple();
+                format!("#{r:02X}{g:02X}{b:02X}")
+            })
+            .chain(["#FFFFFF", "#000000", "#E5A00D", "#E04F5F", "#3B82F6"].iter().map(|s| s.to_string()))
+            .fold(Vec::new(), |mut v, c| {
+                if !v.contains(&c) && v.len() < 10 {
+                    v.push(c);
+                }
+                v
+            });
+        field(ui, "Colour", |ui| {
+            ui.horizontal(|ui| {
+                super::styles_page::colour_swatch(ui, "piece_colour", &mut value, &default, &used);
+                text_field(ui, &mut value, &default, false, ui.available_width() - 4.0);
+            });
+        });
+        if value != before {
+            let v = Some(value.trim().to_string()).filter(|v| !v.is_empty());
+            for e in &sel {
+                ed.set_text_value(e, "fill", v.clone());
             }
             ed.changed();
         }
-    }
+        if !texts.is_empty() {
+            muted(ui, "The colour is the text's own – shadows and outlines keep theirs.");
+        }
+        // size
+        ui.add_space(4.0);
+        ui.add_enabled_ui(!busy && ed.card.is_some(), |ui| {
+            let first = ed.num(&sel[0], "s") as f32;
+            let mut size = first;
+            let same_size = sel.iter().all(|e| (ed.num(e, "s") as f32 - first).abs() < 0.5);
+            field(ui, &if same_size { format!("Size · {}%", size.round()) } else { "Size · mixed".to_string() }, |ui| {
+                ui.spacing_mut().slider_width = ui.available_width() - 10.0;
+                let r = ui.add(egui::Slider::new(&mut size, 25.0..=300.0).show_value(false));
+                if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                    let els = sel.clone();
+                    ed.resize_els(&els, size / first.max(1.0));
+                }
+            });
+        });
+        ui.horizontal(|ui| {
+            switch(ui, &mut ed.lock_x, "Lock across");
+            switch(ui, &mut ed.lock_y, "Lock up/down");
+        });
+        switch(ui, &mut ed.snap, "Snap to centre");
+        // one shape: what it follows; one piece: shown or left out
+        if sel.len() == 1 {
+            let el = sel[0].clone();
+            if let El::Shape(_) = el {
+                let current = ed.link_of(&el);
+                let label = |ed: &Editor, l: &Option<El>| match l {
+                    Some(t) => format!("Follows the {}", ed.name(t).to_lowercase()),
+                    None => "Moves on its own".to_string(),
+                };
+                let mut choice = current.clone();
+                let options: Vec<Option<El>> = ed.els().into_iter().filter(|e| e.is_text()).map(Some).chain([None]).collect();
+                egui::ComboBox::from_id_salt("link").width(ui.available_width() - 8.0).selected_text(label(ed, &current)).show_ui(ui, |ui| {
+                    for opt in options {
+                        let text = label(ed, &opt);
+                        ui.selectable_value(&mut choice, opt, text);
+                    }
+                });
+                if choice != current {
+                    let v = match choice {
+                        Some(El::Text(k)) => k,
+                        _ => "none".to_string(),
+                    };
+                    ed.opts.values.insert(el.key("link"), v);
+                }
+            }
+            let mut shown = !ed.hidden(&el);
+            if switch(ui, &mut shown, "Show it on the card").changed() {
+                if shown {
+                    ed.opts.values.remove(&el.key("hide"));
+                    ed.tidy_shape(&el);
+                } else {
+                    if let El::Shape(_) = el {
+                        ed.write_link(&el);
+                    }
+                    ed.opts.values.insert(el.key("hide"), "1".into());
+                }
+                ed.changed();
+                if !ed.auto {
+                    ed.redraw_now();
+                }
+            }
+        }
+    });
+    });
 
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         let full = ui.available_width();
@@ -810,7 +1179,7 @@ fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool) {
                 .fill(Color32::TRANSPARENT)
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(92, 43, 41)))
                 .rounding(8.0);
-            if ui.add_sized(vec2(full, 36.0), b).clicked() {
+            if ui.add_sized(vec2(full, 34.0), b).clicked() {
                 ed.opts = CardOptions::default();
                 ed.lock_x = false;
                 ed.lock_y = false;
@@ -821,19 +1190,21 @@ fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool) {
             }
         });
         ui.add_space(6.0);
-        let changed = ["x", "y", "s", "hide"].iter().any(|w| ed.opts.values.contains_key(&sel.key(w)));
+        let changed = ed.sel.iter().any(|e| ["x", "y", "s", "hide", "fill", "font"].iter().any(|w| ed.opts.values.contains_key(&e.key(w))));
         ui.add_enabled_ui(changed, |ui| {
-            let label = format!("Put the {} back", ed.name(sel).to_lowercase());
-            if ui.add_sized(vec2(full, 36.0), egui::Button::new(label).fill(RAISED).rounding(8.0)).clicked() {
-                for w in ["x", "y", "s", "hide", "link"] {
-                    ed.opts.values.remove(&sel.key(w));
+            let label = if ed.sel.len() == 1 { format!("Put the {} back", ed.name(&ed.sel[0]).to_lowercase()) } else { "Put the picked pieces back".into() };
+            if ui.add_sized(vec2(full, 34.0), egui::Button::new(label).fill(RAISED).rounding(8.0)).clicked() {
+                for e in ed.sel.clone() {
+                    for w in ["x", "y", "s", "hide", "link", "fill", "font"] {
+                        ed.opts.values.remove(&e.key(w));
+                    }
                 }
                 ed.changed();
                 ed.redraw_now();
             }
         });
         ui.add_space(6.0);
-        if ui.add_sized(vec2(full, 36.0), egui::Button::new("Back to Card styles").fill(RAISED).rounding(8.0)).clicked() {
+        if ui.add_sized(vec2(full, 34.0), egui::Button::new("Back to Card styles").fill(RAISED).rounding(8.0)).clicked() {
             *leave = true;
         }
     });
@@ -872,11 +1243,16 @@ fn start_render(app: &mut App, ed: &mut Editor, ctx: &egui::Context) {
             .els()
             .into_iter()
             .filter_map(|el| {
-                let (d, grow) = ed.pending(el);
-                let from = ed.piece(el)?.rect;
-                let get = |o: &CardOptions, w: &str| o.values.get(&el.key(w)).cloned();
-                (d.length() > 0.002 || (grow - 1.0).abs() > 0.01)
-                    .then(|| Expect { el, from, want: d, grow, before: (get(&ed.drawn, "x"), get(&ed.drawn, "y")) })
+                let (d, grow) = ed.pending(&el);
+                let from = ed.piece(&el)?.rect;
+                let before = (ed.drawn.values.get(&el.key("x")).cloned(), ed.drawn.values.get(&el.key("y")).cloned());
+                (d.length() > 0.002 || (grow - 1.0).abs() > 0.01).then(|| Expect {
+                    before,
+                    el,
+                    from,
+                    want: d,
+                    grow,
+                })
             })
             .collect();
     }
@@ -915,21 +1291,19 @@ fn take_render(ed: &mut Editor, ctx: &egui::Context) {
                 .pieces
                 .into_iter()
                 .enumerate()
-                .map(|(i, (el, rect, img))| Piece { el, rect, sprite: load(format!("ed-piece-{i}"), img) })
+                .map(|(i, (el, rect, img, colour))| Piece { el, rect, sprite: load(format!("ed-piece-{i}"), img), colour })
                 .collect();
-            if !ed.els().contains(&ed.sel) {
-                ed.sel = ed.els().first().copied().unwrap_or(El::Title);
-            }
+            let els = ed.els();
+            ed.sel.retain(|e| els.contains(e));
             check(ed);
         }
     }
 }
 
-/// Did each move come out where it was meant to? A piece a style can't move that way has the
-/// move undone; resized text that grew from one side is put back where it was meant to be.
+/// Did each change come out where it was meant to? A piece a style can't move that way has the
+/// move undone; a resized piece that came out another size, or grew from one side, is put right.
 fn check(ed: &mut Editor) {
-    // while putting resized text right, the same expectations are checked again
-    let expect = if ed.correcting > 0 { std::mem::take(&mut ed.expect) } else { std::mem::take(&mut ed.expect) };
+    let expect = std::mem::take(&mut ed.expect);
     let tries_left = ed.correcting;
     ed.correcting = 0;
     let mut keep = Vec::new();
@@ -937,30 +1311,27 @@ fn check(ed: &mut Editor) {
     let mut again = false;
     let restore = |v: &Option<String>| v.as_ref().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
     for e in expect {
-        let name = ed.name(e.el).to_lowercase();
-        let Some(now) = ed.piece(e.el).map(|p| p.rect) else {
-            if ed.hidden(e.el) {
+        let name = ed.name(&e.el).to_lowercase();
+        let Some(now) = ed.piece(&e.el).map(|p| p.rect) else {
+            if ed.hidden(&e.el) {
                 continue;
             }
             // gone from the card: moved outside the space the style draws it in
             notes.push(format!("The {name} can't go there in this style – that move was undone."));
-            ed.set_num(e.el, "x", restore(&e.before.0));
-            ed.set_num(e.el, "y", restore(&e.before.1));
+            ed.set_num(&e.el, "x", restore(&e.before.0));
+            ed.set_num(&e.el, "y", restore(&e.before.1));
             again = true;
             continue;
         };
-        let got = now.center() - e.from.center();
-        if tries_left > 0 || (e.want.length() <= 0.002) {
-            // only a resize (or a correction): put the text's size and middle where meant
-            if tries_left != 1 {
-                if fit_text(ed, &e, now) {
-                    ed.correcting = if tries_left == 0 { 2 } else { tries_left - 1 };
-                    again = true;
-                    keep.push(e);
-                }
+        if tries_left > 0 || e.want.length() <= 0.002 {
+            if tries_left != 1 && fit(ed, &e, now) {
+                ed.correcting = if tries_left == 0 { 2 } else { tries_left - 1 };
+                again = true;
+                keep.push(e);
             }
             continue;
         }
+        let got = now.center() - e.from.center();
         let mut stuck = Vec::new();
         if e.want.x.abs() > 0.01 && (got.x / e.want.x) < 0.3 {
             stuck.push("across");
@@ -971,13 +1342,13 @@ fn check(ed: &mut Editor) {
         if !stuck.is_empty() {
             notes.push(format!("This style keeps its {name} where it is {} – that move was undone.", stuck.join(" or ")));
             if stuck.contains(&"across") {
-                ed.set_num(e.el, "x", restore(&e.before.0));
+                ed.set_num(&e.el, "x", restore(&e.before.0));
             }
             if stuck.contains(&"up and down") {
-                ed.set_num(e.el, "y", restore(&e.before.1));
+                ed.set_num(&e.el, "y", restore(&e.before.1));
             }
             again = true;
-        } else if fit_text(ed, &e, now) {
+        } else if fit(ed, &e, now) {
             ed.correcting = 2;
             again = true;
             keep.push(e);
@@ -992,7 +1363,34 @@ fn check(ed: &mut Editor) {
     }
 }
 
-fn draw_all(
+/// A resized piece doesn't always come out the size asked for (styles fit text in their own
+/// way, and some size a box from its text, so it grows twice), and text grows from the side the
+/// style lines it up on: set its size and middle to what was meant. Returns whether anything
+/// had to change.
+fn fit(ed: &mut Editor, e: &Expect, now: Rect) -> bool {
+    let mut changed = false;
+    let meant_w = e.from.width() * e.grow;
+    if (e.grow - 1.0).abs() > 0.01 && now.width() > 0.001 {
+        // a small step at a time: a measurement can be off
+        let off = (meant_w / now.width()).clamp(0.75, 1.35);
+        if (off - 1.0).abs() > 0.06 {
+            let s = (ed.num(&e.el, "s") * off as f64).clamp(20.0, 400.0);
+            ed.set_num(&e.el, "s", s);
+            changed = true;
+        }
+    }
+    let off = (e.from.center() + e.want) - now.center();
+    if off.length() > 0.006 {
+        let x = ed.num(&e.el, "x") + (off.x * 3200.0) as f64;
+        let y = ed.num(&e.el, "y") + (off.y * 1800.0) as f64;
+        ed.set_num(&e.el, "x", x);
+        ed.set_num(&e.el, "y", y);
+        changed = true;
+    }
+    changed
+}
+
+pub fn draw_all(
     s: &crate::settings::Settings,
     style: &str,
     opts: &CardOptions,
@@ -1002,20 +1400,28 @@ fn draw_all(
     let dir = crate::paths::temp_dir();
     let size = format!("{W}x{H}");
     let file = |n: &str| dir.join(format!("editor-{n}.png"));
-    let shapes_drawn = engine::preview_at(s, style, opts, ep, &file("card"), &size)?;
-    let shapes = if block { 0 } else { shapes_drawn.min(MAX_SHAPES) };
-    // the other drawings: (name, options)
+    let info = engine::preview_at(s, style, opts, ep, &file("card"), &size)?;
+    let shapes = if block { 0 } else { info.shapes.min(MAX_SHAPES) };
+    // the text pieces to look for: the title (or each of its lines), the season and episode
+    // text on their own, and the two together (for styles that draw them as one)
+    let mut text_keys: Vec<String> = if info.title_lines > 1 && !block {
+        (0..info.title_lines).map(|i| format!("line{i}")).collect()
+    } else {
+        vec!["title".into()]
+    };
+    if !block {
+        text_keys.extend(["season".to_string(), "episode".to_string(), "index".to_string()]);
+    }
+    // the other drawings: (name, options) – each without one piece, and one without any
     let mut jobs: Vec<(String, CardOptions)> = Vec::new();
-    // text drawn see-through, so everything the style sizes around it stays as it is
-    let mut no_title = opts.clone();
-    no_title.values.insert("ftc_title_hide".into(), "1".into());
-    jobs.push(("nt".into(), no_title));
-    let mut no_index = opts.clone();
-    no_index.values.insert("ftc_index_hide".into(), "1".into());
-    jobs.push(("ni".into(), no_index));
     let mut bare = opts.clone();
+    for k in &text_keys {
+        let mut o = opts.clone();
+        o.values.insert(format!("ftc_{k}_hide"), "1".into());
+        jobs.push((format!("t-{k}"), o));
+        bare.values.insert(format!("ftc_{k}_hide"), "1".into());
+    }
     bare.values.insert("ftc_title_hide".into(), "1".into());
-    bare.values.insert("ftc_index_hide".into(), "1".into());
     for n in 0..shapes {
         let mut o = opts.clone();
         o.values.insert(format!("ftc_shape{n}_hide"), "1".into());
@@ -1046,6 +1452,7 @@ fn draw_all(
             .map(|(p, q)| (0..3).map(|k| (p[k] as i32 - q[k] as i32).unsigned_abs()).max().unwrap_or(0).min(255) as u8)
             .collect()
     };
+    let strong = |m: &[u8]| m.iter().filter(|d| **d > 40).count();
     let mut shots = Shots::default();
     // shapes first: their pixels are left out of the text
     let mut shape_masks: Vec<(El, Vec<u8>)> = Vec::new();
@@ -1055,10 +1462,8 @@ fn draw_all(
         }
     }
     let mut text_masks: Vec<(El, Vec<u8>)> = Vec::new();
-    // where any text is (to keep it out of the shapes' pictures)
-    let mut any_text = vec![0u8; (w * h) as usize];
-    for (el, n) in [(El::Title, "nt"), (El::Index, "ni")] {
-        if let Some(o) = other(n) {
+    for k in &text_keys {
+        if let Some(o) = other(&format!("t-{k}")) {
             let mut d = diff(&o);
             for (_, m) in &shape_masks {
                 for (a, b) in d.iter_mut().zip(m.iter()) {
@@ -1067,15 +1472,49 @@ fn draw_all(
                     }
                 }
             }
-            for (a, b) in any_text.iter_mut().zip(d.iter()) {
-                *a = (*a).max(*b);
+            text_masks.push((El::Text(k.clone()), d));
+        }
+    }
+    // the season and episode text on their own when the style draws them so; else together
+    // (a style that draws them as one shows the same pixels for both)
+    let bounds = |m: &[u8]| -> Option<(u32, u32, u32, u32)> {
+        let mut r: Option<(u32, u32, u32, u32)> = None;
+        for (i, d) in m.iter().enumerate() {
+            if *d > 40 {
+                let (x, y) = (i as u32 % w, i as u32 / w);
+                r = Some(match r {
+                    None => (x, y, x, y),
+                    Some((l, t, rr, b)) => (l.min(x), t.min(y), rr.max(x), b.max(y)),
+                });
             }
-            text_masks.push((el, d));
+        }
+        r
+    };
+    let mask_of = |k: &str| text_masks.iter().find(|(e, m)| e == &El::Text(k.into()) && strong(m) >= 20).map(|x| bounds(&x.1));
+    let (se, ep) = (mask_of("season"), mask_of("episode"));
+    let together = match (se, ep) {
+        (Some(Some(a)), Some(Some(b))) => {
+            let ix = (a.2.min(b.2) as i64 - a.0.max(b.0) as i64).max(0) * (a.3.min(b.3) as i64 - a.1.max(b.1) as i64).max(0);
+            let area = |r: (u32, u32, u32, u32)| ((r.2 - r.0) as i64 + 1) * ((r.3 - r.1) as i64 + 1);
+            ix as f64 > 0.8 * area(a).min(area(b)) as f64
+        }
+        _ => false,
+    };
+    if together {
+        text_masks.retain(|(e, _)| e != &El::Text("season".into()) && e != &El::Text("episode".into()));
+    } else if se.is_some() || ep.is_some() {
+        text_masks.retain(|(e, _)| e != &El::Text("index".into()));
+    }
+    let mut any_text = vec![0u8; (w * h) as usize];
+    for (_, m) in &text_masks {
+        for (a, b) in any_text.iter_mut().zip(m.iter()) {
+            *a = (*a).max(*b);
         }
     }
     for (el, mask) in text_masks.into_iter().chain(shape_masks) {
         let (mut l, mut t, mut r, mut b) = (u32::MAX, u32::MAX, 0, 0);
         let mut count = 0u32;
+        let (mut cr, mut cg, mut cb, mut cn) = (0u64, 0u64, 0u64, 0u64);
         let mut sprite = image::RgbaImage::new(w, h);
         let shape = !el.is_text();
         for (i, d) in mask.iter().enumerate() {
@@ -1112,16 +1551,29 @@ fn draw_all(
                 t = t.min(y);
                 r = r.max(x);
                 b = b.max(y);
+                // the piece's colour: from its strongest pixels (the text, not its soft edges)
+                if *d > 120 && !(shape && any_text[i] > 40) {
+                    let p = card.get_pixel(x, y).0;
+                    cr += p[0] as u64;
+                    cg += p[1] as u64;
+                    cb += p[2] as u64;
+                    cn += 1;
+                }
             }
         }
         if count < 20 {
             continue;
         }
+        let colour = if cn > 0 {
+            Color32::from_rgb((cr / cn) as u8, (cg / cn) as u8, (cb / cn) as u8)
+        } else {
+            Color32::GRAY
+        };
         let rect = Rect::from_min_max(
             pos2(l as f32 / w as f32, t as f32 / h as f32),
             pos2((r + 1) as f32 / w as f32, (b + 1) as f32 / h as f32),
         );
-        shots.pieces.push((el, rect, to_color(&sprite)));
+        shots.pieces.push((el, rect, to_color(&sprite), colour));
     }
     shots.bare = other("bare").map(|i| to_color(&i));
     shots.card = Some(to_color(&card));
@@ -1131,31 +1583,3 @@ fn draw_all(
 fn to_color(i: &image::RgbaImage) -> egui::ColorImage {
     egui::ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], i.as_raw())
 }
-
-/// A resized piece doesn't always come out the size asked for (styles fit text in their own
-/// way, and some size a box from its text, so it grows twice), and text grows from the side the
-/// style lines it up on: set its size and middle to what was meant. Returns whether anything
-/// had to change.
-fn fit_text(ed: &mut Editor, e: &Expect, now: Rect) -> bool {
-    let mut changed = false;
-    let meant_w = e.from.width() * e.grow;
-    if (e.grow - 1.0).abs() > 0.01 && now.width() > 0.001 {
-        // a small step at a time: a measurement can be off
-        let off = (meant_w / now.width()).clamp(0.75, 1.35);
-        if (off - 1.0).abs() > 0.06 {
-            let s = (ed.num(e.el, "s") * off as f64).clamp(20.0, 400.0);
-            ed.set_num(e.el, "s", s);
-            changed = true;
-        }
-    }
-    let off = (e.from.center() + e.want) - now.center();
-    if off.length() > 0.006 {
-        let x = ed.num(e.el, "x") + (off.x * 3200.0) as f64;
-        let y = ed.num(e.el, "y") + (off.y * 1800.0) as f64;
-        ed.set_num(e.el, "x", x);
-        ed.set_num(e.el, "y", y);
-        changed = true;
-    }
-    changed
-}
-

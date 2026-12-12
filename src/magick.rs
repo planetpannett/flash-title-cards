@@ -41,22 +41,44 @@ pub struct Magick {
     pub drawn: usize,
 }
 
-/// Moves one piece of a card's text (the title, or the season and episode text) by a number of
-/// pixels on the 3200×1800 canvas, whichever way the style lines it up.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// Which piece of a card's text a change is for
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PieceKind {
+    /// the whole title
+    Title,
+    /// one line of the title (from 0)
+    Line(usize),
+    /// the season text, when the style draws it on its own
+    Season,
+    /// the episode text, when the style draws it on its own
+    Episode,
+    /// the season and episode text together
+    Index,
+}
+
+/// A change to one piece of a card's text: moved by a number of pixels on the 3200×1800 canvas
+/// (whichever way the style lines it up), resized, recoloured, given another font, or left out.
+#[derive(Clone, Debug, PartialEq)]
 pub struct TextMove {
-    /// what the text says, one entry per thing to match (lines of the title, season text, …)
+    pub kind: PieceKind,
+    /// what the text says: the title; the line; or the season text then the episode text
     pub texts: Vec<String>,
-    /// how to match: true = the drawn text must be one of `texts` (or a line of one);
-    /// false = the drawn text only has to contain one of them
-    pub whole: bool,
     pub dx: i64,
     pub dy: i64,
     /// size, 1.0 = as the style draws it
     pub scale: f64,
-    /// drawn see-through (the style editor finds the text by drawing the card without it,
-    /// with everything sized around the text left as it is)
+    /// left out (the style editor finds the text by drawing the card without it)
     pub hide: bool,
+    /// the text's colour (not its shadow's or outline's)
+    pub fill: Option<String>,
+    /// another font file
+    pub font: Option<String>,
+}
+
+impl Default for TextMove {
+    fn default() -> Self {
+        TextMove { kind: PieceKind::Title, texts: Vec::new(), dx: 0, dy: 0, scale: 1.0, hide: false, fill: None, font: None }
+    }
 }
 
 fn plain(s: &str) -> String {
@@ -64,25 +86,83 @@ fn plain(s: &str) -> String {
 }
 
 impl TextMove {
+    fn active(&self) -> bool {
+        self.hide
+            || self.dx != 0
+            || self.dy != 0
+            || (self.scale - 1.0).abs() > 0.001
+            || self.fill.is_some()
+            || self.font.is_some()
+    }
+
+    /// Whether drawn text is (part of) this piece
     fn matches(&self, drawn: &str) -> bool {
         let d = plain(drawn);
         if d.is_empty() {
             return false;
         }
-        self.texts.iter().map(|t| plain(t)).filter(|t| !t.is_empty()).any(|t| {
-            if self.whole {
-                d == t || (!d.contains('\n') && t.split('\n').any(|line| line.trim() == d))
-                    || d.split('\n').all(|line| line.trim().is_empty() || t.split('\n').any(|l| l.trim() == line.trim()))
-            } else {
-                // the season and episode text, or a piece of it drawn on its own ("EPISODE", "FOUR")
-                d.contains(&t) || (d.chars().filter(|c| c.is_alphanumeric()).count() >= 3 && t.contains(&d))
+        let t = |i: usize| self.texts.get(i).map(|s| plain(s)).unwrap_or_default();
+        // a piece of the text drawn on its own ("EPISODE", "FOUR")
+        let part_of = |whole: &str| !whole.is_empty() && (d.contains(whole) || (d.chars().filter(|c| c.is_alphanumeric()).count() >= 3 && whole.contains(&d)));
+        match self.kind {
+            PieceKind::Title => {
+                let t = t(0);
+                !t.is_empty()
+                    && (d == t
+                        || (!d.contains('\n') && t.split('\n').any(|line| line.trim() == d))
+                        || d.split('\n').all(|line| line.trim().is_empty() || t.split('\n').any(|l| l.trim() == line.trim())))
             }
-        })
+            PieceKind::Line(_) => {
+                let t = t(0);
+                !t.is_empty() && d.split('\n').count() == 1 && d.trim() == t.trim()
+            }
+            PieceKind::Season | PieceKind::Episode => {
+                let (own, other) = (t(0), t(1));
+                part_of(&own) && (other.is_empty() || !d.contains(&other))
+            }
+            PieceKind::Index => (0..self.texts.len()).any(|i| part_of(&t(i))),
+        }
+    }
+}
+
+/// What all the changes for one piece of drawn text add up to
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Effect {
+    dx: i64,
+    dy: i64,
+    scale: f64,
+    hide: bool,
+    fill: Option<String>,
+    font: Option<String>,
+}
+
+fn effect(moves: &[TextMove], set: &[usize]) -> Effect {
+    let mut e = Effect { scale: 1.0, ..Default::default() };
+    for &i in set {
+        let m = &moves[i];
+        e.dx += m.dx;
+        e.dy += m.dy;
+        e.scale *= m.scale;
+        e.hide |= m.hide;
+        // the more particular piece (a line, the season text) wins: they come later
+        if m.fill.is_some() {
+            e.fill = m.fill.clone();
+        }
+        if m.font.is_some() {
+            e.font = m.font.clone();
+        }
+    }
+    e
+}
+
+impl Effect {
+    fn moves(&self) -> bool {
+        self.dx != 0 || self.dy != 0 || (self.scale - 1.0).abs() > 0.001 || self.hide
     }
 }
 
 /// A shape the style draws (a box, a line, a panel), numbered in the order the style draws
-/// them: the style editor can move it, resize it or leave it out.
+/// them: the style editor can move it, resize it, recolour it or leave it out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShapeEdit {
     pub n: usize,
@@ -90,15 +170,11 @@ pub struct ShapeEdit {
     pub dy: i64,
     pub scale: f64,
     pub hide: bool,
+    /// its colour
+    pub fill: Option<String>,
     /// the text the shape is linked to (index into the text moves): when the style draws the
     /// shape together with that text, it already moves with it
     pub link: Option<usize>,
-}
-
-impl TextMove {
-    fn active(&self) -> bool {
-        self.hide || self.dx != 0 || self.dy != 0 || (self.scale - 1.0).abs() > 0.001
-    }
 }
 
 /// Is this -draw a shape (not text or a picture)?
@@ -174,30 +250,61 @@ pub fn transform_draw(draw: &str, dx: f64, dy: f64, f: f64) -> Option<String> {
     Some(format!("{}{} {}", &draw[..m.start()], m.as_str(), out.join(" ")))
 }
 
+/// Measures a font: (ascent, descent) in pixels, for the font file, point size and density
+pub type Measure<'a> = dyn FnMut(&str, f64, Option<&str>) -> Option<(f64, f64)> + 'a;
+
 /// The style editor's changes, made to one ImageMagick command:
-///  - text drawn straight onto the card has its `-annotate` offset (and size) changed;
+///  - text drawn straight onto the card has its `-annotate` offset, size, colour and font
+///    changed, and a title on several lines is split into lines when a line has its own change;
 ///  - text drawn in a `( … )` group of its own (a label, or text with its box or glow) is moved,
 ///    and resized, as a whole;
-///  - shapes (`-draw` boxes, lines, panels) are moved, resized or left out.
+///  - shapes (`-draw` boxes, lines, panels) are moved, resized, recoloured or left out.
 /// With east gravity ImageMagick counts x from the right, and with south gravity y from the
 /// bottom, so those offsets go the other way. `drawn` counts the shapes across a card's commands.
-pub fn apply_edits(args: Vec<String>, moves: &[TextMove], shapes: &[ShapeEdit], drawn: &mut usize) -> Vec<String> {
+pub fn apply_edits(
+    args: Vec<String>,
+    moves: &[TextMove],
+    shapes: &[ShapeEdit],
+    drawn: &mut usize,
+    measure: &mut Measure,
+) -> Vec<String> {
     let any_text = moves.iter().any(|m| m.active());
     let n = args.len();
-    // which move (if any) each drawn text belongs to
-    let text_at = |i: usize| -> Option<usize> {
+    // a command that only measures text (its size is read back): text is never left out of it
+    let measuring = args.last().map(|l| l == "null:" || l.ends_with("info:")).unwrap_or(false) || args.iter().any(|a| a == "-format");
+    // the text each argument draws, if any
+    let drawn_text = |i: usize| -> Option<&str> {
         let a = args[i].as_str();
-        let d = if i > 1 && args[i - 2] == "-annotate" {
+        if i > 1 && args[i - 2] == "-annotate" {
             Some(a)
-        } else {
+        } else if i == 0 || args[i - 1] != "-annotate" {
             ["label:", "caption:", "text:"].iter().find_map(|p| a.strip_prefix(p))
-        }?;
-        moves.iter().position(|m| m.active() && m.matches(d))
+        } else {
+            None
+        }
     };
-    let mut layer_of: Vec<Option<usize>> = vec![None; n];
+    // which changes each drawn text gets (a set of moves)
+    let mut layer_of: Vec<Option<Vec<usize>>> = vec![None; n];
     if any_text {
         for (i, slot) in layer_of.iter_mut().enumerate() {
-            *slot = text_at(i);
+            if let Some(d) = drawn_text(i) {
+                let set: Vec<usize> = (0..moves.len()).filter(|&m| moves[m].active() && moves[m].matches(d)).collect();
+                // the lines of a title on several lines, each with changes of its own
+                let lined = d.contains('\n') && d.split('\n').any(|line| line_set(moves, line).is_some());
+                if !set.is_empty() || lined {
+                    *slot = Some(set);
+                }
+            }
+        }
+    }
+    // the last time each text is drawn in this command is the text itself (earlier ones are
+    // its shadow or outline): only that one is recoloured
+    let mut last_of: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for i in 0..n {
+        if layer_of[i].is_some() {
+            if let Some(d) = drawn_text(i) {
+                last_of.insert(d.to_string(), i);
+            }
         }
     }
     let mut close = vec![usize::MAX; n];
@@ -220,50 +327,59 @@ pub fn apply_edits(args: Vec<String>, moves: &[TextMove], shapes: &[ShapeEdit], 
         }
         a.len() > 3 && !a.starts_with('-') && !a.starts_with('+') && std::path::Path::new(a).is_file()
     };
-    // groups moved whole: the outermost groups whose text is all one layer, with no picture file
-    let mut whole: Vec<(usize, usize, usize)> = Vec::new(); // (open, close, move)
+    // groups moved whole: the outermost groups whose text all gets the same moves, with no
+    // picture file
+    let mut whole: Vec<(usize, usize, Effect)> = Vec::new(); // (open, close, effect)
     let mut i = 0;
     while any_text && i < n {
         if args[i] == "(" && close[i] != usize::MAX {
             let c = close[i];
-            let mut layers: Vec<usize> = (i..c).filter_map(|k| layer_of[k]).collect();
-            layers.sort();
-            layers.dedup();
-            if layers.len() == 1 && !(i..c).any(reads_file) {
-                whole.push((i, c, layers[0]));
+            let mut sets: Vec<&Vec<usize>> = (i..c).filter_map(|k| layer_of[k].as_ref()).collect();
+            sets.sort();
+            sets.dedup();
+            if sets.len() == 1 && !(i..c).any(reads_file) {
+                let e = effect(moves, sets[0]);
+                if e.moves() {
+                    whole.push((i, c, e));
+                }
                 i = c + 1;
                 continue;
             }
-            if layers.is_empty() {
+            if sets.is_empty() {
                 i = c + 1;
                 continue;
             }
         }
         i += 1;
     }
-    let whole_of = |k: usize| whole.iter().find(|(o, c, _)| k > *o && k < *c).map(|w| w.2);
+    let whole_of = |k: usize| whole.iter().find(|(o, c, _)| k > *o && k < *c).map(|w| w.2.clone());
     let geo = re(r"^(.*?)([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)$");
-    let shift = |g: &str, gravity: &str, mv: &TextMove| -> String {
-        let sx = if gravity.contains("east") { -1 } else { 1 };
-        let sy = if gravity.starts_with("south") { -1 } else { 1 };
+    let shift_by = |g: &str, gravity: &str, dx: f64, dy: f64| -> String {
+        let sx = if gravity.contains("east") { -1.0 } else { 1.0 };
+        let sy = if gravity.starts_with("south") { -1.0 } else { 1.0 };
         let (head, x, y) = match geo.captures(g) {
             Some(c) => (c[1].to_string(), c[2].parse::<f64>().unwrap_or(0.0), c[3].parse::<f64>().unwrap_or(0.0)),
             None => (g.to_string(), 0.0, 0.0),
         };
-        let num = |v: f64| if v.fract() == 0.0 { format!("{:+}", v as i64) } else { format!("{v:+}") };
-        format!("{head}{}{}", num(x + (sx * mv.dx) as f64), num(y + (sy * mv.dy) as f64))
+        let num = |v: f64| {
+            let v = (v * 100.0).round() / 100.0;
+            if v.fract() == 0.0 { format!("{:+}", v as i64) } else { format!("{v:+}") }
+        };
+        format!("{head}{}{}", num(x + sx * dx), num(y + sy * dy))
     };
-    // a command that only measures text (its size is read back): text is never left out of it
-    let measuring = args.last().map(|l| l == "null:" || l.ends_with("info:")).unwrap_or(false) || args.iter().any(|a| a == "-format");
+    let shift = |g: &str, gravity: &str, e: &Effect| shift_by(g, gravity, e.dx as f64, e.dy as f64);
     let mut out: Vec<String> = Vec::with_capacity(n + 8);
     let mut gravity = String::from("northwest");
     let mut pointsize: Option<f64> = None;
+    let mut density: Option<String> = None;
+    let mut interline = 0.0_f64;
+    let mut font: Option<String> = None;
     let mut fill = String::from("black");
     let mut stroke = String::from("none");
-    let mut pending: Option<usize> = None; // a whole group waiting for its -composite
+    let mut pending: Option<Effect> = None; // a whole group waiting for its -composite
     // copies made from a moved group (Cascade's echoes): groups that clone it are laid on the
     // card where it went
-    let mut echo: Option<usize> = None;
+    let mut echo: Option<Effect> = None;
     let mut groups: Vec<bool> = Vec::new(); // open groups: whether each clones an image
     let mut k = 0;
     while k < n {
@@ -276,10 +392,10 @@ pub fn apply_edits(args: Vec<String>, moves: &[TextMove], shapes: &[ShapeEdit], 
             _ if groups.is_empty() => echo = None,
             _ => {}
         }
-        if let Some(m) = echo {
+        if let Some(e) = &echo {
             if a == "-geometry" && k + 1 < n && groups.last() == Some(&true) && whole_of(k).is_none() {
                 out.push(a);
-                out.push(shift(&args[k + 1], &gravity, &moves[m]));
+                out.push(shift(&args[k + 1], &gravity, e));
                 k += 2;
                 continue;
             }
@@ -288,6 +404,9 @@ pub fn apply_edits(args: Vec<String>, moves: &[TextMove], shapes: &[ShapeEdit], 
             "-gravity" if k + 1 < n => gravity = args[k + 1].to_lowercase(),
             "+gravity" => gravity = "northwest".into(),
             "-pointsize" if k + 1 < n => pointsize = args[k + 1].parse().ok(),
+            "-density" if k + 1 < n => density = Some(args[k + 1].clone()),
+            "-interline-spacing" if k + 1 < n => interline = args[k + 1].parse().unwrap_or(0.0),
+            "-font" if k + 1 < n => font = Some(args[k + 1].clone()),
             "-fill" if k + 1 < n => fill = args[k + 1].clone(),
             "-stroke" if k + 1 < n => stroke = args[k + 1].clone(),
             "+stroke" => stroke = "none".into(),
@@ -298,111 +417,220 @@ pub fn apply_edits(args: Vec<String>, moves: &[TextMove], shapes: &[ShapeEdit], 
             let index = *drawn;
             *drawn += 1;
             if let Some(e) = shapes.iter().find(|e| e.n == index) {
+                if let Some(c) = e.fill.as_ref().filter(|_| !e.hide) {
+                    out.extend(["-fill".to_string(), c.clone()]);
+                }
                 out.push(a);
                 if e.hide {
                     out.push("point -10,-10".into());
                 } else {
                     let (mut dx, mut dy, mut f) = (e.dx as f64, e.dy as f64, e.scale);
                     // drawn in its text's group, which is already moved and resized
-                    if let (Some(m), Some(l)) = (whole_of(k), e.link) {
-                        if m == l {
-                            dx -= moves[m].dx as f64;
-                            dy -= moves[m].dy as f64;
-                            f /= moves[m].scale;
+                    if let (Some(g), Some(l)) = (whole_of(k), e.link) {
+                        let le = effect(moves, &[l]);
+                        if g.dx == le.dx && g.dy == le.dy {
+                            dx -= le.dx as f64;
+                            dy -= le.dy as f64;
+                            f /= le.scale;
                         }
                     }
                     let d = &args[k + 1];
                     out.push(transform_draw(d, dx, dy, f).unwrap_or_else(|| d.clone()));
                 }
+                if e.fill.is_some() && !e.hide {
+                    out.extend(["-fill".to_string(), fill.clone()]);
+                }
                 k += 2;
                 continue;
             }
         }
-        let resize = |m: usize| (moves[m].scale - 1.0).abs() > 0.001;
-        if a == "-annotate" && k + 2 < n && whole_of(k).is_none() {
-            if let Some(m) = layer_of[k + 2] {
-                let sized = resize(m) && pointsize.is_some();
-                if sized {
-                    out.push("-pointsize".into());
-                    out.push(format!("{}", (pointsize.unwrap() * moves[m].scale * 100.0).round() / 100.0));
-                }
-                if moves[m].hide && !measuring {
-                    // left out (but still measured, so what's sized around it stays the same)
-                    if sized {
-                        out.push("-pointsize".into());
-                        out.push(format!("{}", pointsize.unwrap()));
+        let resize = |e: &Effect| (e.scale - 1.0).abs() > 0.001;
+        // text drawn straight onto the card (or into a group that isn't moved whole)
+        if a == "-annotate" && k + 2 < n {
+            if let Some(set) = layer_of[k + 2].clone() {
+                let text = args[k + 2].clone();
+                let in_whole = whole_of(k).is_some();
+                let last = last_of.get(&text) == Some(&(k + 2));
+                let lines: Vec<&str> = text.split('\n').collect();
+                // per line: its changes (the whole title's, and the line's own)
+                let per_line: Vec<Vec<usize>> = lines
+                    .iter()
+                    .map(|line| {
+                        let mut s = set.clone();
+                        if let Some(l) = line_set(moves, line) {
+                            s.push(l);
+                        }
+                        s.sort();
+                        s.dedup();
+                        s
+                    })
+                    .collect();
+                let split = !measuring && !in_whole && lines.len() > 1 && per_line.iter().any(|s| s != &set);
+                let parts: Vec<(String, Vec<usize>, f64)> = if split {
+                    // ImageMagick spaces the lines by ascent − descent + interline spacing
+                    let step = pointsize
+                        .and_then(|p| measure(font.as_deref().unwrap_or(""), p, density.as_deref()))
+                        .map(|(asc, desc)| asc - desc + interline);
+                    match step {
+                        Some(step) => {
+                            let count = lines.len() as f64;
+                            lines
+                                .iter()
+                                .enumerate()
+                                .map(|(i, l)| {
+                                    let i = i as f64;
+                                    let off = if gravity.starts_with("south") {
+                                        -(count - 1.0 - i) * step
+                                    } else if gravity.starts_with("north") {
+                                        i * step
+                                    } else {
+                                        (i - (count - 1.0) / 2.0) * step
+                                    };
+                                    (l.to_string(), per_line[i as usize].clone(), off)
+                                })
+                                .collect()
+                        }
+                        None => vec![(text.clone(), set.clone(), 0.0)],
                     }
-                    k += 3;
-                    continue;
-                }
-                out.push(a);
-                out.push(shift(&args[k + 1], &gravity, &moves[m]));
-                out.push(args[k + 2].clone());
-                if sized {
-                    out.push("-pointsize".into());
-                    out.push(format!("{}", pointsize.unwrap()));
+                } else {
+                    vec![(text.clone(), set.clone(), 0.0)]
+                };
+                for (t, s, line_off) in parts {
+                    let e = effect(moves, &s);
+                    if in_whole {
+                        // moved with its group; only colour and font change here
+                        if let Some(f) = &e.font {
+                            out.extend(["-font".to_string(), f.clone()]);
+                        }
+                        let recolour = e.fill.is_some() && last && !measuring;
+                        if recolour {
+                            out.extend(["-fill".to_string(), e.fill.clone().unwrap()]);
+                        }
+                        out.extend([a.clone(), args[k + 1].clone(), t]);
+                        if recolour {
+                            out.extend(["-fill".to_string(), fill.clone()]);
+                        }
+                        if e.font.is_some() {
+                            if let Some(f) = &font {
+                                out.extend(["-font".to_string(), f.clone()]);
+                            }
+                        }
+                        continue;
+                    }
+                    if e.hide && !measuring {
+                        continue; // left out (but still measured, so what's sized around it stays)
+                    }
+                    let sized = resize(&e) && pointsize.is_some();
+                    if sized {
+                        out.extend(["-pointsize".to_string(), format!("{}", (pointsize.unwrap() * e.scale * 100.0).round() / 100.0)]);
+                    }
+                    if let Some(f) = &e.font {
+                        out.extend(["-font".to_string(), f.clone()]);
+                    }
+                    let recolour = e.fill.is_some() && last && !measuring;
+                    if recolour {
+                        out.extend(["-fill".to_string(), e.fill.clone().unwrap()]);
+                    }
+                    out.push(a.clone());
+                    // line_off is down the card (negative = higher up), like the moves
+                    out.push(shift_by(&args[k + 1], &gravity, e.dx as f64, e.dy as f64 + line_off));
+                    out.push(t);
+                    if recolour {
+                        out.extend(["-fill".to_string(), fill.clone()]);
+                    }
+                    if e.font.is_some() {
+                        if let Some(f) = &font {
+                            out.extend(["-font".to_string(), f.clone()]);
+                        }
+                    }
+                    if sized {
+                        out.extend(["-pointsize".to_string(), format!("{}", pointsize.unwrap())]);
+                    }
                 }
                 k += 3;
                 continue;
             }
         }
-        // a label or caption of moved text on its own (not in a group of its own): resize it
-        if whole_of(k).is_none() && !a.starts_with('-') {
-            if let Some(m) = layer_of[k] {
-                let lone = k > 1 && args[k - 1] != "-annotate" && args[k - 2] != "-annotate";
-                if lone && moves[m].hide && !measuring {
+        // a label or caption of changed text
+        if !a.starts_with('-') && (k == 0 || args[k - 1] != "-annotate") && !(k > 1 && args[k - 2] == "-annotate") {
+            if let Some(set) = layer_of[k].clone() {
+                let e = effect(moves, &set);
+                let in_whole = whole_of(k).is_some();
+                let last = drawn_text(k).map(|d| last_of.get(d) == Some(&k)).unwrap_or(false);
+                if e.hide && !measuring && !in_whole {
                     out.extend(["-fill".into(), "none".into(), "-stroke".into(), "none".into()]);
                     out.push(a);
                     out.extend(["-fill".into(), fill.clone(), "-stroke".into(), stroke.clone()]);
                     k += 1;
                     continue;
                 }
-                if resize(m) && pointsize.is_some() && lone {
-                    out.push("-pointsize".into());
-                    out.push(format!("{}", (pointsize.unwrap() * moves[m].scale * 100.0).round() / 100.0));
-                    out.push(a);
-                    out.push("-pointsize".into());
-                    out.push(format!("{}", pointsize.unwrap()));
-                    k += 1;
-                    continue;
+                let sized = !in_whole && resize(&e) && pointsize.is_some();
+                if sized {
+                    out.extend(["-pointsize".to_string(), format!("{}", (pointsize.unwrap() * e.scale * 100.0).round() / 100.0)]);
                 }
+                if let Some(f) = &e.font {
+                    out.extend(["-font".to_string(), f.clone()]);
+                }
+                let recolour = e.fill.is_some() && last && !measuring;
+                if recolour {
+                    out.extend(["-fill".to_string(), e.fill.clone().unwrap()]);
+                }
+                out.push(a);
+                if recolour {
+                    out.extend(["-fill".to_string(), fill.clone()]);
+                }
+                if e.font.is_some() {
+                    if let Some(f) = &font {
+                        out.extend(["-font".to_string(), f.clone()]);
+                    }
+                }
+                if sized {
+                    out.extend(["-pointsize".to_string(), format!("{}", pointsize.unwrap())]);
+                }
+                k += 1;
+                continue;
             }
         }
-        if let Some(m) = pending {
+        if let Some(e) = pending.clone() {
             if a == "-geometry" && k + 1 < n {
                 out.push(a);
-                out.push(shift(&args[k + 1], &gravity, &moves[m]));
+                out.push(shift(&args[k + 1], &gravity, &e));
                 pending = None;
                 k += 2;
                 continue;
             }
             if a == "-composite" {
                 out.push("-geometry".into());
-                out.push(shift("+0+0", &gravity, &moves[m]));
+                out.push(shift("+0+0", &gravity, &e));
                 pending = None;
             } else if a == "(" || a.ends_with("-append") || a == "-layers" || a == "-flatten" || a == "-mosaic" {
                 // laid out some other way: leave it where it is (but copies made from it follow)
                 if a == "(" {
-                    echo = Some(m);
+                    echo = Some(e.clone());
                 }
                 pending = None;
             }
         }
-        if let Some((_, _, m)) = whole.iter().find(|(_, c, _)| *c == k) {
-            if moves[*m].hide && !measuring {
+        if let Some((_, _, e)) = whole.iter().find(|(_, c, _)| *c == k) {
+            if e.hide && !measuring {
                 // the text's own group, made see-through
                 out.extend(["-alpha".into(), "set".into(), "-channel".into(), "A".into(), "-evaluate".into(), "set".into(), "0".into(), "+channel".into()]);
             }
-            if resize(*m) {
+            if resize(e) {
                 out.push("-resize".into());
-                out.push(format!("{}%", (moves[*m].scale * 10000.0).round() / 100.0));
+                out.push(format!("{}%", (e.scale * 10000.0).round() / 100.0));
             }
-            pending = Some(*m);
+            pending = Some(e.clone());
         }
         out.push(a);
         k += 1;
     }
     out
+}
+
+/// The change (index into the moves) for one line of a title on several lines, if it has one
+fn line_set(moves: &[TextMove], line: &str) -> Option<usize> {
+    (0..moves.len()).find(|&m| matches!(moves[m].kind, PieceKind::Line(_)) && moves[m].active() && moves[m].matches(line))
 }
 
 const ESCAPE: [char; 4] = ['\\', '"', '`', '%'];
@@ -475,7 +703,29 @@ impl Magick {
         // FTC_KEEP_GROUPS turns the strict-ImageMagick fixes off (for checking they change nothing)
         let args = if std::env::var_os("FTC_KEEP_GROUPS").is_some() { args } else { for_strict_imagemagick(args) };
         let mut drawn = self.drawn;
-        let args = apply_edits(args, &self.moves, &self.shapes, &mut drawn);
+        // a font's ascent and descent, for splitting a title into lines
+        let prefix: Vec<String> = if args.get(1).map(|a| a == "convert").unwrap_or(false) { args[..2].to_vec() } else { args[..1].to_vec() };
+        let (timeout, workdir) = (self.timeout, self.workdir.clone());
+        let mut measure = |font: &str, size: f64, density: Option<&str>| -> Option<(f64, f64)> {
+            let mut q = prefix.clone();
+            q.extend(["-debug".into(), "annotate".into()]);
+            if let Some(d) = density {
+                q.extend(["-density".into(), d.to_string()]);
+            }
+            q.push("xc:".into());
+            if !font.is_empty() {
+                q.extend(["-font".into(), font.to_string()]);
+            }
+            q.extend(["-pointsize".into(), format!("{size}"), "-annotate".into(), "+0+0".into(), "Hg".into(), "null:".into()]);
+            let (_, err) = run_process(&q, timeout, workdir.as_deref());
+            let err = String::from_utf8_lossy(&err);
+            let num = |key: &str| -> Option<f64> {
+                let i = err.find(key)? + key.len();
+                err[i..].trim_start().split(|c: char| c == ';' || c.is_whitespace()).next()?.parse().ok()
+            };
+            Some((num("ascent:")?, num("descent:")?))
+        };
+        let args = apply_edits(args, &self.moves, &self.shapes, &mut drawn, &mut measure);
         self.drawn = drawn;
         if std::env::var_os("FTC_SHOW_ARGS").is_some() {
             eprintln!("ARGS {:?}", args);

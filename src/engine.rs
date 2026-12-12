@@ -304,6 +304,14 @@ fn episode_info(series: &Series, ep: &Episode) -> EpisodeInfo {
 
 /// Make one card from a source image. Returns the card file.
 #[allow(clippy::too_many_arguments)]
+/// What drawing a card found out: how many shapes the style drew, and how many lines the title
+/// was split into
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RenderInfo {
+    pub shapes: usize,
+    pub title_lines: usize,
+}
+
 pub fn render(
     s: &Settings,
     style_id: &str,
@@ -313,7 +321,7 @@ pub fn render(
     logo: Option<PathBuf>,
     card_file: &Path,
     look: &str,
-) -> Result<usize, String> {
+) -> Result<RenderInfo, String> {
     let style = pipeline::style(style_id).ok_or_else(|| format!("unknown style {style_id}"))?;
     if let Some(d) = card_file.parent() {
         std::fs::create_dir_all(d).map_err(|e| format!("couldn't create {} ({e})", d.display()))?;
@@ -336,6 +344,7 @@ pub fn render(
     let mut m = Magick::new(s.magick_exe());
     m.workdir = Some(crate::paths::temp_dir());
     let (moves, shapes) = pipeline::edits(&opts, &args);
+    let title_lines = args.s("title_text", "").split('\n').filter(|l| !l.trim().is_empty()).count();
     m.moves = moves;
     m.shapes = shapes;
     let _ = std::fs::remove_file(card_file);
@@ -362,7 +371,7 @@ pub fn render(
             err.into_iter().take(3).collect::<Vec<_>>().join(" ")
         });
     }
-    Ok(m.drawn)
+    Ok(RenderInfo { shapes: m.drawn, title_lines })
 }
 
 /// Make (and optionally upload) the card for one episode.
@@ -634,7 +643,7 @@ pub fn preview_at(
     series: Option<(&Series, &Episode)>,
     out: &Path,
     size: &str,
-) -> Result<usize, String> {
+) -> Result<RenderInfo, String> {
     let (info, source, logo) = match series {
         Some((sr, ep)) => {
             let uploaded = Library::load().cards.get(&ep.key).map(|c| c.uploaded).unwrap_or(false);

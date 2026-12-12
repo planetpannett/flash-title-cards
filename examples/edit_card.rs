@@ -29,7 +29,7 @@ fn main() {
         series_name: "The Ramparts of Ice".into(),
         season_number: 1,
         episode_number: 4,
-        title: "Impenetrable".into(),
+        title: std::env::var("FTC_TITLE").unwrap_or("Impenetrable".into()),
         season_episode_max: 14,
         watched: true,
         ..Default::default()
@@ -47,6 +47,7 @@ fn main() {
     let args = build_args(&req, &assets);
     let mut m = Magick::new(None);
     let (moves, shapes) = edits(&opts, &args);
+    if std::env::var_os("FTC_SHOW_MOVES").is_some() { eprintln!("{:#?}", moves); }
     m.moves = moves;
     m.shapes = shapes;
     let _ = std::fs::remove_file(&a[4]);

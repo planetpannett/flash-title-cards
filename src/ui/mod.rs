@@ -1,5 +1,6 @@
 //! The window: Library, Card styles, Settings and About, as in the approved mock-up.
 pub mod images;
+mod designs_ui;
 mod editor_page;
 mod plex_thumbs;
 mod library_page;
@@ -73,6 +74,12 @@ pub struct App {
     /// the "Paste a style from text" box, when open
     pub paste_text: Option<String>,
     pub paste_target: Option<String>,
+    /// a card design copied, to paste on another series
+    pub design_clip: Option<designs_ui::DesignClip>,
+    /// the "Copy card design…" box, when open
+    pub copy_dialog: Option<designs_ui::CopyDialog>,
+    /// the saved designs box on the Card styles page
+    pub designs_open: bool,
     // Settings page
     pub plex_sections: Vec<String>,
     pub pending_sections: Option<Arc<Mutex<Option<Vec<String>>>>>,
@@ -210,6 +217,9 @@ impl App {
             style_clip: None,
             paste_text: None,
             paste_target: None,
+            design_clip: None,
+            copy_dialog: None,
+            designs_open: false,
             plex_sections: Vec::new(),
             pending_sections: None,
             tests: Arc::new(Mutex::new(HashMap::new())),

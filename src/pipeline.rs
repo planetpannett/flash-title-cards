@@ -398,55 +398,69 @@ pub fn shape_numbers(options: &CardOptions) -> Vec<usize> {
     out
 }
 
-/// The style editor's changes for one card: the text moves (title first, then the season and
-/// episode text) and the shape changes
+/// The style editor's pieces of text, by their key in the options (ftc_<key>_x, _y, _s, _hide,
+/// _fill, _font): the whole title, each line of it, the season and episode text together, and
+/// the season text and episode text on their own
+pub fn text_piece_keys(title_lines: usize) -> Vec<String> {
+    let mut v = vec!["title".to_string(), "index".to_string()];
+    v.extend((0..title_lines).map(|i| format!("line{i}")));
+    v.push("season".into());
+    v.push("episode".into());
+    v
+}
+
+/// The style editor's changes for one card: the text moves (general ones first: the whole
+/// title, then the season and episode text together, then lines and the season and episode
+/// text on their own, whose colour and font win) and the shape changes
 pub fn edits(options: &CardOptions, args: &Args) -> (Vec<crate::magick::TextMove>, Vec<crate::magick::ShapeEdit>) {
+    use crate::magick::{PieceKind, TextMove};
     // a style that moves its text itself (Glass Pill moves the pill): the text isn't moved again
     let own = args.opt_s("move_x").is_some();
     let n = |k: &str| if own { 0 } else { move_value(options, k) };
-    let mut out = Vec::new();
-    let mut title_at = None;
-    let mut index_at = None;
+    let get = |k: &str| options.values.get(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let title = args.s("title_text", "");
-    if !title.trim().is_empty() {
-        title_at = Some(out.len());
-        out.push(crate::magick::TextMove {
-            texts: vec![title],
-            whole: true,
-            dx: n("ftc_title_x"),
-            dy: n("ftc_title_y"),
-            scale: scale_value(options, "ftc_title_s"),
-            hide: options.values.get("ftc_title_hide").map(|v| v == "1").unwrap_or(false),
+    let season = args.s("season_text", "");
+    let episode = args.s("episode_text", "");
+    let lines: Vec<String> = title.split('\n').map(|l| l.to_string()).collect();
+    let mut out: Vec<TextMove> = Vec::new();
+    let mut at: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut push = |key: &str, kind: PieceKind, texts: Vec<String>, out: &mut Vec<TextMove>| {
+        if texts.iter().all(|t| t.trim().is_empty()) {
+            return;
+        }
+        at.insert(key.to_string(), out.len());
+        out.push(TextMove {
+            kind,
+            texts,
+            dx: n(&format!("ftc_{key}_x")),
+            dy: n(&format!("ftc_{key}_y")),
+            scale: scale_value(options, &format!("ftc_{key}_s")),
+            hide: get(&format!("ftc_{key}_hide")).map(|v| v == "1").unwrap_or(false),
+            fill: get(&format!("ftc_{key}_fill")),
+            font: get(&format!("ftc_{key}_font")),
         });
+    };
+    push("title", PieceKind::Title, vec![title.clone()], &mut out);
+    push("index", PieceKind::Index, vec![season.clone(), episode.clone()], &mut out);
+    if lines.len() > 1 {
+        for (i, l) in lines.iter().enumerate() {
+            push(&format!("line{i}"), PieceKind::Line(i), vec![l.clone()], &mut out);
+        }
     }
-    let index: Vec<String> =
-        ["season_text", "episode_text"].iter().map(|k| args.s(k, "")).filter(|t| !t.trim().is_empty()).collect();
-    if !index.is_empty() {
-        index_at = Some(out.len());
-        out.push(crate::magick::TextMove {
-            texts: index,
-            whole: false,
-            dx: n("ftc_index_x"),
-            dy: n("ftc_index_y"),
-            scale: scale_value(options, "ftc_index_s"),
-            hide: options.values.get("ftc_index_hide").map(|v| v == "1").unwrap_or(false),
-        });
-    }
+    push("season", PieceKind::Season, vec![season.clone(), episode.clone()], &mut out);
+    push("episode", PieceKind::Episode, vec![episode.clone(), season.clone()], &mut out);
     let shapes = shape_numbers(options)
         .into_iter()
         .map(|i| {
             let k = |suffix: &str| format!("ftc_shape{i}_{suffix}");
-            let link = match options.values.get(&k("link")).map(|v| v.as_str()) {
-                Some("title") => title_at,
-                Some("index") => index_at,
-                _ => None,
-            };
+            let link = options.values.get(&k("link")).and_then(|v| at.get(v.as_str()).copied());
             crate::magick::ShapeEdit {
                 n: i,
                 dx: n(&k("x")),
                 dy: n(&k("y")),
                 scale: scale_value(options, &k("s")),
                 hide: options.values.get(&k("hide")).map(|v| v == "1").unwrap_or(false),
+                fill: get(&k("fill")),
                 link,
             }
         })

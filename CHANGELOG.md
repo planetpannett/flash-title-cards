@@ -1,3 +1,21 @@
+## Flash Title Cards 1.3.0
+
+ - Card designs. Right-click a card: the menu shows the design it uses, what it is and every
+   series it's used on. **Copy card design…** finds the card's pieces for you – click them on
+   the card (or tick them) to choose what to copy: the title text, the season and episode
+   text, a box or bar, or everything. Text only is picked to begin with. Give it a name to
+   keep it as a saved design (listed on the Card styles page)
+ - **Paste design** and **Use a saved design** put it on another series. Text only on a
+   different style takes the font, colours, size, shadow and outline across
+ - A series keeps its own copy of its design, so editing the style elsewhere never changes it;
+   **Put this series' design back** returns it in one click
+ - Style editor: each line of the title, the season text and the episode text are pieces of
+   their own. Drag a box round pieces (or Shift-click) to pick several; they move and resize
+   together, and Line up Left / Centre / Right lines them up
+ - Style editor: change the font and colour of one piece or several at once
+ - Style editor: Undo and Redo at the top, with Ctrl+Z and Ctrl+Y
+ - The whole-style copy and paste (also as text) is under "Copy and paste the whole style"
+
 ## Flash Title Cards 1.2.1
 
  - Much faster with big libraries: card statuses and series counts are worked out once (and

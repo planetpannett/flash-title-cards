@@ -37,6 +37,8 @@ pub struct Settings {
     /// styles you've edited (text moved, colours, options), by style; a style that isn't here
     /// uses its own defaults
     pub style_options: std::collections::BTreeMap<String, CardOptions>,
+    /// card designs saved under a name
+    pub designs: Vec<crate::designs::Design>,
     /// "1920x1080" or "3200x1800"
     pub card_size: String,
     /// "jpg", "png" or "webp"
@@ -80,6 +82,7 @@ impl Default for Settings {
             cards_filter: String::new(),
             editor_auto_redraw: false,
             style_options: Default::default(),
+            designs: Vec::new(),
             card_size: "1920x1080".into(),
             card_format: "jpg".into(),
             quality: 95,

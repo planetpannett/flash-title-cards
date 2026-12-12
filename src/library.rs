@@ -62,6 +62,8 @@ pub struct SeriesConfig {
     pub style: Option<String>,
     pub options: Option<CardOptions>,
     pub disabled: bool,
+    /// the design the series was given (its own copy, to put back)
+    pub design: Option<crate::designs::KeptDesign>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]

@@ -7,6 +7,7 @@ pub mod shlex;
 pub mod title;
 pub mod paths;
 pub mod settings;
+pub mod designs;
 pub mod library;
 pub mod clients;
 pub mod engine;

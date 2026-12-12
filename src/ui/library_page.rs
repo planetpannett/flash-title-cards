@@ -53,6 +53,7 @@ pub fn paste_style(app: &mut App, series_key: &str, clip: super::StyleClip) {
 /// The copy and paste items of a right-click menu, for one series
 fn style_menu(app: &mut App, ui: &mut egui::Ui, series_key: &str) {
     let busy = app.busy();
+    let ctx = ui.ctx().clone();
     if ui
         .add_enabled(!busy, egui::Button::new("Get clean pictures and remake cards"))
         .on_hover_text("For cards drawn on top of older title cards: downloads Plex's own frames (or TMDB stills) again and makes every card of this series again")
@@ -63,7 +64,15 @@ fn style_menu(app: &mut App, ui: &mut egui::Ui, series_key: &str) {
         app.start(ui.ctx(), move |s, p, c| engine::run_batch(s, Scope::Series(k), What::Remake, p, c));
         ui.close_menu();
     }
-    ui.separator();
+    ui.menu_button("Copy and paste the whole style", |ui| {
+        ui.set_min_width(240.0);
+        style_clip_menu(app, ui, series_key);
+    });
+    let _ = ctx;
+}
+
+/// The older whole-style copy and paste (also as text, to keep or share)
+fn style_clip_menu(app: &mut App, ui: &mut egui::Ui, series_key: &str) {
     if ui.button("Copy card style").clicked() {
         copy_style(app, series_key);
         ui.close_menu();
@@ -177,6 +186,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     series_dialog(app, ctx);
     log_window(app, ctx);
     paste_text_dialog(app, ctx);
+    super::designs_ui::copy_dialog(app, ctx);
 }
 
 fn series_list(app: &mut App, ctx: &egui::Context) {
@@ -362,7 +372,10 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
                         app.season = None;
                     }
                     resp.context_menu(|ui| {
-                        ui.set_min_width(240.0);
+                        ui.set_min_width(280.0);
+                        let ctx = ui.ctx().clone();
+                        super::designs_ui::design_menu(app, ui, &ctx, &key, None);
+                        ui.separator();
                         style_menu(app, ui, &key);
                     });
                 }
@@ -586,7 +599,9 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
     let ep_key = ep.key.clone();
     let busy = app.busy();
     resp.on_hover_text("Right-click for options, double-click to open the card").context_menu(|ui| {
-        ui.set_min_width(200.0);
+        ui.set_min_width(280.0);
+        super::designs_ui::design_menu(app, ui, ctx, &key, Some(&ep_key));
+        ui.separator();
         if ui.add_enabled(!busy, egui::Button::new("Make this card again")).clicked() {
             let (k, e) = (key.clone(), ep_key.clone());
             app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::Episodes(k, vec![e]), What::Remake, p, c));

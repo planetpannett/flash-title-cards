@@ -22,6 +22,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(24.0, 20.0)))
         .show(ctx, |ui| gallery(app, ctx, ui));
     apply_dialog(app, ctx);
+    super::designs_ui::saved_designs_window(app, ctx);
     debounce_preview(app, ctx);
 }
 
@@ -31,6 +32,14 @@ fn gallery(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             ui.spacing_mut().item_spacing.y = 4.0;
             heading(ui, "Card styles");
             ui.label(RichText::new("34 styles from TitleCardMaker and 9 of our own. Click one to preview and set it up.").color(MUTED));
+            let n = app.settings.designs.len();
+            if ui
+                .add(egui::Button::new(RichText::new(format!("Saved designs ({n}) ›")).size(13.0).color(ACCENT_HOVER)).frame(false))
+                .on_hover_text("Designs you've copied from a card and kept under a name")
+                .clicked()
+            {
+                app.designs_open = true;
+            }
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Max), |ui| {
             field(ui, "Find a style", |ui| text_field(ui, &mut app.style_search, "Search styles…", false, 220.0));
