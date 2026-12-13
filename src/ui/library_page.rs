@@ -241,9 +241,9 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
             }
             field(ui, "Search library", |ui| text_field(ui, &mut app.search, "Filter series…", false, ui.available_width()));
             ui.add_space(2.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                for (v, label) in [("", "Any"), ("with", "With cards"), ("without", "No cards yet")] {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                for (v, label) in [("", "Any"), ("with", "With cards"), ("part", "Part done"), ("without", "No cards yet")] {
                     if chip(ui, label, app.cards_filter == v).clicked() && app.cards_filter != v {
                         app.cards_filter = v.to_string();
                         app.save_view();
@@ -310,6 +310,7 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
                 })
                 .filter(|(_, _, _, c, _)| match app.cards_filter.as_str() {
                     "with" => c.0 > 0,
+                    "part" => c.0 > 0 && c.0 < c.1,
                     "without" => c.0 == 0,
                     _ => true,
                 })
@@ -318,6 +319,7 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
                 ui.add_space(8.0);
                 muted(ui, match app.cards_filter.as_str() {
                     "with" => "No series here has cards yet.",
+                    "part" => "No half-done series here: each has all its cards or none.",
                     "without" => "Every series here has cards.",
                     _ => "No series match.",
                 });
@@ -389,6 +391,7 @@ fn status_pill(ui: &mut egui::Ui, st: Status) {
         Status::Created => ("Created", INFO_BG, INFO),
         Status::Outdated => ("Out of date", WARN_BG, WARN),
         Status::Missing => ("Missing", WARN_BG, WARN),
+        Status::Waiting => ("Waiting for title", Color32::from_rgb(40, 36, 30), Color32::from_rgb(200, 180, 140)),
     };
     pill(ui, text, bg, fg);
 }
@@ -607,6 +610,43 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
             app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::Episodes(k, vec![e]), What::Remake, p, c));
             ui.close_menu();
         }
+        let has_card = app.lib.cards.contains_key(&ep_key);
+        if ui
+            .add_enabled(!busy && app.settings.plex_ready(), egui::Button::new("Reset this card"))
+            .on_hover_text("Gets the title from Plex again and makes the card again with the series' style – for a card made while the title was TBA")
+            .clicked()
+        {
+            let (k, e) = (key.clone(), ep_key.clone());
+            app.start(ctx, move |s, p, _c| {
+                let line = match engine::reset_episode(s, &k, &e) {
+                    Ok(t) => format!("Reset the card for \"{t}\""),
+                    Err(err) => format!("Couldn't reset the card: {err}"),
+                };
+                if let Ok(mut g) = p.lock() {
+                    g.log.push_front(line);
+                    g.generation += 1;
+                }
+            });
+            ui.close_menu();
+        }
+        if ui
+            .add_enabled(!busy && has_card, egui::Button::new(RichText::new("Undo this card").color(if has_card { BAD } else { MUTED })))
+            .on_hover_text("Deletes the card and puts back the picture Plex had before")
+            .clicked()
+        {
+            let e = ep_key.clone();
+            app.start(ctx, move |s, p, _c| {
+                let line = match engine::undo_episode(s, &e) {
+                    Ok(()) => "Undid the card – the episode has no card now".to_string(),
+                    Err(err) => format!("Couldn't undo the card: {err}"),
+                };
+                if let Ok(mut g) = p.lock() {
+                    g.log.push_front(line);
+                    g.generation += 1;
+                }
+            });
+            ui.close_menu();
+        }
         if ui
             .add_enabled(!busy && file.is_some() && app.settings.plex_ready(), egui::Button::new("Upload to Plex"))
             .clicked()
@@ -753,7 +793,7 @@ fn series_dialog(app: &mut App, ctx: &egui::Context) {
                         cfg.options = None;
                         changed = true;
                     }
-                    for s in pipeline::styles() {
+                    for s in pipeline::styles().iter().filter(|s| !s.hidden) {
                         if ui.selectable_label(cfg.style.as_deref() == Some(&s.identifier), &s.name).clicked() {
                             cfg.style = Some(s.identifier.clone());
                             cfg.options = None;

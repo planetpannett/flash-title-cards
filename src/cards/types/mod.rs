@@ -3,6 +3,8 @@ use super::{Args, Card, Env};
 
 pub mod anime;
 pub mod flash;
+pub mod flash2;
+pub mod psd;
 pub mod anime_fade;
 pub mod banner;
 pub mod landscape;
@@ -85,6 +87,19 @@ pub fn make(identifier: &str, a: &Args, env: &Env) -> Result<Box<dyn Card>, Stri
         "corner title" => Box::new(flash::BigNumber::corner(a, env)),
         "logo magazine" => Box::new(flash::LogoMagazine::new(a, env)),
         "snapshot" => Box::new(flash::Snapshot::new(a, env)),
+        "spelled out" => Box::new(flash2::SpelledOut::new(a, env)),
+        "kicker" => Box::new(flash2::Kicker::new(a, env)),
+        "wide spaced" => Box::new(flash2::WideSpaced::new(a, env)),
+        "mixed serif" => Box::new(flash2::MixedSerif::new(a, env)),
+        "typewriter" => Box::new(flash2::Typewriter::new(a, env)),
+        "field report" => Box::new(flash2::FieldReport::new(a, env)),
+        "framed strip" => Box::new(flash2::FramedStrip::new(a, env)),
+        "speed italic" => Box::new(flash2::SpeedItalic::new(a, env)),
+        "bracketed" => Box::new(flash2::Bracketed::new(a, env)),
+        "highlighter" => Box::new(flash2::Highlighter::new(a, env)),
+        "stacked" => Box::new(flash2::Stacked::new(a, env)),
+        "distressed" => Box::new(flash2::Distressed::new(a, env)),
+        "imported psd" => Box::new(psd::ImportedPsd::new(a, env)),
         other => return Err(format!("unknown card style \"{other}\"")),
     };
     Ok(c)

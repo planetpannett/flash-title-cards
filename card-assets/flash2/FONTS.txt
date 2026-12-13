@@ -1,0 +1,7 @@
+Fonts used by Flash Title Cards' styles 44-55 (Spelled Out, Kicker, Wide Spaced, Mixed Serif,
+Typewriter, Field Report, Framed Strip, Speed Italic, Bracketed, Highlighter, Stacked, Distressed).
+
+Anton, Archivo Black, Cardo, Crimson Text, Inter, Anonymous Pro and Comic Relief are under the
+SIL Open Font License 1.1 (https://openfontlicense.org).
+TeX Gyre Cursor, TeX Gyre Chorus and TeX Gyre Heros Cn are under the GUST Font License
+(https://www.gust.org.pl/projects/e-foundry/licenses).

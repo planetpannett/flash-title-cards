@@ -23,6 +23,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .show(ctx, |ui| gallery(app, ctx, ui));
     apply_dialog(app, ctx);
     super::designs_ui::saved_designs_window(app, ctx);
+    super::psd_ui::dialog(app, ctx);
     debounce_preview(app, ctx);
 }
 
@@ -31,15 +32,25 @@ fn gallery(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             heading(ui, "Card styles");
-            ui.label(RichText::new("34 styles from TitleCardMaker and 9 of our own. Click one to preview and set it up.").color(MUTED));
+            ui.label(RichText::new("34 styles from TitleCardMaker and 21 of our own. Click one to preview and set it up.").color(MUTED));
             let n = app.settings.designs.len();
-            if ui
-                .add(egui::Button::new(RichText::new(format!("Saved designs ({n}) ›")).size(13.0).color(ACCENT_HOVER)).frame(false))
-                .on_hover_text("Designs you've copied from a card and kept under a name")
-                .clicked()
-            {
-                app.designs_open = true;
-            }
+            ui.horizontal(|ui| {
+                if ui
+                    .add(egui::Button::new(RichText::new(format!("Saved designs ({n}) ›")).size(13.0).color(ACCENT_HOVER)).frame(false))
+                    .on_hover_text("Designs you've copied from a card and kept under a name")
+                    .clicked()
+                {
+                    app.designs_open = true;
+                }
+                ui.add_space(10.0);
+                if ui
+                    .add(egui::Button::new(RichText::new("Import PSD… ›").size(13.0).color(ACCENT_HOVER)).frame(false))
+                    .on_hover_text("Make a design from a Photoshop file")
+                    .clicked()
+                {
+                    super::psd_ui::open(app, ctx);
+                }
+            });
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Max), |ui| {
             field(ui, "Find a style", |ui| text_field(ui, &mut app.style_search, "Search styles…", false, 220.0));
@@ -48,7 +59,7 @@ fn gallery(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     ui.add_space(12.0);
     let q = app.style_search.to_lowercase();
     let list: Vec<&StyleInfo> =
-        pipeline::styles().iter().filter(|s| q.is_empty() || s.name.to_lowercase().contains(&q)).collect();
+        pipeline::styles().iter().filter(|s| !s.hidden).filter(|s| q.is_empty() || s.name.to_lowercase().contains(&q)).collect();
     egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
         let width = ui.available_width();
         let gap = 12.0;
@@ -185,7 +196,10 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     });
 
     ui.add_space(6.0);
-    egui::ScrollArea::vertical().auto_shrink([false; 2]).max_height(ui.available_height() - 52.0).show(ui, |ui| {
+    // room for the buttons at the bottom (and the "unsaved changes" line when it shows)
+    let unsaved_line = !is_saved_default(app, &style.identifier, &opts) && app.settings.default_style != style.identifier;
+    let room = if unsaved_line { 96.0 } else { 52.0 };
+    egui::ScrollArea::vertical().auto_shrink([false; 2]).max_height(ui.available_height() - room).show(ui, |ui| {
         ui.label(RichText::new(&style.description).size(12.5).color(MUTED));
         if !style.creators.is_empty() {
             ui.label(RichText::new(format!("By {}", style.creators.join(", "))).size(12.0).color(Color32::from_rgb(120, 126, 135)));
@@ -195,22 +209,7 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         egui::Grid::new("text_opts").num_columns(2).spacing(vec2(12.0, 10.0)).show(ui, |ui| {
             if style.supports_custom_fonts || style.has_field("font_file") {
                 field(ui, "Font", |ui| {
-                    let name = opts
-                        .font_file
-                        .as_ref()
-                        .and_then(|f| std::path::Path::new(f).file_name().map(|n| n.to_string_lossy().to_string()))
-                        .unwrap_or_else(|| "Style default".into());
-                    ui.horizontal(|ui| {
-                        ui.add_sized(vec2(130.0, 30.0), egui::Label::new(RichText::new(name).color(SOFT)).truncate());
-                        if small_button(ui, "Choose…").clicked() {
-                            if let Some(f) = rfd::FileDialog::new().add_filter("Fonts", &["ttf", "otf", "ttc"]).pick_file() {
-                                opts.font_file = Some(f.display().to_string());
-                            }
-                        }
-                        if opts.font_file.is_some() && small_button(ui, "✕").on_hover_text("Use the style's font").clicked() {
-                            opts.font_file = None;
-                        }
-                    });
+                    super::fonts::font_combo(ui, "style_font", &mut opts.font_file, &style.font_file, 250.0, false);
                 });
             }
             if style.has_field("font_color") {
@@ -287,6 +286,9 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                 let default = value_text(&ex.default);
                 let mut value = opts.values.get(&ex.identifier).cloned().unwrap_or_default();
                 match &ex.allowed_values {
+                    _ if super::shape_picker::is_shape_option(&ex.identifier) => {
+                        super::shape_picker::picker(ui, &ex.identifier, &mut value, &default);
+                    }
                     Some(allowed) if !allowed.is_empty() => {
                         let shown = if value.is_empty() { format!("Default ({default})") } else { value.clone() };
                         egui::ComboBox::from_id_salt(&ex.identifier).selected_text(shown).width(200.0).show_ui(ui, |ui| {

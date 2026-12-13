@@ -50,6 +50,8 @@ pub fn setup(ctx: &egui::Context) {
         bold_family.push("symbols".into());
     }
     fonts.families.insert(egui::FontFamily::Name("bold".into()), bold_family);
+    super::fonts::set_base(fonts.clone());
+    super::fonts::start();
     ctx.set_fonts(fonts);
 
     let mut v = egui::Visuals::dark();

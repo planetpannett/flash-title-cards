@@ -4,7 +4,8 @@ use crate::magick::{escape_chars as esc, stack, Magick};
 use crate::pyfmt::{f, fx, fxs, splitlines, Num};
 use std::cell::Cell;
 
-const SHAPES: [&str; 5] = ["circle", "diamond", "square", "down triangle", "up triangle"];
+/// TitleCardMaker's shapes, drawn its way (with the outline broken where the title crosses it)
+const TCM_SHAPES: [&str; 5] = ["circle", "diamond", "square", "down triangle", "up triangle"];
 
 fn tan60() -> f64 {
     (60.0 * std::f64::consts::PI / 180.0).tan()
@@ -30,6 +31,8 @@ pub struct Shape {
     text_position: String,
     length: f64,
     title_dims: Cell<Option<(Num, Num)>>,
+    /// where the title starts (worked out when the title is laid out)
+    title_x: Cell<Option<f64>>,
     env: Env,
     r: PathBuf,
 }
@@ -39,18 +42,17 @@ fn select_shape(s: &str) -> String {
         let i = ((random_unit() * opts.len() as f64) as usize).min(opts.len() - 1);
         opts[i].clone()
     };
+    let s = s.trim().to_lowercase();
     if s == "random" {
-        return pick(&SHAPES.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        return pick(&crate::shapes::NAMES.iter().map(|x| x.to_string()).collect::<Vec<_>>());
     }
-    let re = regex::Regex::new(
-        r"^random\[\s*((circle|diamond|square|down triangle|up triangle)\s*(,\s*(circle|diamond|square|down triangle|up triangle))*)\]",
-    )
-    .unwrap();
-    if let Some(c) = re.captures(s) {
-        let opts: Vec<String> = c[1].split(',').map(|x| x.trim().to_string()).collect();
-        return pick(&opts);
+    if let Some(list) = s.strip_prefix("random[").and_then(|r| r.strip_suffix(']')) {
+        let opts: Vec<String> = list.split(',').map(|x| x.trim().to_string()).filter(|x| crate::shapes::is_shape(x)).collect();
+        if !opts.is_empty() {
+            return pick(&opts);
+        }
     }
-    s.to_string()
+    s
 }
 
 impl Shape {
@@ -65,7 +67,8 @@ impl Shape {
             "circle" => 175.0,
             "diamond" => 200.0,
             "square" => 150.0,
-            _ => 225.0,
+            "down triangle" | "up triangle" => 225.0,
+            _ => 180.0,
         };
         let mut length = base_len * a.fl("shape_size", 1.0);
         length *= 1.0 + (0.30 * (splitlines(&b.title_text).len() as f64 - 1.0));
@@ -91,6 +94,7 @@ impl Shape {
             text_position: a.s("text_position", "lower left"),
             length,
             title_dims: Cell::new(None),
+            title_x: Cell::new(None),
             font,
             env: env.clone(),
             b,
@@ -100,6 +104,10 @@ impl Shape {
 
     fn has(&self, s: &str) -> bool {
         self.text_position.contains(s)
+    }
+    /// One of the shapes TitleCardMaker doesn't have, drawn as a whole outline
+    fn extra_shape(&self) -> bool {
+        !TCM_SHAPES.contains(&self.shape.as_str())
     }
     fn tri(&self) -> bool {
         self.shape.contains("triangle")
@@ -200,6 +208,7 @@ impl Shape {
             .width
             .v();
         let x = self.shape_inset as f64 + self.length - (w / 2.0);
+        self.title_x.set(Some(x));
         let gravity = if self.has("left") { "west" } else { "east" };
         let sh = if self.tri() { (self.length * tan60()) / 2.0 } else { self.length };
         let mut y = if self.has("upper") {
@@ -435,6 +444,9 @@ impl Shape {
         if self.hide_shape {
             return vec![];
         }
+        if self.extra_shape() {
+            return self.whole_shape(m);
+        }
         let sc = self.shape_cmds(m, self.has("left"));
         let stroke = if self.shape_stroke_width > 0.0 {
             cmds![
@@ -448,6 +460,58 @@ impl Shape {
             vec![]
         };
         cmds![stroke, "-fill none", format!("-stroke \"{}\"", self.shape_color), format!("-strokewidth {}", self.shape_width), "-draw", sc]
+    }
+}
+
+impl Shape {
+    /// The shapes TitleCardMaker doesn't have: the whole outline, with a gap cut where the
+    /// title runs across it
+    fn whole_shape(&self, m: &mut Magick) -> Cmds {
+        let size = self.length * 2.0;
+        let left = self.has("left");
+        let x0 = if left { self.shape_inset as f64 } else { WIDTH as f64 - self.shape_inset as f64 - size };
+        let bottom = if self.has("upper") {
+            self.shape_inset as f64 + size
+        } else if self.has("lower") {
+            (HEIGHT - self.shape_inset) as f64
+        } else {
+            (HEIGHT as f64 + size) / 2.0
+        };
+        let Some(poly) = crate::shapes::polygon(&self.shape, x0, bottom - size, size, size) else { return vec![] };
+        let mut layer = cmds!["(", format!("-size {}x{}", WIDTH, HEIGHT), "xc:none", "-fill none"];
+        if self.shape_stroke_width > 0.0 {
+            layer.extend(cmds![
+                format!("-stroke \"{}\"", self.shape_stroke_color),
+                format!("-strokewidth {}", f(self.shape_width as f64 + self.shape_stroke_width)),
+                format!("-draw \"{poly}\""),
+            ]);
+        }
+        layer.extend(cmds![
+            format!("-stroke \"{}\"", self.shape_color),
+            format!("-strokewidth {}", self.shape_width),
+            format!("-draw \"{poly}\""),
+        ]);
+        // the gap for the title
+        let (tw, th) = self.dims(m);
+        if tw > 0.0 {
+            let _ = self.title(m);
+            let tx = self.title_x.get().unwrap_or(self.shape_inset as f64);
+            let cy = bottom - size / 2.0 + self.font.vertical_shift as f64 - 5.0;
+            let (gx0, gx1) = if left { (tx - 20.0, tx + tw + 20.0) } else { (WIDTH as f64 - tx - tw - 20.0, WIDTH as f64 - tx + 20.0) };
+            layer.extend(cmds![
+                "(",
+                "+clone",
+                "-alpha transparent",
+                "-fill black",
+                "+stroke",
+                format!("-draw \"rectangle {},{} {},{}\"", f(gx0.round()), f((cy - th / 2.0 - 12.0).round()), f(gx1.round()), f((cy + th / 2.0 + 12.0).round())),
+                ")",
+                "-compose DstOut",
+                "-composite",
+            ]);
+        }
+        layer.extend(cmds![")", "-compose Over", "-composite", "+stroke"]);
+        layer
     }
 }
 

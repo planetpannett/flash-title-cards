@@ -53,6 +53,8 @@ pub struct Settings {
     pub nightly_time: String,
     pub hourly_check: bool,
     pub upload_straight_away: bool,
+    /// don't make cards for episodes Plex calls TBA, TBD or "Episode 4" until the real title comes
+    pub wait_for_title: bool,
     pub start_with_windows: bool,
 
     // Image engine
@@ -91,6 +93,7 @@ impl Default for Settings {
             nightly_time: "03:00".into(),
             hourly_check: true,
             upload_straight_away: true,
+            wait_for_title: true,
             start_with_windows: true,
             use_own_imagemagick: false,
             own_imagemagick: String::new(),

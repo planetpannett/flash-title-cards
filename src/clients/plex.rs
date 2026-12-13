@@ -172,6 +172,25 @@ impl Plex {
             .unwrap_or(false)
     }
 
+    /// Choose Plex's own picture for the episode again (the first that wasn't uploaded)
+    pub fn restore_original(&self, episode_key: &str) -> Result<(), String> {
+        let v = self.get(&format!("/library/metadata/{episode_key}/posters"))?;
+        let items = v["MediaContainer"]["Metadata"].as_array().cloned().unwrap_or_default();
+        let own = items
+            .iter()
+            .map(|m| s(m, "ratingKey"))
+            .find(|k| !k.is_empty() && !k.starts_with("upload://"))
+            .ok_or("Plex has no picture of its own for this episode")?;
+        let url = format!(
+            "{}/library/metadata/{episode_key}/poster?url={}&X-Plex-Token={}",
+            self.url,
+            enc(&own),
+            self.token
+        );
+        self.agent.put(&url).set("X-Plex-Client-Identifier", "flash-title-cards").call().map_err(err)?;
+        Ok(())
+    }
+
     /// Upload a card as the episode's picture
     pub fn upload(&self, episode_key: &str, image: &[u8]) -> Result<(), String> {
         let url = format!("{}/library/metadata/{episode_key}/posters?X-Plex-Token={}", self.url, self.token);
@@ -196,4 +215,17 @@ fn guids(m: &Value) -> (Option<i64>, Option<i64>) {
         }
     }
     (tmdb, tvdb)
+}
+
+/// Percent-encode a value for a query string
+fn enc(v: &str) -> String {
+    let mut out = String::new();
+    for b in v.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }

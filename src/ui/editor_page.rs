@@ -133,8 +133,6 @@ pub struct Editor {
     /// the options after each change, for Undo and Redo
     history: Vec<CardOptions>,
     hpos: usize,
-    /// fonts to choose from: (name, file)
-    fonts: Option<Vec<(String, String)>>,
 }
 
 pub fn kind_of(r: Option<Rect>) -> &'static str {
@@ -181,7 +179,6 @@ impl Editor {
             expect: Vec::new(),
             correcting: 0,
             note: None,
-            fonts: None,
         }
     }
 
@@ -513,38 +510,6 @@ impl Editor {
         }
     }
 
-    /// Fonts to choose from: the styles' own, and the ones installed on this computer
-    fn fonts(&mut self) -> &Vec<(String, String)> {
-        if self.fonts.is_none() {
-            let mut dirs = vec![crate::paths::assets_dir()];
-            if cfg!(windows) {
-                dirs.push(std::path::PathBuf::from(std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())).join("Fonts"));
-                if let Ok(l) = std::env::var("LOCALAPPDATA") {
-                    dirs.push(std::path::PathBuf::from(l).join("Microsoft").join("Windows").join("Fonts"));
-                }
-            }
-            let mut found: Vec<(String, String)> = Vec::new();
-            fn walk(dir: &std::path::Path, depth: usize, out: &mut Vec<(String, String)>) {
-                let Ok(rd) = std::fs::read_dir(dir) else { return };
-                for e in rd.flatten() {
-                    let p = e.path();
-                    if p.is_dir() && depth < 3 {
-                        walk(&p, depth + 1, out);
-                    } else if p.extension().map(|x| matches!(x.to_string_lossy().to_lowercase().as_str(), "ttf" | "otf" | "ttc")).unwrap_or(false) {
-                        let name = p.file_stem().unwrap_or_default().to_string_lossy().replace(['-', '_'], " ");
-                        out.push((name, crate::paths::for_magick(&p).display().to_string()));
-                    }
-                }
-            }
-            for d in dirs {
-                walk(&d, 0, &mut found);
-            }
-            found.sort_by_key(|f| f.0.to_lowercase());
-            found.dedup_by(|a, b| a.0.eq_ignore_ascii_case(&b.0));
-            self.fonts = Some(found);
-        }
-        self.fonts.as_ref().unwrap()
-    }
 }
 
 /// Open the editor for a style with the options being worked on
@@ -1020,33 +985,15 @@ fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool) {
         // font (text only)
         if !texts.is_empty() {
             let fonts: Vec<Option<String>> = texts.iter().map(|e| ed.text_value(e, "font")).collect();
-            let shown = if fonts.iter().all(|f| f == &fonts[0]) {
-                match &fonts[0] {
-                    Some(f) => std::path::Path::new(f).file_stem().map(|s| s.to_string_lossy().replace(['-', '_'], " ")).unwrap_or_default(),
-                    None => "The style's font".to_string(),
-                }
-            } else {
-                "Mixed".to_string()
-            };
+            let mixed = !fonts.iter().all(|f| f == &fonts[0]);
+            let mut value = if mixed { None } else { fonts[0].clone() };
+            let style_font = pipeline::style(&ed.style).map(|s| s.font_file.clone()).unwrap_or_default();
             let mut choice: Option<Option<String>> = None;
             field(ui, "Font", |ui| {
-                let list = ed.fonts().clone();
-                egui::ComboBox::from_id_salt("piece_font").width(ui.available_width() - 6.0).selected_text(shown).height(320.0).show_ui(ui, |ui| {
-                    if ui.selectable_label(false, "The style's font").clicked() {
-                        choice = Some(None);
-                    }
-                    if ui.selectable_label(false, "Choose a font file…").clicked() {
-                        if let Some(f) = rfd::FileDialog::new().add_filter("Fonts", &["ttf", "otf", "ttc"]).pick_file() {
-                            choice = Some(Some(crate::paths::for_magick(&f).display().to_string()));
-                        }
-                    }
-                    ui.separator();
-                    for (name, file) in list {
-                        if ui.selectable_label(fonts.iter().all(|f| f.as_deref() == Some(file.as_str())), name).clicked() {
-                            choice = Some(Some(file));
-                        }
-                    }
-                });
+                let w = ui.available_width() - 6.0;
+                if super::fonts::font_combo(ui, "piece_font", &mut value, &style_font, w, mixed) {
+                    choice = Some(value.clone());
+                }
             });
             if let Some(c) = choice {
                 for e in &texts {

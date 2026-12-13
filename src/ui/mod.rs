@@ -2,6 +2,9 @@
 pub mod images;
 mod designs_ui;
 mod editor_page;
+mod fonts;
+mod psd_ui;
+mod shape_picker;
 mod plex_thumbs;
 mod library_page;
 mod settings_page;
@@ -80,6 +83,8 @@ pub struct App {
     pub copy_dialog: Option<designs_ui::CopyDialog>,
     /// the saved designs box on the Card styles page
     pub designs_open: bool,
+    /// the Import PSD box, when open
+    pub psd_dialog: Option<psd_ui::PsdDialog>,
     // Settings page
     pub plex_sections: Vec<String>,
     pub pending_sections: Option<Arc<Mutex<Option<Vec<String>>>>>,
@@ -110,6 +115,8 @@ pub struct SeriesCounts {
     pub unuploaded: usize,
     /// what Continue makes
     pub new: usize,
+    /// no card yet: Plex only has a stand-in title
+    pub waiting: usize,
 }
 
 /// A card style copied from a series
@@ -220,6 +227,7 @@ impl App {
             design_clip: None,
             copy_dialog: None,
             designs_open: false,
+            psd_dialog: None,
             plex_sections: Vec::new(),
             pending_sections: None,
             tests: Arc::new(Mutex::new(HashMap::new())),
@@ -300,6 +308,7 @@ impl App {
                         n.old += 1;
                     }
                     Status::Missing => n.missing += 1,
+                    Status::Waiting => n.waiting += 1,
                 }
                 c.eps.insert(ep.key.clone(), st);
             }

@@ -1,3 +1,21 @@
+## Flash Title Cards 1.4.0
+
+ - 12 new styles: Spelled Out, Kicker, Wide Spaced, Mixed Serif, Typewriter, Field Report,
+   Framed Strip, Speed Italic, Bracketed, Highlighter, Stacked and Distressed (55 in all)
+ - Import PSD… (Card styles): make a design from a Photoshop file. Choose what each layer
+   becomes – the episode picture, a picture kept on every card, the title, the season and
+   episode text, the show's logo, or left out – and it's saved as a design
+ - Fonts: a drop-down of every font installed in Windows, shown in its own lettering, with a
+   search box, on the Card styles page and in the style editor
+ - Shapes: the Shape style's shape is picked from 20 shapes with a picture of each (heart,
+   witch hat, wiggly circle, star, cloud, moon, Christmas tree and more). Glass Pill's badge
+   and Framed Strip's frame can be any of them too
+ - Library: Part done – series with some cards made but not all
+ - Right-click a card: Reset this card (gets the title from Plex again and remakes it) and
+   Undo this card (deletes it and puts back Plex's own picture)
+ - Wait for a real title (Settings, on by default): episodes Plex calls TBA, TBD or "Episode 4"
+   get no card until the real title comes, and show Waiting for title
+
 ## Flash Title Cards 1.3.0
 
  - Card designs. Right-click a card: the menu shows the design it uses, what it is and every

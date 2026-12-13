@@ -6,8 +6,10 @@ Makes title cards for the episodes on your Plex server and uploads them. A title
 picture Plex shows for each episode. Flash Title Cards is a Windows desktop rebuild of
 [TitleCardMaker](https://github.com/CollinHeist/TitleCardMaker), written in Rust. It has all 34
 of TitleCardMaker's card styles, and the cards come out the same because they're drawn by
-ImageMagick with the same instructions. It also has 9 styles of its own: Cinema, Split Panel,
-Glass Pill, Neon, VHS, Big Number, Corner Title, Logo Magazine and Snapshot.
+ImageMagick with the same instructions. It also has 21 styles of its own: Cinema, Split Panel,
+Glass Pill, Neon, VHS, Big Number, Corner Title, Logo Magazine, Snapshot, Spelled Out, Kicker,
+Wide Spaced, Mixed Serif, Typewriter, Field Report, Framed Strip, Speed Italic, Bracketed,
+Highlighter, Stacked and Distressed – and it can make a design from a Photoshop file.
 
 <p align="center">
   <img src="docs/screenshots/library.png" alt="Flash Title Cards library with the library filter and a Continue banner for new episodes" width="860">
@@ -18,11 +20,15 @@ Glass Pill, Neon, VHS, Big Number, Corner Title, Logo Magazine and Snapshot.
 ### Library
 
 Your Plex shows, with how many cards each one has. Pick a show and a season to see its
-cards: **Uploaded**, **Created**, **Missing** or **Out of date**. Episodes with no card yet
-show the picture Plex has now.
+cards: **Uploaded**, **Created**, **Missing**, **Out of date** or **Waiting for title**.
+Episodes with no card yet show the picture Plex has now.
 
-* **All / TV Shows / Anime** – one Plex library at a time, and **Any / With cards / No cards
-  yet** to see the series you've done (or not). Both are remembered.
+* **All / TV Shows / Anime** – one Plex library at a time, and **Any / With cards / Part done /
+  No cards yet** to see the series you've done, the ones you've started but not finished, or
+  the ones you haven't. Both are remembered.
+* **Waiting for title** – an episode Plex calls TBA, TBD or "Episode 4" gets no card until
+  Plex has its real name; then the card is made (or remade) on the next run. (Settings →
+  Wait for a real title.)
 * **Create missing cards** and **Upload all to Plex** work on one series.
 * **Continue** – a series remembers the style you gave it. When Plex has new episodes, the
   series shows how many, and **Continue** makes just their cards. **Continue all** does every
@@ -45,6 +51,9 @@ series it's used on – and:
   different style takes the font, colours, size, shadow and outline across.
 * A series keeps **its own copy** of its design, so editing the style elsewhere never changes
   it, and **Put this series' design back** returns it in one click.
+* **Reset this card** – gets the episode's title from Plex again and makes the card again –
+  for a card made while the title was "TBA". **Undo this card** deletes the card and puts back
+  the picture Plex had before.
 * **Get clean pictures and remake cards** – for cards drawn on top of older title cards:
   downloads Plex's own frames again and remakes the series.
 * **Copy and paste the whole style** – the style and all its settings, also as text to keep or
@@ -56,10 +65,27 @@ series it's used on – and:
 
 ### Card styles
 
-All 43 styles, with an example of each. Preview a style on one of your own episodes and
+All 55 styles, with an example of each. Preview a style on one of your own episodes and
 change its font, colours, sizes, season and episode text and the style's own options. Every
 colour has a **colour picker** with a hex box. Then set it as the default, or apply it to some
 of your series.
+
+* **Fonts** – a drop-down of every font installed in Windows, each shown in its own lettering,
+  with a search box. **Choose a file…** is there for fonts that aren't installed. The style
+  editor uses the same list.
+
+<p align="center">
+  <img src="docs/screenshots/fonts.png" alt="The font drop-down, with each font shown in its own lettering" width="860">
+</p>
+
+* **Shapes** – the Shape style's shape (and Glass Pill's badge and Framed Strip's frame) is
+  picked from 20 shapes with a picture of each: circle, diamond, square, rounded square, up
+  and down triangles, pentagon, hexagon, octagon, star, starburst, heart, wiggly circle, cloud,
+  moon, shield, lightning, speech bubble, witch hat and Christmas tree – or Random.
+
+<p align="center">
+  <img src="docs/screenshots/shapes.png" alt="The shape picker on the Shape style" width="860">
+</p>
 
 <p align="center">
   <img src="docs/screenshots/styles.png" alt="Card styles page with the colour picker open" width="860">
@@ -70,6 +96,17 @@ episodes**, and can make the missing cards straight away.
 
 <p align="center">
   <img src="docs/screenshots/apply.png" alt="Apply a style to series, with remember for new episodes and make the missing cards now" width="860">
+</p>
+
+**Import PSD…** makes a design from a Photoshop file (made at 16:9). Each layer is listed and
+you choose what it becomes: the episode picture, a picture kept on every card, the title, the
+season and episode text, the show's logo, or left out – a guess is made for you. The title and
+the season text go where those layers are, as big as they are, in the font and colour you
+choose (the fonts the PSD uses are picked when they're installed). It's saved as a design for
+**Use a saved design**.
+
+<p align="center">
+  <img src="docs/screenshots/psd.png" alt="Import PSD: the layers of a Photoshop file with what each one becomes" width="860">
 </p>
 
 ### Style editor
@@ -114,9 +151,9 @@ Press **Move text…** on a style to open it.
   <img src="docs/screenshots/settings.png" alt="Settings for Plex, Sonarr, episode pictures, cards, automation and the image engine" width="860">
 </p>
 
-## All 43 styles
+## All 55 styles
 
-TitleCardMaker's 34 and Flash Title Cards' own 9, each drawn from the same sample photo:
+TitleCardMaker's 34 and Flash Title Cards' own 21, each drawn from the same sample photo:
 
 <p align="center">
   <img src="docs/screenshots/styles-grid.jpg" alt="Every card style drawn from one sample photo" width="900">

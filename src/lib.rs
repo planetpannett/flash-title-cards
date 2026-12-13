@@ -8,6 +8,8 @@ pub mod title;
 pub mod paths;
 pub mod settings;
 pub mod designs;
+pub mod shapes;
+pub mod psd_import;
 pub mod library;
 pub mod clients;
 pub mod engine;

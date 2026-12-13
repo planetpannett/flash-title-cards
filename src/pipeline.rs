@@ -43,6 +43,9 @@ pub struct StyleInfo {
     pub needs_logo: bool,
     pub fields: Vec<String>,
     pub extras: Vec<Extra>,
+    /// not listed with the others (Imported PSD: used through saved designs)
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 impl StyleInfo {
@@ -567,6 +570,7 @@ mod tests {
         v.insert("episode_number".to_string(), Value::from(3));
         assert_eq!(format("Episode {titlecase(to_cardinal(episode_number))}", &v), "Episode Three");
         assert_eq!(format("E{episode_number:02}", &v), "E03");
-        assert_eq!(styles().len(), 43);
+        assert_eq!(styles().len(), 56);
+        assert_eq!(styles().iter().filter(|s| !s.hidden).count(), 55);
     }
 }

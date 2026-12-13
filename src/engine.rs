@@ -415,6 +415,49 @@ pub fn make_episode(s: &Settings, series: &Series, ep: &Episode, upload: bool) -
     Ok(uploaded)
 }
 
+/// Reset one card: get the episode's title from Plex again, and make the card again (and
+/// upload it if it was uploaded before or cards go up straight away)
+pub fn reset_episode(s: &Settings, series_key: &str, ep_key: &str) -> Result<String, String> {
+    let plex = Plex::new(&s.plex_url, &s.plex_token);
+    let fresh = plex.episodes(series_key)?;
+    let new = fresh.into_iter().find(|e| e.key == ep_key).ok_or("Plex doesn't have this episode any more")?;
+    let title = new.title.clone();
+    let lib = Library::update(|l| {
+        if let Some(sr) = l.series.iter_mut().find(|sr| sr.key == series_key) {
+            if let Some(e) = sr.episodes.iter_mut().find(|e| e.key == ep_key) {
+                e.title = new.title.clone();
+                e.thumb = new.thumb.clone();
+                e.watched = new.watched;
+            }
+        }
+    })?;
+    let series = lib.find(series_key).cloned().ok_or("series not found")?;
+    let ep = series.episodes.iter().find(|e| e.key == ep_key).cloned().ok_or("episode not found")?;
+    if s.wait_for_title && placeholder_title(&ep.title) {
+        return Err(format!("Plex still calls it \"{}\" – the card will be made when it has its real title", ep.title));
+    }
+    let was_uploaded = lib.cards.get(ep_key).map(|c| c.uploaded).unwrap_or(false);
+    make_episode(s, &series, &ep, was_uploaded || s.upload_straight_away)?;
+    Ok(title)
+}
+
+/// Undo one card: put Plex's own picture back if it was uploaded, delete the card file and
+/// forget it, so the episode is Missing again
+pub fn undo_episode(s: &Settings, ep_key: &str) -> Result<(), String> {
+    let lib = Library::load();
+    let rec = lib.cards.get(ep_key).cloned();
+    if s.plex_ready() && rec.as_ref().map(|r| r.uploaded).unwrap_or(false) {
+        Plex::new(&s.plex_url, &s.plex_token).restore_original(ep_key)?;
+    }
+    if let Some(r) = &rec {
+        let _ = std::fs::remove_file(&r.file);
+    }
+    Library::update(|l| {
+        l.cards.remove(ep_key);
+    })?;
+    Ok(())
+}
+
 pub fn upload_episode(s: &Settings, ep_key: &str) -> Result<(), String> {
     let lib = Library::load();
     let rec = lib.cards.get(ep_key).cloned().ok_or("no card made yet")?;
@@ -434,14 +477,29 @@ pub fn upload_episode(s: &Settings, ep_key: &str) -> Result<(), String> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     Missing,
+    /// no card yet because Plex only has a stand-in title (TBA, TBD, "Episode 4")
+    Waiting,
     /// made with different settings (or watched since): will be remade
     Outdated,
     Created,
     Uploaded,
 }
 
+/// Whether an episode title is only a stand-in until the real one is known
+pub fn placeholder_title(title: &str) -> bool {
+    let t = title.trim().to_lowercase();
+    let t = t.trim_matches(|c: char| !c.is_alphanumeric());
+    if matches!(t, "" | "tba" | "tbd" | "tbc" | "tba tba" | "to be announced" | "to be determined" | "to be confirmed" | "untitled" | "untitled episode") {
+        return true;
+    }
+    let re = regex::Regex::new(r"^(episode|ep|e|chapter|part)\s*#?\s*\d+$").unwrap();
+    re.is_match(t)
+}
+
 pub fn status(s: &Settings, lib: &Library, series: &Series, ep: &Episode) -> Status {
-    let Some(rec) = lib.cards.get(&ep.key) else { return Status::Missing };
+    let Some(rec) = lib.cards.get(&ep.key) else {
+        return if s.wait_for_title && placeholder_title(&ep.title) { Status::Waiting } else { Status::Missing };
+    };
     if !Path::new(&rec.file).exists() {
         // the card file was tidied away, but Plex already has it
         return if rec.uploaded { Status::Uploaded } else { Status::Missing };
@@ -501,7 +559,10 @@ pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &At
         };
         for ep in series.episodes.iter().filter(|e| in_scope(e)) {
             let st = status(s, &lib, series, ep);
+            // an outdated card whose title is a stand-in is left until the real title comes
+            let waiting = st == Status::Waiting || (s.wait_for_title && placeholder_title(&ep.title) && !matches!(scope, Scope::Episodes(..)));
             let wanted = match what {
+                _ if waiting && !matches!(what, What::Upload) => false,
                 What::Missing => matches!(st, Status::Missing | Status::Outdated),
                 What::Remake => true,
                 What::Upload => st == Status::Created,
@@ -693,3 +754,17 @@ pub fn forget_sources(series_key: &str) -> usize {
     n
 }
 
+
+#[cfg(test)]
+mod placeholder_tests {
+    use super::placeholder_title;
+    #[test]
+    fn stand_in_titles() {
+        for t in ["TBA", "tbd", " TBA ", "Episode 4", "Episode #12", "E04", "Chapter 3", "", "To Be Announced", "TBA."] {
+            assert!(placeholder_title(t), "{t}");
+        }
+        for t in ["The Long Road Home", "Episode Four of Many", "One", "TBA Returns", "Pilot"] {
+            assert!(!placeholder_title(t), "{t}");
+        }
+    }
+}

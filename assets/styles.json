@@ -3113,7 +3113,7 @@
    {
     "name": "Shape",
     "identifier": "shape",
-    "description": "Which shape to add to the image",
+    "description": "Which shape to draw (or random for a different one each episode)",
     "tooltip": "Either circle, diamond, square, down triangle, or up triangle. Can also be randomized by specifying as random[shape1, shape2, etc.] - i.e. random[circle, diamond] to randomly select one of those shapes. Default is diamond.",
     "default": "diamond"
    },
@@ -4211,7 +4211,8 @@
    "position",
    "season_text",
    "source_file",
-   "title_text"
+   "title_text",
+   "badge_shape"
   ],
   "extras": [
    {
@@ -4268,6 +4269,13 @@
     "description": "Color of the season and episode text",
     "tooltip": "Default is rgba(255,255,255,0.8).",
     "default": "rgba(255,255,255,0.8)"
+   },
+   {
+    "name": "Badge Shape",
+    "identifier": "badge_shape",
+    "description": "Shape of the episode badge",
+    "tooltip": "Default is circle.",
+    "default": "circle"
    }
   ]
  },
@@ -4778,5 +4786,929 @@
     "default": "white"
    }
   ]
+ },
+ {
+  "identifier": "spelled out",
+  "name": "Spelled Out",
+  "module": "Flash",
+  "example": "spelled_out.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "The episode written out in words as the big line – EPISODE FOUR – in a wide serif, with a small season line above and the episode title small underneath, bottom left over a soft fade.",
+  "font_file": "flash2/Cardo-Regular.ttf",
+  "font_color": "#F3EEE3",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 20,
+  "title_max_line_count": 2,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {to_cardinal(episode_number)}",
+  "season_text_format": "Season {to_cardinal(season_number)}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "fade",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "show_title",
+   "source_file",
+   "title_text",
+   "top_text"
+  ],
+  "extras": [
+   {
+    "name": "Top Text",
+    "identifier": "top_text",
+    "description": "Words before the season, like LIMITED SERIES",
+    "tooltip": "",
+    "default": null
+   },
+   {
+    "name": "Small Text Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of the season line and the title",
+    "tooltip": "Default is #D8D2C4.",
+    "default": "#D8D2C4"
+   },
+   {
+    "name": "Show Title",
+    "identifier": "show_title",
+    "description": "Whether to show the episode title under the big line",
+    "tooltip": "Default is True.",
+    "default": true,
+    "allowed_values": [
+     true,
+     false
+    ]
+   },
+   {
+    "name": "Fade",
+    "identifier": "fade",
+    "description": "How dark the fade is, 0 to 1",
+    "tooltip": "Default is 0.85.",
+    "default": 0.85
+   }
+  ]
+ },
+ {
+  "identifier": "kicker",
+  "name": "Kicker",
+  "module": "Flash",
+  "example": "kicker.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A small coloured SEASON 1 • EPISODE 4 line above a big condensed title, left of centre over a side fade.",
+  "font_file": "flash2/Anton-Regular.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 18,
+  "title_max_line_count": 2,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": "Season {season_number}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "fade",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "side",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Kicker Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of the season and episode line",
+    "tooltip": "Default is #E0453A.",
+    "default": "#E0453A"
+   },
+   {
+    "name": "Side",
+    "identifier": "side",
+    "description": "Which side the writing is on",
+    "tooltip": "Default is left.",
+    "default": "left",
+    "allowed_values": [
+     "left",
+     "right"
+    ]
+   },
+   {
+    "name": "Fade",
+    "identifier": "fade",
+    "description": "How dark the fade is, 0 to 1",
+    "tooltip": "Default is 0.8.",
+    "default": 0.8
+   }
+  ]
+ },
+ {
+  "identifier": "wide spaced",
+  "name": "Wide Spaced",
+  "module": "Flash",
+  "example": "wide_spaced.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Thin, very widely spaced capitals with a tiny season line above, on a dimmed and slightly desaturated picture.",
+  "font_file": "flash2/Inter-ExtraLight.otf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 14,
+  "title_max_line_count": 2,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {to_cardinal(episode_number)}",
+  "season_text_format": "Season {to_cardinal(season_number)}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "dim",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "letter_spacing",
+   "season_text",
+   "side",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Letter Spacing",
+    "identifier": "letter_spacing",
+    "description": "Space between the letters of the title",
+    "tooltip": "Default is 60.",
+    "default": 60
+   },
+   {
+    "name": "Dim",
+    "identifier": "dim",
+    "description": "How much to dim the picture, 0 to 90",
+    "tooltip": "Default is 30.",
+    "default": 30
+   },
+   {
+    "name": "Side",
+    "identifier": "side",
+    "description": "Which side the writing is on",
+    "tooltip": "Default is left.",
+    "default": "left",
+    "allowed_values": [
+     "left",
+     "right"
+    ]
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of the season line",
+    "tooltip": "Default is #C9CDD2.",
+    "default": "#C9CDD2"
+   }
+  ]
+ },
+ {
+  "identifier": "mixed serif",
+  "name": "Mixed Serif",
+  "module": "Flash",
+  "example": "mixed_serif.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A serif title in a top corner where a short first word (the, a, of…) is set small beside it, with a tiny season and episode line above.",
+  "font_file": "flash2/Cardo-Regular.ttf",
+  "font_color": "#F4EEDF",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 30,
+  "title_max_line_count": 1,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {to_cardinal(episode_number)}",
+  "season_text_format": "Season {to_cardinal(season_number)}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "corner",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "small_words",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Small Words",
+    "identifier": "small_words",
+    "description": "First words to set small, separated by commas",
+    "tooltip": "Default is the,a,an,of,and,or,in,on,at,to,for,with.",
+    "default": "the,a,an,of,and,or,in,on,at,to,for,with"
+   },
+   {
+    "name": "Corner",
+    "identifier": "corner",
+    "description": "Which top corner",
+    "tooltip": "Default is right.",
+    "default": "right",
+    "allowed_values": [
+     "right",
+     "left"
+    ]
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of the season line",
+    "tooltip": "Default is #E9E2D0.",
+    "default": "#E9E2D0"
+   }
+  ]
+ },
+ {
+  "identifier": "typewriter",
+  "name": "Typewriter",
+  "module": "Flash",
+  "example": "typewriter.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "The title typed on a paper strip in a typewriter font, centred near the bottom, with S01 · E04 under it.",
+  "font_file": "flash2/texgyrecursor-regular.otf",
+  "font_color": "#1C1A17",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 30,
+  "title_max_line_count": 1,
+  "title_split_style": "top",
+  "episode_text_format": "E{episode_number:02}",
+  "season_text_format": "S{season_number:02}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "strip",
+   "strip_color",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Paper Strip",
+    "identifier": "strip",
+    "description": "Whether to type the title on a paper strip",
+    "tooltip": "Default is True.",
+    "default": true,
+    "allowed_values": [
+     true,
+     false
+    ]
+   },
+   {
+    "name": "Strip Color",
+    "identifier": "strip_color",
+    "description": "Colour of the paper (the title's colour without a strip)",
+    "tooltip": "Default is #F1ECDF.",
+    "default": "#F1ECDF"
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of S01 · E04",
+    "tooltip": "Default is white.",
+    "default": "white"
+   }
+  ]
+ },
+ {
+  "identifier": "field report",
+  "name": "Field Report",
+  "module": "Flash",
+  "example": "field_report.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Widely spaced monospaced capitals stacked on the left, with a small coded season line above, on a darkened, cooled picture.",
+  "font_file": "flash2/AnonymousPro-Bold.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 14,
+  "title_max_line_count": 3,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {to_cardinal(episode_number)}",
+  "season_text_format": "S{season_number:02}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "separator",
+   "source_file",
+   "tint_color",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Tint Color",
+    "identifier": "tint_color",
+    "description": "Colour the picture is tinted",
+    "tooltip": "Default is #1B2A3A.",
+    "default": "#1B2A3A"
+   },
+   {
+    "name": "Separator",
+    "identifier": "separator",
+    "description": "Between the season and episode",
+    "tooltip": "Default is   /  .",
+    "default": "  /  "
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of the season line",
+    "tooltip": "Default is #9FB7C9.",
+    "default": "#9FB7C9"
+   }
+  ]
+ },
+ {
+  "identifier": "framed strip",
+  "name": "Framed Strip",
+  "module": "Flash",
+  "example": "framed_strip.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A thin frame along the bottom with an outlined condensed title inside it and a small season and episode line below. The frame can be any of the shapes.",
+  "font_file": "flash2/Anton-Regular.ttf",
+  "font_color": "#F2EEE6",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 30,
+  "title_max_line_count": 1,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {episode_number:02}",
+  "season_text_format": "S{season_number:02}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "frame_color",
+   "frame_fill",
+   "frame_shape",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "outline_title",
+   "season_text",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Frame Color",
+    "identifier": "frame_color",
+    "description": "Colour of the frame and the season line",
+    "tooltip": "Default is #F2EEE6.",
+    "default": "#F2EEE6"
+   },
+   {
+    "name": "Frame Fill Color",
+    "identifier": "frame_fill",
+    "description": "Colour inside the frame",
+    "tooltip": "Default is rgba(0,0,0,0.4).",
+    "default": "rgba(0,0,0,0.4)"
+   },
+   {
+    "name": "Frame Shape",
+    "identifier": "frame_shape",
+    "description": "Shape of the frame",
+    "tooltip": "Default is rectangle.",
+    "default": "rectangle"
+   },
+   {
+    "name": "Outline Title",
+    "identifier": "outline_title",
+    "description": "Whether the title is an outline (or solid)",
+    "tooltip": "Default is True.",
+    "default": true,
+    "allowed_values": [
+     true,
+     false
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "speed italic",
+  "name": "Speed Italic",
+  "module": "Flash",
+  "example": "speed_italic.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Bold condensed italic with a thick dark outline, centred low, with the season line outlined to match. Built for anime and sport.",
+  "font_file": "flash2/texgyreheroscn-bolditalic.otf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 26,
+  "title_max_line_count": 2,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": "Season {season_number}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "outline_color",
+   "outline_width",
+   "season_text",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Outline Color",
+    "identifier": "outline_color",
+    "description": "Colour of the outline",
+    "tooltip": "Default is #0B1D3A.",
+    "default": "#0B1D3A"
+   },
+   {
+    "name": "Outline Width",
+    "identifier": "outline_width",
+    "description": "How thick the outline is (1.0 is normal)",
+    "tooltip": "Default is 1.0.",
+    "default": 1.0
+   }
+  ]
+ },
+ {
+  "identifier": "bracketed",
+  "name": "Bracketed",
+  "module": "Flash",
+  "example": "bracketed.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A handwritten title in square brackets, split over two lines with the second pushed right, and a small season line above.",
+  "font_file": "flash2/ComicRelief-Regular.ttf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 40,
+  "title_max_line_count": 1,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {to_cardinal(episode_number)}",
+  "season_text_format": "S{season_number:02}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "brackets",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "indent",
+   "season_text",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Brackets",
+    "identifier": "brackets",
+    "description": "Whether to put the title in square brackets",
+    "tooltip": "Default is True.",
+    "default": true,
+    "allowed_values": [
+     true,
+     false
+    ]
+   },
+   {
+    "name": "Indent",
+    "identifier": "indent",
+    "description": "How far the second line is pushed right",
+    "tooltip": "Default is 233.",
+    "default": 233
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of the season line",
+    "tooltip": "Default is #E8E8E8.",
+    "default": "#E8E8E8"
+   }
+  ]
+ },
+ {
+  "identifier": "highlighter",
+  "name": "Highlighter",
+  "module": "Flash",
+  "example": "highlighter.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A chunky title in a bright colour with a black outline, an underline bar, and a script Season 01 · Episode 04 in the same colour.",
+  "font_file": "flash2/ArchivoBlack-Regular.ttf",
+  "font_color": "#F7DC2E",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 24,
+  "title_max_line_count": 2,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {episode_number:02}",
+  "season_text_format": "Season {season_number:02}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_stroke_width",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "outline_color",
+   "season_text",
+   "source_file",
+   "title_text",
+   "underline"
+  ],
+  "extras": [
+   {
+    "name": "Outline Color",
+    "identifier": "outline_color",
+    "description": "Colour of the outline",
+    "tooltip": "Default is #111111.",
+    "default": "#111111"
+   },
+   {
+    "name": "Underline",
+    "identifier": "underline",
+    "description": "Whether to draw the underline bar",
+    "tooltip": "Default is True.",
+    "default": true,
+    "allowed_values": [
+     true,
+     false
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "stacked",
+  "name": "Stacked",
+  "module": "Flash",
+  "example": "stacked.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Tall condensed capitals stacked over two or three lines in the middle at the bottom, over a strong fade, with a small season line below.",
+  "font_file": "flash2/Anton-Regular.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 14,
+  "title_max_line_count": 3,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": "Season {season_number}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "fade",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Fade",
+    "identifier": "fade",
+    "description": "How dark the fade is, 0 to 1",
+    "tooltip": "Default is 0.85.",
+    "default": 0.85
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of the season line",
+    "tooltip": "Default is #D9D9D9.",
+    "default": "#D9D9D9"
+   }
+  ]
+ },
+ {
+  "identifier": "distressed",
+  "name": "Distressed",
+  "module": "Flash",
+  "example": "distressed.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A rough, worn red condensed title stacked in a top corner, with a small season line above it.",
+  "font_file": "flash2/Anton-Regular.ttf",
+  "font_color": "#C8231E",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 12,
+  "title_max_line_count": 3,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": "Season {season_number}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "corner",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "title_text",
+   "wear"
+  ],
+  "extras": [
+   {
+    "name": "Wear",
+    "identifier": "wear",
+    "description": "How worn the letters are, 0 to 60",
+    "tooltip": "Default is 20.",
+    "default": 20
+   },
+   {
+    "name": "Corner",
+    "identifier": "corner",
+    "description": "Which top corner",
+    "tooltip": "Default is right.",
+    "default": "right",
+    "allowed_values": [
+     "right",
+     "left"
+    ]
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of the season line",
+    "tooltip": "Default is #E8C9C5.",
+    "default": "#E8C9C5"
+   }
+  ]
+ },
+ {
+  "identifier": "imported psd",
+  "name": "Imported PSD",
+  "module": "Flash",
+  "example": "standard.webp",
+  "creators": [
+   "You"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A design imported from a Photoshop file: its layers, with the title and season/episode text where the PSD had them.",
+  "font_file": "dictionary/Georgia.ttf",
+  "font_color": "white",
+  "font_case": "source",
+  "font_replacements": {},
+  "title_max_line_width": 28,
+  "title_max_line_count": 2,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {episode_number}",
+  "season_text_format": "Season {season_number}",
+  "uses_source_images": true,
+  "needs_logo": true,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "index_align",
+   "index_color",
+   "index_font",
+   "season_text",
+   "source_file",
+   "title_align",
+   "title_text"
+  ],
+  "extras": [
+   {
+    "name": "Season Text Color",
+    "identifier": "index_color",
+    "description": "Colour of the season and episode text",
+    "tooltip": "",
+    "default": "white"
+   },
+   {
+    "name": "Title Align",
+    "identifier": "title_align",
+    "description": "How the title lines up in its place",
+    "tooltip": "",
+    "default": "left",
+    "allowed_values": [
+     "left",
+     "center",
+     "right"
+    ]
+   },
+   {
+    "name": "Season Text Align",
+    "identifier": "index_align",
+    "description": "How the season text lines up in its place",
+    "tooltip": "",
+    "default": "left",
+    "allowed_values": [
+     "left",
+     "center",
+     "right"
+    ]
+   }
+  ],
+  "hidden": true
  }
 ]

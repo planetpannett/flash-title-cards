@@ -236,7 +236,7 @@ fn cards(app: &mut App, ui: &mut egui::Ui) {
             field(ui, "Default style", |ui| {
                 let name = pipeline::style(&app.draft.default_style).map(|s| s.name.clone()).unwrap_or_default();
                 egui::ComboBox::from_id_salt("defstyle").width(half - 10.0).selected_text(name).show_ui(ui, |ui| {
-                    for s in pipeline::styles() {
+                    for s in pipeline::styles().iter().filter(|s| !s.hidden) {
                         if ui.selectable_label(app.draft.default_style == s.identifier, &s.name).clicked()
                             && app.draft.default_style != s.identifier
                         {
@@ -302,6 +302,8 @@ fn automation(app: &mut App, ui: &mut egui::Ui) {
         });
         switch(ui, &mut app.draft.hourly_check, "Check for new episodes every hour");
         switch(ui, &mut app.draft.upload_straight_away, "Upload new cards to Plex straight away");
+        switch(ui, &mut app.draft.wait_for_title, "Wait for a real title")
+            .on_hover_text("Episodes Plex calls TBA, TBD or \"Episode 4\" get no card until the real title comes – then it's made (or remade) on the next run");
         switch(ui, &mut app.draft.start_with_windows, "Start with Windows and sit in the system tray");
         muted(ui, "Automatic runs happen in the tray, even with this window closed.");
     });

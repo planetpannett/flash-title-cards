@@ -8,19 +8,19 @@ use crate::magick::{escape_chars as esc, Magick};
 use crate::pyfmt::f;
 
 /// What every Flash style starts from
-struct Common {
-    b: Base,
-    font: Font,
-    env: Env,
-    title: String,
-    season: String,
-    episode: String,
-    series: String,
-    episode_number: i64,
+pub(super) struct Common {
+    pub(super) b: Base,
+    pub(super) font: Font,
+    pub(super) env: Env,
+    pub(super) title: String,
+    pub(super) season: String,
+    pub(super) episode: String,
+    pub(super) series: String,
+    pub(super) episode_number: i64,
 }
 
 impl Common {
-    fn new(a: &Args, env: &Env, default_color: &str, default_font: &str, upper_index: bool) -> Common {
+    pub(super) fn new(a: &Args, env: &Env, default_color: &str, default_font: &str, upper_index: bool) -> Common {
         let b = Base::from_case(a, upper_index);
         let font = Font::from(a, default_color, &env.assets.join(default_font));
         Common {
@@ -35,12 +35,12 @@ impl Common {
         }
     }
 
-    fn font(&self, rel: &str) -> String {
+    pub(super) fn font(&self, rel: &str) -> String {
         q(&self.env.assets.join(rel))
     }
 
     /// "SEASON 1 · EPISODE 4", leaving out whichever is hidden
-    fn index(&self, sep: &str) -> String {
+    pub(super) fn index(&self, sep: &str) -> String {
         match (self.season.is_empty(), self.episode.is_empty()) {
             (false, false) => format!("{}{sep}{}", self.season, self.episode),
             (false, true) => self.season.clone(),
@@ -50,7 +50,7 @@ impl Common {
     }
 
     /// The source picture filling the card (or a blank card), blurred or greyscale if asked
-    fn base(&self) -> Cmds {
+    pub(super) fn base(&self) -> Cmds {
         let src = &self.b.source_file;
         let add = if !src.as_os_str().is_empty() && src.exists() {
             cmds![q(src)]
@@ -62,7 +62,7 @@ impl Common {
     }
 
     /// The title's settings (font, size, spacing, colour) at `size` points
-    fn title_font(&self, size: f64, kerning: f64, interline: i64) -> Cmds {
+    pub(super) fn title_font(&self, size: f64, kerning: f64, interline: i64) -> Cmds {
         let fo = &self.font;
         cmds![
             format!("-font \"{}\"", fo.file),
@@ -75,7 +75,7 @@ impl Common {
 
     /// Width and height of `text` as -annotate lays it out with `font` (lines, ascent, descent
     /// and line spacing, as ImageMagick measures them)
-    fn text_box(&self, m: &mut Magick, font: &Cmds, text: &str) -> (f64, f64) {
+    pub(super) fn text_box(&self, m: &mut Magick, font: &Cmds, text: &str) -> (f64, f64) {
         if text.is_empty() {
             return (0.0, 0.0);
         }
@@ -91,11 +91,11 @@ impl Common {
     }
 
     /// Height of the title as drawn with `font` (0 if there's no title)
-    fn title_height(&self, m: &mut Magick, font: &Cmds) -> f64 {
+    pub(super) fn title_height(&self, m: &mut Magick, font: &Cmds) -> f64 {
         self.text_box(m, font, &self.title).1
     }
 
-    fn finish(&self, m: &mut Magick, mut c: Cmds) {
+    pub(super) fn finish(&self, m: &mut Magick, mut c: Cmds) {
         let mut cmd = cmds!["convert"];
         cmd.append(&mut c);
         cmd.extend(resize_output(&self.env));
@@ -104,7 +104,7 @@ impl Common {
     }
 }
 
-fn hex_color(s: &str) -> String {
+pub(super) fn hex_color(s: &str) -> String {
     format!("\"{s}\"")
 }
 
@@ -305,6 +305,7 @@ pub struct GlassPill {
     badge_text: Option<String>,
     badge_color: String,
     badge_text_color: String,
+    badge_shape: String,
     glass_blur: i64,
     glass_darken: i64,
     episode_text_color: String,
@@ -321,6 +322,7 @@ impl GlassPill {
             badge_text: a.opt_s("badge_text"),
             badge_color: a.s("badge_color", "#E5A00D"),
             badge_text_color: a.s("badge_text_color", "#1A1300"),
+            badge_shape: a.s("badge_shape", "circle").to_lowercase(),
             glass_blur: a.i("glass_blur", 37),
             glass_darken: a.i("glass_darken", 35),
             episode_text_color: a.s("episode_text_color", "rgba(255,255,255,0.8)"),
@@ -382,9 +384,14 @@ impl Card for GlassPill {
         let cx = x0 + 125;
         let cy = (y0 + y1) / 2;
         let badge = self.badge_text.clone().unwrap_or_else(|| format!("E{}", c.episode_number));
+        let badge_draw = if self.badge_shape == "circle" || !crate::shapes::is_shape(&self.badge_shape) {
+            format!("circle {cx},{cy} {cx},{}", cy + 62)
+        } else {
+            crate::shapes::polygon(&self.badge_shape, cx as f64 - 72.0, cy as f64 - 72.0, 144.0, 144.0).unwrap_or_default()
+        };
         cmd.extend(cmds![
             format!("-fill {}", hex_color(&self.badge_color)),
-            format!("-draw \"circle {cx},{cy} {cx},{}\"", cy + 62),
+            format!("-draw \"{badge_draw}\""),
             format!("-font {}", c.font("music/Gotham-Bold.otf")),
             format!("-fill {}", hex_color(&self.badge_text_color)),
             "-pointsize 50",
