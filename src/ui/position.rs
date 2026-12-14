@@ -217,7 +217,9 @@ pub fn auto_place(s: &Settings, style: &str, opts: &CardOptions, series: &Series
     let mut out = apply(style, base, &group, &join(a, u), fade);
     out.values.insert("ftc_auto_spot".into(), opts.values.get("ftc_auto_spot").cloned().unwrap_or_default());
     out.values.retain(|k, v| !(k == "ftc_auto_spot" && v.is_empty()));
-    if busy > crate::clearspot::BUSY {
+    // only when the fade is the style's own: a fade you've set (or switched off) is kept
+    let fade_set = |o: &CardOptions| o.values.get("fade").map(|v| !v.trim().is_empty()).unwrap_or(false);
+    if busy > crate::clearspot::BUSY && !fade_set(opts) && !fade_set(&style_opts) {
         if let Some(st) = pipeline::style(style) {
             if st.has_field("fade") {
                 let now = out.values.get("fade").and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.8);
