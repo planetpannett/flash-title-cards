@@ -13,6 +13,7 @@ pub mod psd_import;
 pub mod library;
 pub mod clients;
 pub mod engine;
+pub mod queue;
 pub mod update;
 pub mod win;
 pub mod background;

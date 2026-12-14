@@ -32,7 +32,7 @@ fn gallery(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             heading(ui, "Card styles");
-            ui.label(RichText::new("34 styles from TitleCardMaker and 21 of our own. Click one to preview and set it up.").color(MUTED));
+            ui.label(RichText::new("34 styles from TitleCardMaker and 31 of our own. Click one to preview and set it up.").color(MUTED));
             let n = app.settings.designs.len();
             ui.horizontal(|ui| {
                 if ui
@@ -205,6 +205,8 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             ui.label(RichText::new(format!("By {}", style.creators.join(", "))).size(12.0).color(Color32::from_rgb(120, 126, 135)));
         }
         ui.add_space(8.0);
+        position_row(app, ui, ctx, &style.identifier, &mut opts);
+        ui.add_space(8.0);
         caps(ui, "Text");
         egui::Grid::new("text_opts").num_columns(2).spacing(vec2(12.0, 10.0)).show(ui, |ui| {
             if style.supports_custom_fonts || style.has_field("font_file") {
@@ -278,8 +280,13 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             muted(ui, "This style has no extra options.");
         }
         let used = used_colours(&opts);
+        let effects: Vec<&pipeline::Extra> = style.extras.iter().filter(|e| is_effect(&e.identifier)).collect();
+        let others: Vec<&pipeline::Extra> = style.extras.iter().filter(|e| !is_effect(&e.identifier)).collect();
+        if others.is_empty() && !style.extras.is_empty() {
+            muted(ui, "Everything this style has is under Effects.");
+        }
         egui::Grid::new("extras").num_columns(2).spacing(vec2(12.0, 8.0)).striped(false).show(ui, |ui| {
-            for ex in &style.extras {
+            for ex in others {
                 let r = ui.label(RichText::new(&ex.name).size(13.0).color(SOFT));
                 let tip = format!("{}\n{}", ex.description, ex.tooltip);
                 r.on_hover_text(tip.trim());
@@ -317,6 +324,11 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                 ui.end_row();
             }
         });
+        if !effects.is_empty() {
+            ui.add_space(10.0);
+            caps(ui, "Effects");
+            effects_section(ui, &effects, &mut opts, &used);
+        }
         if style.needs_logo {
             ui.add_space(6.0);
             muted(ui, "This style uses the series logo from Plex.");
@@ -396,7 +408,9 @@ fn colour_field(ui: &mut egui::Ui, label: &str, opts: &mut CardOptions, key: &st
 /// Whether a style option is a colour (by its name)
 pub fn is_colour_option(identifier: &str) -> bool {
     let i = identifier.to_lowercase();
-    i.contains("color") || i.contains("colour")
+    i.contains("color")
+        || i.contains("colour")
+        || matches!(i.as_str(), "gradient_top" | "gradient_bottom" | "metal_top" | "metal_bottom")
 }
 
 /// The colours already used on this card, to pick again
@@ -769,4 +783,187 @@ fn apply_dialog(app: &mut App, ctx: &egui::Context) {
 
 fn is_saved_default(app: &App, style: &str, opts: &CardOptions) -> bool {
     &app.settings.options_for_style(style) == opts
+}
+
+/// Options that are an effect: blur, glow, shadow, fade (and the like)
+pub fn is_effect(id: &str) -> bool {
+    let id = id.to_lowercase();
+    ["blur", "glow", "shadow", "fade", "darken", "dim", "tint", "vignette"].iter().any(|w| id.contains(w)) && !id.starts_with("deep_blur")
+}
+
+/// The part of an effect's name its colour shares ("fade" for fade and fade_color)
+fn effect_stem(id: &str) -> String {
+    let id = id.to_lowercase();
+    for w in ["glow", "shadow", "fade", "darken", "tint", "blur", "dim", "vignette"] {
+        if id.contains(w) {
+            return w.to_string();
+        }
+    }
+    id
+}
+
+/// Effects: each one on or off, how much (a slider and a number) and its colour
+fn effects_section(ui: &mut egui::Ui, effects: &[&pipeline::Extra], opts: &mut CardOptions, used: &[String]) {
+    let colours: Vec<&pipeline::Extra> = effects.iter().copied().filter(|e| is_colour_option(&e.identifier)).collect();
+    let mut shown_colours: Vec<String> = Vec::new();
+    egui::Grid::new("effects").num_columns(5).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+        for ex in effects.iter().copied().filter(|e| !is_colour_option(&e.identifier)) {
+            let default = value_text(&ex.default);
+            let mut value = opts.values.get(&ex.identifier).cloned().unwrap_or_default();
+            let is_bool = ex.allowed_values.as_ref().map(|a| a.iter().all(|v| v.is_boolean() || matches!(v.as_str(), Some("True") | Some("False")))).unwrap_or(false)
+                || matches!(default.as_str(), "True" | "False" | "true" | "false");
+            let numeric = default.trim().parse::<f64>().ok();
+            if let (false, Some(def)) = (is_bool, numeric) {
+                // a number: on/off, slider, typed number
+                let current = if value.trim().is_empty() { def } else { value.trim().parse::<f64>().unwrap_or(def) };
+                let mut on = current != 0.0;
+                let r = switch(ui, &mut on, "");
+                r.on_hover_text(format!("{}\n{}", ex.description, ex.tooltip).trim().to_string());
+                ui.label(RichText::new(&ex.name).size(13.0).color(SOFT));
+                let max = if def <= 1.0 && def >= 0.0 && !default.contains('x') && (default.contains('.') || def == 0.0 || def == 1.0) && !ex.identifier.contains("size") { 1.0 } else if def <= 100.0 { 100.0 } else { (def * 3.0).max(100.0) };
+                let mut v = current as f32;
+                ui.add_enabled_ui(on, |ui| {
+                    ui.spacing_mut().slider_width = 120.0;
+                    let step = if max <= 1.0 { 0.05 } else { 1.0 };
+                    if ui.add(egui::Slider::new(&mut v, 0.0..=max as f32).step_by(step).show_value(false)).changed() {
+                        value = if max <= 1.0 { format!("{:.2}", v) } else { format!("{}", v.round() as i64) };
+                    }
+                });
+                ui.add_enabled_ui(on, |ui| {
+                    text_field(ui, &mut value, &default, false, 60.0);
+                });
+                if r_changed(&mut on, current) {
+                    value = if on { String::new() } else { "0".into() };
+                }
+                // its colour, if it has one
+                let stem = effect_stem(&ex.identifier);
+                if let Some(c) = colours.iter().find(|c| effect_stem(&c.identifier) == stem && !shown_colours.contains(&c.identifier)) {
+                    shown_colours.push(c.identifier.clone());
+                    let cd = value_text(&c.default);
+                    let mut cv = opts.values.get(&c.identifier).cloned().unwrap_or_default();
+                    colour_swatch(ui, &c.identifier, &mut cv, &cd, used);
+                    set_value(opts, &c.identifier, cv);
+                } else {
+                    ui.label("");
+                }
+            } else if is_bool {
+                let mut on = if value.is_empty() { default.eq_ignore_ascii_case("true") } else { value.eq_ignore_ascii_case("true") };
+                let before = on;
+                switch(ui, &mut on, "");
+                ui.label(RichText::new(&ex.name).size(13.0).color(SOFT)).on_hover_text(ex.description.clone());
+                ui.label("");
+                ui.label("");
+                ui.label("");
+                if on != before {
+                    value = if on { "True".into() } else { "False".into() };
+                }
+            } else {
+                ui.label("");
+                ui.label(RichText::new(&ex.name).size(13.0).color(SOFT)).on_hover_text(ex.description.clone());
+                match &ex.allowed_values {
+                    Some(allowed) if !allowed.is_empty() => {
+                        let shown = if value.is_empty() { format!("Default ({})", if default.is_empty() { "the style's" } else { &default }) } else { value.clone() };
+                        egui::ComboBox::from_id_salt(&ex.identifier).selected_text(shown).width(140.0).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut value, String::new(), "Default");
+                            for a in allowed {
+                                let t = value_text(&Some(a.clone()));
+                                if !t.is_empty() {
+                                    ui.selectable_value(&mut value, t.clone(), t);
+                                }
+                            }
+                        });
+                    }
+                    _ => {
+                        text_field(ui, &mut value, if default.is_empty() { "Default" } else { &default }, false, 140.0);
+                    }
+                }
+                ui.label("");
+                ui.label("");
+            }
+            set_value(opts, &ex.identifier, value);
+            ui.end_row();
+        }
+        // colours that go with no number
+        for c in colours.iter().filter(|c| !shown_colours.contains(&c.identifier)) {
+            let cd = value_text(&c.default);
+            let mut cv = opts.values.get(&c.identifier).cloned().unwrap_or_default();
+            ui.label("");
+            ui.label(RichText::new(&c.name).size(13.0).color(SOFT));
+            colour_swatch(ui, &c.identifier, &mut cv, &cd, used);
+            ui.label("");
+            ui.label("");
+            set_value(opts, &c.identifier, cv);
+            ui.end_row();
+        }
+    });
+}
+
+/// Whether an on/off switch was just flipped (it says on when the value isn't 0)
+fn r_changed(on: &mut bool, current: f64) -> bool {
+    *on != (current != 0.0)
+}
+
+fn set_value(opts: &mut CardOptions, key: &str, value: String) {
+    if value.trim().is_empty() {
+        opts.values.remove(key);
+    } else {
+        opts.values.insert(key.to_string(), value);
+    }
+}
+
+/// Text position: Style default / Left / Right / Top / Bottom
+fn position_row(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, style_id: &str, opts: &mut CardOptions) {
+    // a finished calculation
+    if let Some((st, side, slot)) = app.position_job.as_ref() {
+        let done = slot.lock().unwrap().take();
+        if let Some(r) = done {
+            let (st, side) = (st.clone(), side.clone());
+            app.position_job = None;
+            match r {
+                Ok(o) if st == style_id => {
+                    *opts = o;
+                }
+                Ok(_) => {}
+                Err(e) => app.toast(format!("Couldn't move the writing to the {side}: {e}"), false),
+            }
+        }
+    }
+    let current = opts.values.get("ftc_position").cloned().unwrap_or_default();
+    let working = app.position_job.as_ref().map(|j| j.0 == style_id).unwrap_or(false);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Text position").size(13.0).color(SOFT));
+        ui.add_space(6.0);
+        egui::Frame::none().fill(FIELD).stroke(Stroke::new(1.0_f32, BORDER)).rounding(9.0).inner_margin(3.0).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                for (v, label) in super::position::SIDES {
+                    let on = current == v;
+                    let b = egui::Button::new(RichText::new(label).size(12.5).color(if on { ON_ACCENT } else { TEXT }))
+                        .fill(if on { ACCENT } else { Color32::TRANSPARENT })
+                        .rounding(7.0);
+                    if ui.add_enabled(!working, b).clicked() && !on {
+                        let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
+                        let (s, st, o, side) = (app.settings.clone(), style_id.to_string(), opts.clone(), v.to_string());
+                        let ep = preview_episode(app);
+                        let sl = slot.clone();
+                        let ctx2 = ctx.clone();
+                        std::thread::spawn(move || {
+                            let r = super::position::place(&s, &st, &o, ep.as_ref().map(|(a, b)| (a, b)), &side, "position");
+                            *sl.lock().unwrap() = Some(r);
+                            ctx2.request_repaint();
+                        });
+                        app.position_job = Some((style_id.to_string(), v.to_string(), slot));
+                    }
+                }
+            });
+        });
+        if working {
+            ui.spinner();
+        }
+    });
+    if working {
+        ui.label(RichText::new("Finding the writing and moving it…").size(12.0).color(MUTED));
+    } else if !current.is_empty() {
+        ui.label(RichText::new("The writing and the boxes with it are moved; shadows and glows go with them.").size(12.0).color(MUTED));
+    }
 }

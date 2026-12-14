@@ -1344,9 +1344,21 @@ pub fn draw_all(
     block: bool,
     ep: Option<(&crate::library::Series, &crate::library::Episode)>,
 ) -> Result<Shots, String> {
+    draw_all_as("editor", s, style, opts, block, ep)
+}
+
+/// The same, with its own file names (so two can run at once)
+pub fn draw_all_as(
+    tag: &str,
+    s: &crate::settings::Settings,
+    style: &str,
+    opts: &CardOptions,
+    block: bool,
+    ep: Option<(&crate::library::Series, &crate::library::Episode)>,
+) -> Result<Shots, String> {
     let dir = crate::paths::temp_dir();
     let size = format!("{W}x{H}");
-    let file = |n: &str| dir.join(format!("editor-{n}.png"));
+    let file = |n: &str| dir.join(format!("{tag}-{n}.png"));
     let info = engine::preview_at(s, style, opts, ep, &file("card"), &size)?;
     let shapes = if block { 0 } else { info.shapes.min(MAX_SHAPES) };
     // the text pieces to look for: the title (or each of its lines), the season and episode

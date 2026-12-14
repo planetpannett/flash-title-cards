@@ -13,19 +13,23 @@ const INTER_SB: &str = "flash2/Inter-SemiBold.otf";
 const INTER_L: &str = "flash2/Inter-Light.otf";
 const CRIMSON: &str = "flash2/CrimsonText-Regular.ttf";
 
-/// A see-through black fade over the picture from one side ("south", "north", "west", "east")
-fn fade(side: &str, strength: f64) -> Cmds {
+/// The same in a colour (#RRGGBB)
+pub(super) fn fade_c(side: &str, strength: f64, colour: &str) -> Cmds {
     let a = (strength.clamp(0.0, 1.0) * 255.0).round() as u8;
     if a == 0 {
         return vec![];
     }
+    let hex = {
+        let h = colour.trim().trim_start_matches('#');
+        if h.len() >= 6 && h[..6].chars().all(|c| c.is_ascii_hexdigit()) { h[..6].to_uppercase() } else { "000000".into() }
+    };
     let (size, rotate) = match side {
         "north" => ("3200x1800", "-rotate 180"),
         "west" => ("1800x3200", "-rotate 90"),
         "east" => ("1800x3200", "-rotate -90"),
         _ => ("3200x1800", ""),
     };
-    let mut c = cmds!["(", format!("-size {size}"), format!("gradient:\"#00000000\"-\"#000000{a:02x}\"")];
+    let mut c = cmds!["(", format!("-size {size}"), format!("gradient:\"#{hex}00\"-\"#{hex}{a:02x}\"")];
     if !rotate.is_empty() {
         c.push(rotate.to_string());
     }
@@ -34,7 +38,7 @@ fn fade(side: &str, strength: f64) -> Cmds {
 }
 
 /// Settings for a line of text in one of the bundled fonts
-fn small(c: &Common, font: &str, size: f64, kerning: f64, fill: &str) -> Cmds {
+pub(super) fn small(c: &Common, font: &str, size: f64, kerning: f64, fill: &str) -> Cmds {
     cmds![
         format!("-font {}", c.font(font)),
         format!("-pointsize {}", f(size)),
@@ -45,13 +49,44 @@ fn small(c: &Common, font: &str, size: f64, kerning: f64, fill: &str) -> Cmds {
     ]
 }
 
-fn at(gravity: &str, x: i64, y: i64, text: &str) -> Cmds {
+pub(super) fn at(gravity: &str, x: i64, y: i64, text: &str) -> Cmds {
     cmds![format!("-gravity {gravity}"), format!("-annotate {x:+}{y:+} \"{text}\"")]
 }
 
 /// The side a style is on: "left" or "right" (anything else is left)
-fn right(s: &str) -> bool {
+pub(super) fn right(s: &str) -> bool {
     s.trim().eq_ignore_ascii_case("right")
+}
+
+/// The fade every style here has: how strong (0 = off) and its colour
+pub(super) struct Fx {
+    fade: Option<f64>,
+    pub(super) colour: String,
+    /// which side the fade comes from, if not the style's own
+    side: Option<String>,
+}
+
+impl Fx {
+    pub(super) fn new(a: &Args) -> Fx {
+        Fx {
+            fade: a.opt_s("fade").and_then(|v| v.trim().parse().ok()),
+            colour: a.s("fade_color", "#000000"),
+            side: a.opt_s("fade_side").map(|s| s.trim().to_lowercase()).and_then(|s| match s.as_str() {
+                "left" | "west" => Some("west".to_string()),
+                "right" | "east" => Some("east".to_string()),
+                "top" | "north" => Some("north".to_string()),
+                "bottom" | "south" => Some("south".to_string()),
+                _ => None,
+            }),
+        }
+    }
+    /// the fade asked for, or the style's own amount
+    pub(super) fn amount(&self, default: f64) -> f64 {
+        self.fade.unwrap_or(default)
+    }
+    pub(super) fn cmds(&self, side: &str, default: f64) -> Cmds {
+        fade_c(self.side.as_deref().unwrap_or(side), self.amount(default), &self.colour)
+    }
 }
 
 // ---------------------------------------------------------------------------------- Spelled Out
@@ -59,6 +94,7 @@ fn right(s: &str) -> bool {
 /// "EPISODE FOUR" as the big line, a small line above it and the title small underneath
 pub struct SpelledOut {
     c: Common,
+    fx: Fx,
     top_text: Option<String>,
     top_color: String,
     show_title: bool,
@@ -68,6 +104,7 @@ pub struct SpelledOut {
 impl SpelledOut {
     pub fn new(a: &Args, env: &Env) -> Self {
         SpelledOut {
+            fx: Fx::new(a),
             c: Common::new(a, env, "#F3EEE3", "flash2/Cardo-Regular.ttf", true),
             top_text: a.opt_s("top_text"),
             top_color: a.s("episode_text_color", "#D8D2C4"),
@@ -80,7 +117,7 @@ impl SpelledOut {
 impl Card for SpelledOut {
     fn create(&self, m: &mut Magick) -> Result<(), String> {
         let c = &self.c;
-        let mut cmd = cmds![c.base(), fade("south", self.fade)];
+        let mut cmd = cmds![c.base(), self.fx.cmds("south", self.fade)];
         // the big line is the episode text (or the title when that's hidden)
         let (big, under) = if c.episode.is_empty() { (c.title.clone(), String::new()) } else { (c.episode.clone(), c.title.clone()) };
         let top = match &self.top_text {
@@ -116,6 +153,7 @@ impl Card for SpelledOut {
 /// A small coloured season and episode line above a big condensed title
 pub struct Kicker {
     c: Common,
+    fx: Fx,
     kicker_color: String,
     side: String,
     fade: f64,
@@ -124,6 +162,7 @@ pub struct Kicker {
 impl Kicker {
     pub fn new(a: &Args, env: &Env) -> Self {
         Kicker {
+            fx: Fx::new(a),
             c: Common::new(a, env, "white", "flash2/Anton-Regular.ttf", true),
             kicker_color: a.s("episode_text_color", "#E0453A"),
             side: a.s("side", "left"),
@@ -137,7 +176,7 @@ impl Card for Kicker {
         let c = &self.c;
         let r = right(&self.side);
         let g = if r { "east" } else { "west" };
-        let mut cmd = cmds![c.base(), fade(if r { "east" } else { "west" }, self.fade)];
+        let mut cmd = cmds![c.base(), self.fx.cmds(if r { "east" } else { "west" }, self.fade)];
         let title_font = c.title_font(250.0, 0.0, -30);
         let th = c.title_height(m, &title_font).max(150.0);
         let ty = 33 + c.font.vertical_shift;
@@ -161,6 +200,7 @@ impl Card for Kicker {
 /// Thin, widely spaced capitals on a dimmed picture
 pub struct WideSpaced {
     c: Common,
+    fx: Fx,
     spacing: f64,
     dim: i64,
     side: String,
@@ -170,6 +210,7 @@ pub struct WideSpaced {
 impl WideSpaced {
     pub fn new(a: &Args, env: &Env) -> Self {
         WideSpaced {
+            fx: Fx::new(a),
             c: Common::new(a, env, "white", "flash2/Inter-ExtraLight.otf", true),
             spacing: a.fl("letter_spacing", 60.0),
             dim: a.i("dim", 30),
@@ -189,7 +230,7 @@ impl Card for WideSpaced {
         if dim > 0 {
             cmd.push(format!("-modulate {},{}", 100 - dim, 100 - dim));
         }
-        cmd.extend(fade(if r { "east" } else { "west" }, 0.7));
+        cmd.extend(self.fx.cmds(if r { "east" } else { "west" }, 0.7));
         let title_font = c.title_font(140.0, self.spacing, 10);
         let th = c.title_height(m, &title_font).max(110.0);
         let ty = 33 + c.font.vertical_shift;
@@ -213,6 +254,7 @@ impl Card for WideSpaced {
 /// A serif title in a top corner, with a short first word ("The", "A") set small beside it
 pub struct MixedSerif {
     c: Common,
+    fx: Fx,
     small_words: Vec<String>,
     corner: String,
     index_color: String,
@@ -221,6 +263,7 @@ pub struct MixedSerif {
 impl MixedSerif {
     pub fn new(a: &Args, env: &Env) -> Self {
         MixedSerif {
+            fx: Fx::new(a),
             c: Common::new(a, env, "#F4EEDF", "flash2/Cardo-Regular.ttf", true),
             small_words: a
                 .s("small_words", "the,a,an,of,and,or,in,on,at,to,for,with")
@@ -239,7 +282,7 @@ impl Card for MixedSerif {
         let c = &self.c;
         let r = !self.corner.trim().eq_ignore_ascii_case("left");
         let g = if r { "northeast" } else { "northwest" };
-        let mut cmd = cmds![c.base(), fade("north", 0.55)];
+        let mut cmd = cmds![c.base(), self.fx.cmds("north", 0.55)];
         let index = c.index("  ·  ");
         let ty = 233 + c.font.vertical_shift;
         if !index.is_empty() {
@@ -294,6 +337,7 @@ impl Card for MixedSerif {
 /// The title typed on a paper strip near the bottom
 pub struct Typewriter {
     c: Common,
+    fx: Fx,
     strip: bool,
     strip_color: String,
     index_color: String,
@@ -302,6 +346,7 @@ pub struct Typewriter {
 impl Typewriter {
     pub fn new(a: &Args, env: &Env) -> Self {
         Typewriter {
+            fx: Fx::new(a),
             c: Common::new(a, env, "#1C1A17", "flash2/texgyrecursor-regular.otf", false),
             strip: a.b("strip", true),
             strip_color: a.s("strip_color", "#F1ECDF"),
@@ -313,7 +358,7 @@ impl Typewriter {
 impl Card for Typewriter {
     fn create(&self, m: &mut Magick) -> Result<(), String> {
         let c = &self.c;
-        let mut cmd = cmds![c.base(), fade("south", 0.6)];
+        let mut cmd = cmds![c.base(), self.fx.cmds("south", 0.6)];
         let title_font = c.title_font(120.0, 0.0, 0);
         let by = 230 + c.font.vertical_shift;
         if !c.title.is_empty() {
@@ -354,6 +399,7 @@ impl Card for Typewriter {
 /// Spaced monospaced capitals stacked on the left, with a small coded line above
 pub struct FieldReport {
     c: Common,
+    fx: Fx,
     tint: String,
     separator: String,
     index_color: String,
@@ -362,6 +408,7 @@ pub struct FieldReport {
 impl FieldReport {
     pub fn new(a: &Args, env: &Env) -> Self {
         FieldReport {
+            fx: Fx::new(a),
             c: Common::new(a, env, "white", "flash2/AnonymousPro-Bold.ttf", true),
             tint: a.s("tint_color", "#1B2A3A"),
             separator: a.s("separator", "  /  "),
@@ -374,7 +421,7 @@ impl Card for FieldReport {
     fn create(&self, m: &mut Magick) -> Result<(), String> {
         let c = &self.c;
         let mut cmd = cmds![c.base(), "-modulate 80,60", format!("-fill {}", hex_color(&self.tint)), "-colorize 18"];
-        cmd.extend(fade("west", 0.8));
+        cmd.extend(self.fx.cmds("west", 0.8));
         let title_font = c.title_font(153.0, 23.0, 17);
         let th = c.title_height(m, &title_font).max(120.0);
         let ty = c.font.vertical_shift;
@@ -398,6 +445,7 @@ impl Card for FieldReport {
 /// A thin frame along the bottom with an outlined title inside it
 pub struct FramedStrip {
     c: Common,
+    fx: Fx,
     frame_color: String,
     frame_fill: String,
     frame_shape: String,
@@ -407,6 +455,7 @@ pub struct FramedStrip {
 impl FramedStrip {
     pub fn new(a: &Args, env: &Env) -> Self {
         FramedStrip {
+            fx: Fx::new(a),
             c: Common::new(a, env, "#F2EEE6", "flash2/Anton-Regular.ttf", true),
             frame_color: a.s("frame_color", "#F2EEE6"),
             frame_fill: a.s("frame_fill", "rgba(0,0,0,0.4)"),
@@ -419,7 +468,7 @@ impl FramedStrip {
 impl Card for FramedStrip {
     fn create(&self, m: &mut Magick) -> Result<(), String> {
         let c = &self.c;
-        let mut cmd = cmds![c.base(), fade("south", 0.7)];
+        let mut cmd = cmds![c.base(), self.fx.cmds("south", 0.7)];
         let title_font = c.title_font(160.0, 7.0, -10);
         let (w, h) = c.text_box(m, &title_font, if c.title.is_empty() { " " } else { &c.title });
         let h = h.max(120.0);
@@ -466,6 +515,7 @@ impl Card for FramedStrip {
 /// Bold condensed italic with a thick dark outline, centred low
 pub struct SpeedItalic {
     c: Common,
+    fx: Fx,
     outline_color: String,
     outline_width: f64,
 }
@@ -473,6 +523,7 @@ pub struct SpeedItalic {
 impl SpeedItalic {
     pub fn new(a: &Args, env: &Env) -> Self {
         SpeedItalic {
+            fx: Fx::new(a),
             c: Common::new(a, env, "white", "flash2/texgyreheroscn-bolditalic.otf", true),
             outline_color: a.s("outline_color", "#0B1D3A"),
             outline_width: a.fl("outline_width", 1.0),
@@ -483,7 +534,7 @@ impl SpeedItalic {
 impl Card for SpeedItalic {
     fn create(&self, m: &mut Magick) -> Result<(), String> {
         let c = &self.c;
-        let mut cmd = cmds![c.base(), fade("south", 0.5)];
+        let mut cmd = cmds![c.base(), self.fx.cmds("south", 0.5)];
         let ty = 250 + c.font.vertical_shift;
         let ow = 23.0 * self.outline_width * c.font.stroke_width;
         if !c.title.is_empty() {
@@ -512,6 +563,7 @@ impl Card for SpeedItalic {
 /// A handwritten title in square brackets over two lines, the second pushed right
 pub struct Bracketed {
     c: Common,
+    fx: Fx,
     brackets: bool,
     indent: i64,
     index_color: String,
@@ -520,6 +572,7 @@ pub struct Bracketed {
 impl Bracketed {
     pub fn new(a: &Args, env: &Env) -> Self {
         Bracketed {
+            fx: Fx::new(a),
             c: Common::new(a, env, "white", "flash2/ComicRelief-Regular.ttf", true),
             brackets: a.b("brackets", true),
             indent: a.i("indent", 233),
@@ -531,7 +584,7 @@ impl Bracketed {
 impl Card for Bracketed {
     fn create(&self, m: &mut Magick) -> Result<(), String> {
         let c = &self.c;
-        let mut cmd = cmds![c.base(), fade("west", 0.75)];
+        let mut cmd = cmds![c.base(), self.fx.cmds("west", 0.75)];
         let ty = c.font.vertical_shift;
         let index = c.index(" · ");
         if !index.is_empty() {
@@ -568,6 +621,7 @@ impl Card for Bracketed {
 /// season and episode line in the same colour
 pub struct Highlighter {
     c: Common,
+    fx: Fx,
     outline_color: String,
     underline: bool,
 }
@@ -575,6 +629,7 @@ pub struct Highlighter {
 impl Highlighter {
     pub fn new(a: &Args, env: &Env) -> Self {
         Highlighter {
+            fx: Fx::new(a),
             c: Common::new(a, env, "#F7DC2E", "flash2/ArchivoBlack-Regular.ttf", false),
             outline_color: a.s("outline_color", "#111111"),
             underline: a.b("underline", true),
@@ -585,7 +640,7 @@ impl Highlighter {
 impl Card for Highlighter {
     fn create(&self, m: &mut Magick) -> Result<(), String> {
         let c = &self.c;
-        let mut cmd = cmds![c.base(), fade("south", 0.35)];
+        let mut cmd = cmds![c.base(), self.fx.cmds("south", 0.35)];
         let ty = -250 + c.font.vertical_shift;
         let colour = hex_color(&c.font.color);
         let outline = hex_color(&self.outline_color);
@@ -627,6 +682,7 @@ impl Card for Highlighter {
 /// Tall condensed capitals stacked in the middle at the bottom, with a small season line below
 pub struct Stacked {
     c: Common,
+    fx: Fx,
     fade: f64,
     index_color: String,
 }
@@ -634,6 +690,7 @@ pub struct Stacked {
 impl Stacked {
     pub fn new(a: &Args, env: &Env) -> Self {
         Stacked {
+            fx: Fx::new(a),
             c: Common::new(a, env, "white", "flash2/Anton-Regular.ttf", true),
             fade: a.fl("fade", 0.85),
             index_color: a.s("episode_text_color", "#D9D9D9"),
@@ -644,7 +701,7 @@ impl Stacked {
 impl Card for Stacked {
     fn create(&self, m: &mut Magick) -> Result<(), String> {
         let c = &self.c;
-        let mut cmd = cmds![c.base(), fade("south", self.fade)];
+        let mut cmd = cmds![c.base(), self.fx.cmds("south", self.fade)];
         let index = c.index("  •  ");
         let ty = if index.is_empty() { 120 } else { 183 } + c.font.vertical_shift;
         if !c.title.is_empty() {
@@ -666,6 +723,7 @@ impl Card for Stacked {
 /// A rough, worn title stacked in a top corner
 pub struct Distressed {
     c: Common,
+    fx: Fx,
     wear: i64,
     corner: String,
     index_color: String,
@@ -674,6 +732,7 @@ pub struct Distressed {
 impl Distressed {
     pub fn new(a: &Args, env: &Env) -> Self {
         Distressed {
+            fx: Fx::new(a),
             c: Common::new(a, env, "#C8231E", "flash2/Anton-Regular.ttf", true),
             wear: a.i("wear", 20),
             corner: a.s("corner", "right"),
@@ -688,7 +747,7 @@ impl Card for Distressed {
         let r = !self.corner.trim().eq_ignore_ascii_case("left");
         let g = if r { "northeast" } else { "northwest" };
         let mut cmd = cmds![c.base(), "-modulate 75,80"];
-        cmd.extend(fade(if r { "east" } else { "west" }, 0.6));
+        cmd.extend(self.fx.cmds(if r { "east" } else { "west" }, 0.6));
         let ty = 183 + c.font.vertical_shift;
         let index = c.index(" · ");
         if !index.is_empty() {

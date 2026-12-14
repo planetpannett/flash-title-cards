@@ -3,6 +3,7 @@ pub mod images;
 mod designs_ui;
 mod editor_page;
 mod fonts;
+mod position;
 mod psd_ui;
 mod shape_picker;
 mod plex_thumbs;
@@ -85,6 +86,19 @@ pub struct App {
     pub designs_open: bool,
     /// the Import PSD box, when open
     pub psd_dialog: Option<psd_ui::PsdDialog>,
+    /// a Text position being worked out: (style, side, result)
+    /// statuses being worked out in the background
+    pub cache_job: Option<std::sync::mpsc::Receiver<StatusCache>>,
+    /// for waking the window from background work
+    pub ctx: Option<egui::Context>,
+    /// the library needs reading again / is being read / when it was last read
+    pub lib_dirty: bool,
+    pub lib_loading: Option<std::sync::mpsc::Receiver<Library>>,
+    pub last_lib_load: Instant,
+    /// jobs to run one after another
+    pub queue: crate::queue::Queue,
+    pub queue_open: bool,
+    pub position_job: Option<(String, String, std::sync::Arc<std::sync::Mutex<Option<Result<crate::pipeline::CardOptions, String>>>>)>,
     // Settings page
     pub plex_sections: Vec<String>,
     pub pending_sections: Option<Arc<Mutex<Option<Vec<String>>>>>,
@@ -92,6 +106,39 @@ pub struct App {
     pub magick_version: Arc<Mutex<Option<String>>>,
     // Updates
     pub update: Arc<Mutex<update::State>>,
+}
+
+/// Every card's status and each series' counts
+fn work_out_statuses(settings: &Settings, lib: &Library, stamp: u64) -> StatusCache {
+    let mut c = StatusCache { stamp, at: Some(Instant::now()), ..Default::default() };
+    for series in &lib.series {
+        let cfg = lib.config_for(&series.key);
+        let started = cfg.style.is_some();
+        let mut n = SeriesCounts { total: series.episodes.len(), ..Default::default() };
+        for ep in &series.episodes {
+            let st = crate::engine::status(settings, lib, series, ep);
+            match st {
+                Status::Created => {
+                    n.made += 1;
+                    n.unuploaded += 1;
+                }
+                Status::Uploaded => n.made += 1,
+                Status::Outdated => {
+                    n.made += 1;
+                    n.old += 1;
+                }
+                Status::Missing => n.missing += 1,
+                Status::Waiting => n.waiting += 1,
+            }
+            c.eps.insert(ep.key.clone(), st);
+        }
+        // Continue: a series with a remembered style, or with cards made before
+        if started || series.episodes.iter().any(|e| lib.cards.contains_key(&e.key)) {
+            n.new = n.missing;
+        }
+        c.series.insert(series.key.clone(), n);
+    }
+    c
 }
 
 /// Card statuses and series counts, worked out once
@@ -154,10 +201,53 @@ pub struct PreviewState {
     pub error: Option<String>,
 }
 
+/// Remake one card with its writing on a side ("" = as the series has it), and keep that side
+/// for the episode
+pub fn redo_on_side(s: &Settings, series_key: &str, ep_key: &str, side: &str) -> Result<(), String> {
+    let lib = Library::load();
+    let series = lib.find(series_key).cloned().ok_or("series not found")?;
+    let ep = series.episodes.iter().find(|e| e.key == ep_key).cloned().ok_or("episode not found")?;
+    let cfg = lib.config_for(series_key);
+    let (style, base) = crate::engine::style_and_options(s, &cfg);
+    let over = if side.is_empty() {
+        None
+    } else {
+        let placed = position::place(s, &style, &base, Some((&series, &ep)), side, "redo")?;
+        let mut o = crate::pipeline::CardOptions::default();
+        for (k, v) in &placed.values {
+            if k.starts_with("ftc_") || k == "fade_side" {
+                o.values.insert(k.clone(), v.clone());
+            }
+        }
+        // series moves the side replaced are switched off for this episode
+        for k in base.values.keys() {
+            if k.starts_with("ftc_") && (k.ends_with("_x") || k.ends_with("_y")) && !o.values.contains_key(k) {
+                o.values.insert(k.clone(), "0".into());
+            }
+        }
+        Some(o)
+    };
+    Library::update(|l| {
+        let c = l.config.entry(series_key.to_string()).or_default();
+        match &over {
+            Some(o) => {
+                c.episode_options.insert(ep_key.to_string(), o.clone());
+            }
+            None => {
+                c.episode_options.remove(ep_key);
+            }
+        }
+    })?;
+    let was_uploaded = lib.cards.get(ep_key).map(|c| c.uploaded).unwrap_or(false);
+    crate::engine::make_episode(s, &series, &ep, was_uploaded || s.upload_straight_away)?;
+    Ok(())
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> App {
         setup(&cc.egui_ctx);
-        let settings = Settings::load();
+        let mut settings = Settings::load();
+        let retired = crate::engine::retire_snapshot(&mut settings);
         let lib_filter = settings.library_filter.clone();
         let cards_filter = settings.cards_filter.clone();
         let lib = Library::load();
@@ -188,7 +278,7 @@ impl App {
         let selected = lib.series.first().map(|s| s.key.clone());
         let mut style_opts = HashMap::new();
         style_opts.insert(settings.default_style.clone(), settings.options_for_style(&settings.default_style));
-        let app = App {
+        let mut app = App {
             draft: settings.clone(),
             style_sel: settings.default_style.clone(),
             settings,
@@ -228,6 +318,14 @@ impl App {
             copy_dialog: None,
             designs_open: false,
             psd_dialog: None,
+            position_job: None,
+            queue: crate::queue::Queue::load(),
+            cache_job: None,
+            ctx: Some(cc.egui_ctx.clone()),
+            lib_dirty: false,
+            lib_loading: None,
+            last_lib_load: Instant::now(),
+            queue_open: false,
             plex_sections: Vec::new(),
             pending_sections: None,
             tests: Arc::new(Mutex::new(HashMap::new())),
@@ -240,6 +338,11 @@ impl App {
         }
         app.sync_background();
         app.read_magick_version();
+        if !retired.is_empty() {
+            app.set_lib(Library::load());
+            let names = if retired.len() > 3 { format!("{} and {} more", retired[..3].join(", "), retired.len() - 3) } else { retired.join(", ") };
+            app.toast(format!("Snapshot has been taken out – {names} now use Corner Title"), true);
+        }
         app
     }
 
@@ -290,35 +393,43 @@ impl App {
         if age.map(|a| a < Duration::from_millis(1500)).unwrap_or(false) && !self.cache.series.is_empty() {
             return;
         }
-        let mut c = StatusCache { stamp, at: Some(Instant::now()), ..Default::default() };
-        for series in &self.lib.series {
-            let cfg = self.lib.config_for(&series.key);
-            let started = cfg.style.is_some();
-            let mut n = SeriesCounts { total: series.episodes.len(), ..Default::default() };
-            for ep in &series.episodes {
-                let st = crate::engine::status(&self.settings, &self.lib, series, ep);
-                match st {
-                    Status::Created => {
-                        n.made += 1;
-                        n.unuploaded += 1;
-                    }
-                    Status::Uploaded => n.made += 1,
-                    Status::Outdated => {
-                        n.made += 1;
-                        n.old += 1;
-                    }
-                    Status::Missing => n.missing += 1,
-                    Status::Waiting => n.waiting += 1,
+        // worked out off the window's thread (it looks at every card file); the old numbers are
+        // shown until it's done
+        if let Some(rx) = &self.cache_job {
+            match rx.try_recv() {
+                Ok(c) => {
+                    self.cache = c;
+                    self.cache_job = None;
                 }
-                c.eps.insert(ep.key.clone(), st);
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(_) => self.cache_job = None,
             }
-            // Continue: a series with a remembered style, or with cards made before
-            if started || series.episodes.iter().any(|e| self.lib.cards.contains_key(&e.key)) {
-                n.new = n.missing;
+            if self.cache.stamp == stamp {
+                return;
             }
-            c.series.insert(series.key.clone(), n);
         }
-        self.cache = c;
+        let (settings, lib) = (self.settings.clone(), self.lib.clone());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = self.ctx.clone();
+        // the first time, the window waits for it (there's nothing to show yet)
+        let first = self.cache.series.is_empty();
+        let work = move || {
+            let c = work_out_statuses(&settings, &lib, stamp);
+            let _ = tx.send(c);
+            if let Some(ctx) = ctx {
+                ctx.request_repaint();
+            }
+        };
+        if first {
+            work();
+            if let Ok(c) = rx.try_recv() {
+                self.cache = c;
+            }
+        } else {
+            self.cache.at = Some(Instant::now());
+            std::thread::spawn(work);
+            self.cache_job = Some(rx);
+        }
     }
 
     /// A card's status, as last worked out
@@ -353,6 +464,38 @@ impl App {
 
     pub fn toast(&mut self, text: impl Into<String>, ok: bool) {
         self.toast = Some((text.into(), ok, Instant::now()));
+    }
+
+    /// Add a job to the queue (it starts straight away when nothing else is running)
+    pub fn queue_job(&mut self, ctx: &egui::Context, title: &str, what: &str, job: crate::queue::Job) {
+        self.queue.add(title, what, job);
+        if self.busy() || self.queue.paused {
+            let n = self.queue.waiting.len();
+            self.toast(format!("Added to the queue – {n} waiting"), true);
+        }
+        self.run_queue(ctx);
+    }
+
+    /// Start the next queued job when nothing is running
+    fn run_queue(&mut self, ctx: &egui::Context) {
+        if self.busy() {
+            return;
+        }
+        if let Some(it) = self.queue.running.take() {
+            let last = self.progress.lock().ok().and_then(|g| g.log.front().cloned()).unwrap_or_default();
+            self.queue.done.insert(0, (it, last));
+            self.queue.done.truncate(30);
+        }
+        if engine::busy_elsewhere() {
+            return;
+        }
+        if let Some(it) = self.queue.take_next() {
+            let job = it.job.clone();
+            self.queue.running = Some(it);
+            self.start(ctx, move |s, p, c| crate::queue::run(s, &job, p, c));
+        } else if !self.queue.waiting.is_empty() && !self.queue.paused {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
     }
 
     pub fn busy(&self) -> bool {
@@ -426,11 +569,37 @@ impl App {
         }
         let gen = self.progress.lock().map(|g| g.generation).unwrap_or(0)
             + self.outside.as_ref().map(|o| o.generation).unwrap_or(0);
+        // the library is read again off the window's thread, at most every 1.5 seconds while
+        // cards are being made, so the window never waits for it
         if gen != self.seen_generation || self.reload_lib.swap(false, std::sync::atomic::Ordering::SeqCst) {
             self.seen_generation = gen;
-            self.set_lib(Library::load());
-            if self.selected.as_ref().map(|k| self.lib.find(k).is_none()).unwrap_or(true) {
-                self.selected = self.lib.series.first().map(|s| s.key.clone());
+            self.lib_dirty = true;
+        }
+        if let Some(rx) = &self.lib_loading {
+            if let Ok(lib) = rx.try_recv() {
+                self.lib_loading = None;
+                self.set_lib(lib);
+                if self.selected.as_ref().map(|k| self.lib.find(k).is_none()).unwrap_or(true) {
+                    self.selected = self.lib.series.first().map(|s| s.key.clone());
+                }
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(100));
+            }
+        }
+        if self.lib_dirty && self.lib_loading.is_none() {
+            let wait = if self.busy() { Duration::from_millis(1500) } else { Duration::from_millis(0) };
+            if self.last_lib_load.elapsed() >= wait {
+                self.lib_dirty = false;
+                self.last_lib_load = Instant::now();
+                let (tx, rx) = std::sync::mpsc::channel();
+                let ctx = ctx.clone();
+                std::thread::spawn(move || {
+                    let _ = tx.send(Library::load());
+                    ctx.request_repaint();
+                });
+                self.lib_loading = Some(rx);
+            } else {
+                ctx.request_repaint_after(wait.saturating_sub(self.last_lib_load.elapsed()));
             }
         }
         if self.busy() {
@@ -721,6 +890,7 @@ impl eframe::App for App {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll(ctx);
+        self.run_queue(ctx);
         self.refresh_cache();
         self.title_bar(ctx);
         self.nav(ctx);

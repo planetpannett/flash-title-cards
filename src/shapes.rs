@@ -4,7 +4,7 @@
 use std::f64::consts::PI;
 
 /// Every shape, in the order the picker shows them
-pub const NAMES: [&str; 20] = [
+pub const NAMES: [&str; 21] = [
     "circle",
     "diamond",
     "square",
@@ -25,6 +25,7 @@ pub const NAMES: [&str; 20] = [
     "speech bubble",
     "witch hat",
     "christmas tree",
+    "flame",
 ];
 
 /// The name as shown ("Witch hat")
@@ -211,6 +212,17 @@ pub fn outline(name: &str) -> Option<Vec<P>> {
             (18.5, 16.0),
             (13.0, 16.0),
         ]),
+        "flame" => from48(curves(
+            (24.0, 46.0),
+            &[
+                ((14.0, 46.0), (7.0, 39.0), (7.0, 30.0)),
+                ((7.0, 21.0), (14.0, 15.0), (17.0, 7.0)),
+                ((20.0, 12.0), (19.0, 17.0), (21.0, 21.0)),
+                ((24.0, 13.0), (29.0, 6.0), (28.0, 1.0)),
+                ((36.0, 8.0), (41.0, 18.0), (41.0, 29.0)),
+                ((41.0, 39.0), (34.0, 46.0), (24.0, 46.0)),
+            ],
+        )),
         _ => return None,
     };
     Some(pts)

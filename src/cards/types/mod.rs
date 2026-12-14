@@ -4,6 +4,7 @@ use super::{Args, Card, Env};
 pub mod anime;
 pub mod flash;
 pub mod flash2;
+pub mod flash3;
 pub mod psd;
 pub mod anime_fade;
 pub mod banner;
@@ -100,6 +101,17 @@ pub fn make(identifier: &str, a: &Args, env: &Env) -> Result<Box<dyn Card>, Stri
         "stacked" => Box::new(flash2::Stacked::new(a, env)),
         "distressed" => Box::new(flash2::Distressed::new(a, env)),
         "imported psd" => Box::new(psd::ImportedPsd::new(a, env)),
+        "ember" => Box::new(flash3::Ember::new(a, env)),
+        "spaced stack" => Box::new(flash3::SpacedStack::new(a, env)),
+        "paper frame" => Box::new(flash3::PaperFrame::new(a, env)),
+        "metallic" => Box::new(flash3::Metallic::new(a, env)),
+        "accent word" => Box::new(flash3::AccentWord::new(a, env)),
+        "sticker" => Box::new(flash3::Sticker::new(a, env)),
+        "worn stamp" => Box::new(flash3::WornStamp::new(a, env)),
+        "slab serif" => Box::new(flash3::SlabSerif::new(a, env)),
+        "simple bold" => Box::new(flash3::SimpleBold::new(a, env)),
+        "circle window" => Box::new(flash3::CircleWindow::new(a, env)),
+        "lowercase hand" => Box::new(flash3::LowercaseHand::new(a, env)),
         other => return Err(format!("unknown card style \"{other}\"")),
     };
     Ok(c)

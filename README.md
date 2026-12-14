@@ -6,10 +6,12 @@ Makes title cards for the episodes on your Plex server and uploads them. A title
 picture Plex shows for each episode. Flash Title Cards is a Windows desktop rebuild of
 [TitleCardMaker](https://github.com/CollinHeist/TitleCardMaker), written in Rust. It has all 34
 of TitleCardMaker's card styles, and the cards come out the same because they're drawn by
-ImageMagick with the same instructions. It also has 21 styles of its own: Cinema, Split Panel,
-Glass Pill, Neon, VHS, Big Number, Corner Title, Logo Magazine, Snapshot, Spelled Out, Kicker,
+ImageMagick with the same instructions. It also has 31 styles of its own: Cinema, Split Panel,
+Glass Pill, Neon, VHS, Big Number, Corner Title, Logo Magazine, Spelled Out, Kicker,
 Wide Spaced, Mixed Serif, Typewriter, Field Report, Framed Strip, Speed Italic, Bracketed,
-Highlighter, Stacked and Distressed – and it can make a design from a Photoshop file.
+Highlighter, Stacked, Distressed, Ember, Spaced Stack, Paper Frame, Metallic, Accent Word,
+Sticker, Worn Stamp, Slab Serif, Simple Bold, Circle Window and Lowercase Hand – and it can
+make a design from a Photoshop file.
 
 <p align="center">
   <img src="docs/screenshots/library.png" alt="Flash Title Cards library with the library filter and a Continue banner for new episodes" width="860">
@@ -33,7 +35,23 @@ Episodes with no card yet show the picture Plex has now.
 * **Continue** – a series remembers the style you gave it. When Plex has new episodes, the
   series shows how many, and **Continue** makes just their cards. **Continue all** does every
   series in the library you're looking at.
-* Fast with big libraries (tested with 950 series).
+* Fast with big libraries (tested with 950 series). The window stays quick while cards are
+  being made: the library and the card statuses are worked out in the background.
+
+### Queue
+
+Right-click a series or a card and choose **Add to queue** – make the missing cards, make
+every card again, one season, or upload everything to Plex. Jobs run one after another while
+you keep working, and the queue is kept if you close the app. **Queue** (bottom right) shows
+what's waiting: move jobs **Sooner** or **Later**, remove them, or pause the queue.
+
+Settings → **Cards made at the same time** is how many cards are drawn side by side; the
+computer's cores are shared between them, and uploads to Plex go on their own so they never
+hold card-making up.
+
+<p align="center">
+  <img src="docs/screenshots/queue.png" alt="The queue window with a job done" width="860">
+</p>
 
 <p align="center">
   <img src="docs/screenshots/menu.png" alt="Right-click menu on a card: the design it uses and the series it's used on, copy and paste the design, saved designs" width="860">
@@ -51,13 +69,28 @@ series it's used on – and:
   different style takes the font, colours, size, shadow and outline across.
 * A series keeps **its own copy** of its design, so editing the style elsewhere never changes
   it, and **Put this series' design back** returns it in one click.
+* **Redo on another side** – makes the card again with its writing (and any boxes with it)
+  on the left, right, top or bottom, just for that episode. **As the series has it** puts it
+  back.
+* **Save this design…** – saves the card's design under a name, ready for **Use a saved
+  design** on other series.
 * **Reset this card** – gets the episode's title from Plex again and makes the card again –
   for a card made while the title was "TBA". **Undo this card** deletes the card and puts back
   the picture Plex had before.
+* **Undo this series** – undoes every card in the series (putting back Plex's own pictures)
+  and forgets its style, so it's back to how it was before.
 * **Get clean pictures and remake cards** – for cards drawn on top of older title cards:
   downloads Plex's own frames again and remakes the series.
 * **Copy and paste the whole style** – the style and all its settings, also as text to keep or
   share.
+
+<p align="center">
+  <img src="docs/screenshots/card-menu.png" alt="Right-click a card: Redo on another side, Add to queue, Save this design" width="860">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/series-menu.png" alt="Right-click a series: Add to queue and Undo this series" width="860">
+</p>
 
 <p align="center">
   <img src="docs/screenshots/designs.png" alt="Copy card design: the title and the season and episode text picked on the card" width="860">
@@ -65,10 +98,20 @@ series it's used on – and:
 
 ### Card styles
 
-All 55 styles, with an example of each. Preview a style on one of your own episodes and
+All 65 styles, each with an example on its own picture so you can tell them apart. Preview a style on one of your own episodes and
 change its font, colours, sizes, season and episode text and the style's own options. Every
 colour has a **colour picker** with a hex box. Then set it as the default, or apply it to some
 of your series.
+
+* **Text position** – every style has **Style default / Left / Right / Top / Bottom**. The
+  writing and the boxes with it are moved together; shadows and glows go with them.
+* **Effects** – anything with a blur, glow, shadow, fade, darkening or tint has a switch to
+  turn it off, a slider and number to make it stronger or weaker, and its colour (for a fade,
+  the fade colour and which side it comes from).
+
+<p align="center">
+  <img src="docs/screenshots/position.png" alt="Text position on the Card styles page, with the writing moved to the left" width="860">
+</p>
 
 * **Fonts** – a drop-down of every font installed in Windows, each shown in its own lettering,
   with a search box. **Choose a file…** is there for fonts that aren't installed. The style
@@ -85,6 +128,10 @@ of your series.
 
 <p align="center">
   <img src="docs/screenshots/shapes.png" alt="The shape picker on the Shape style" width="860">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/examples.png" alt="Card styles page: each style's example on its own picture" width="860">
 </p>
 
 <p align="center">
@@ -151,12 +198,12 @@ Press **Move text…** on a style to open it.
   <img src="docs/screenshots/settings.png" alt="Settings for Plex, Sonarr, episode pictures, cards, automation and the image engine" width="860">
 </p>
 
-## All 55 styles
+## All 65 styles
 
-TitleCardMaker's 34 and Flash Title Cards' own 21, each drawn from the same sample photo:
+TitleCardMaker's 34 and Flash Title Cards' own 31, each on its own picture:
 
 <p align="center">
-  <img src="docs/screenshots/styles-grid.jpg" alt="Every card style drawn from one sample photo" width="900">
+  <img src="docs/screenshots/styles-grid.jpg" alt="Every card style" width="900">
 </p>
 
 ## Download
@@ -195,7 +242,7 @@ does the same for title line splitting.
 
 | Folder | What's in it |
 | --- | --- |
-| `src/cards/` | The 34 card styles ported from TitleCardMaker's `app/cards`, and Flash Title Cards' own 9 in `types/flash.rs` |
+| `src/cards/` | The 34 card styles ported from TitleCardMaker's `app/cards`, and Flash Title Cards' own 31 in `types/flash.rs`, `flash2.rs` and `flash3.rs` |
 | `src/pipeline.rs` | Turns an episode and its style options into a card (title splitting, text formats, case) |
 | `src/magick.rs` | Runs ImageMagick and measures text |
 | `src/clients/` | Plex, Sonarr and TMDB |

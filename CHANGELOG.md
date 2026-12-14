@@ -1,3 +1,24 @@
+## Flash Title Cards 1.5.0
+
+ - 11 new styles: Ember, Spaced Stack, Paper Frame, Metallic, Accent Word, Sticker, Worn Stamp,
+   Slab Serif, Simple Bold, Circle Window and Lowercase Hand (65 in all)
+ - Every style's example is on its own picture, and all of them now show on the Card styles
+   page (the newer ones were grey boxes)
+ - Text position on every style: Style default, Left, Right, Top or Bottom. The writing and the
+   boxes with it move together
+ - Effects: blur, glow, shadow, fade, darkening and tint can be switched off or made stronger
+   or weaker, with their colour (fades: the colour and the side)
+ - Queue: add jobs from the series and card menus (missing cards, every card again, a season,
+   upload all); reorder, remove or pause them. It's kept if you close the app
+ - Right-click a card: Redo on another side (left, right, top or bottom, for that episode) and
+   Save this design…
+ - Right-click a series: Undo this series – undoes every card and forgets its style
+ - Cards made at the same time now share the computer's cores between them, and uploads to
+   Plex go on their own; ImageMagick runs at lower priority
+ - The window stays quick while cards are made: the library and card statuses are worked out
+   in the background
+ - Snapshot is gone; series that used it now use Corner Title
+
 ## Flash Title Cards 1.4.0
 
  - 12 new styles: Spelled Out, Kicker, Wide Spaced, Mixed Serif, Typewriter, Field Report,

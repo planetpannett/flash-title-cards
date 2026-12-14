@@ -905,16 +905,26 @@ impl Magick {
     }
 }
 
+/// How many threads each ImageMagick may use (0 = its own choice); set while cards are being
+/// made side by side
+pub static THREADS_EACH: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 fn run_process(args: &[String], timeout: Duration, workdir: Option<&Path>) -> (Vec<u8>, Vec<u8>) {
     let mut cmd = Command::new(&args[0]);
     if let Some(w) = workdir {
         cmd.current_dir(w);
     }
     cmd.args(&args[1..]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    // several cards are made at once: each ImageMagick gets its share of the processor, at a
+    // lower priority than the window, so the app stays smooth
+    let threads = THREADS_EACH.load(std::sync::atomic::Ordering::Relaxed);
+    if threads > 0 {
+        cmd.env("MAGICK_THREAD_LIMIT", threads.to_string());
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        cmd.creation_flags(0x0800_0000 | 0x0000_4000); // CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
     }
     let mut child = match cmd.spawn() {
         Ok(c) => c,

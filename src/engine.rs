@@ -53,7 +53,7 @@ fn update(p: &Shared, f: impl FnOnce(&mut Progress)) {
     }
 }
 
-fn log(p: &Shared, line: String) {
+pub fn log(p: &Shared, line: String) {
     update(p, |g| {
         let stamp = chrono::Local::now().format("%H:%M").to_string();
         g.log.push_front(format!("{stamp}  {line}"));
@@ -130,8 +130,8 @@ pub fn adopt_found_cards(s: &Settings) -> Result<usize, String> {
     let mut found = Vec::new();
     for series in &lib.series {
         let cfg = lib.config_for(&series.key);
-        let (style, opts) = style_and_options(s, &cfg);
         for ep in &series.episodes {
+            let (style, opts) = options_for(s, &cfg, &ep.key);
             if lib.cards.contains_key(&ep.key) {
                 continue;
             }
@@ -173,7 +173,50 @@ pub fn adopt_found_cards(s: &Settings) -> Result<usize, String> {
 
 pub fn style_and_options(s: &Settings, cfg: &SeriesConfig) -> (String, CardOptions) {
     let style = cfg.style.clone().filter(|x| pipeline::style(x).is_some()).unwrap_or_else(|| s.default_style.clone());
+    // Snapshot was taken out: its series use Corner Title
+    if style == "snapshot" {
+        return ("corner title".into(), s.options_for_style("corner title"));
+    }
     let opts = cfg.options.clone().unwrap_or_else(|| s.options_for_style(&style));
+    (style, opts)
+}
+
+/// Snapshot was taken out of the styles: series that used it (and the default, if it was)
+/// move to Corner Title. Returns the names of the series moved.
+pub fn retire_snapshot(s: &mut Settings) -> Vec<String> {
+    let lib = Library::load();
+    let moved: Vec<String> = lib
+        .series
+        .iter()
+        .filter(|sr| lib.config.get(&sr.key).and_then(|c| c.style.as_deref()) == Some("snapshot"))
+        .map(|sr| sr.title.clone())
+        .collect();
+    if !moved.is_empty() {
+        let _ = Library::update(|l| {
+            for c in l.config.values_mut() {
+                if c.style.as_deref() == Some("snapshot") {
+                    c.style = Some("corner title".into());
+                    c.options = None;
+                }
+            }
+        });
+    }
+    if s.default_style == "snapshot" {
+        s.default_style = "corner title".into();
+        let _ = s.save();
+    }
+    moved
+}
+
+/// The style and options for one episode: the series' own, with anything set for just that
+/// episode (Redo on another side) on top
+pub fn options_for(s: &Settings, cfg: &SeriesConfig, ep_key: &str) -> (String, CardOptions) {
+    let (style, mut opts) = style_and_options(s, cfg);
+    if let Some(extra) = cfg.episode_options.get(ep_key) {
+        for (k, v) in &extra.values {
+            opts.values.insert(k.clone(), v.clone());
+        }
+    }
     (style, opts)
 }
 
@@ -378,7 +421,7 @@ pub fn render(
 pub fn make_episode(s: &Settings, series: &Series, ep: &Episode, upload: bool) -> Result<bool, String> {
     let lib = Library::load();
     let cfg = lib.config_for(&series.key);
-    let (style_id, opts) = style_and_options(s, &cfg);
+    let (style_id, opts) = options_for(s, &cfg, &ep.key);
     let previous = lib.cards.get(&ep.key).cloned();
     let style = pipeline::style(&style_id).ok_or("unknown style")?;
     let source = if style.uses_source_images {
@@ -458,6 +501,43 @@ pub fn undo_episode(s: &Settings, ep_key: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Undo a whole series: every card taken off (Plex's own pictures put back where they were
+/// uploaded) and the style it was given forgotten, so it's as it was before. Returns how many
+/// cards were undone.
+pub fn undo_series(s: &Settings, series_key: &str, p: &Shared, cancel: &AtomicBool) -> Result<usize, String> {
+    let lib = Library::load();
+    let series = lib.find(series_key).cloned().ok_or("series not found")?;
+    let keys: Vec<String> = series.episodes.iter().filter(|e| lib.cards.contains_key(&e.key)).map(|e| e.key.clone()).collect();
+    update(p, |g| {
+        g.running = true;
+        g.label = "Undoing cards".into();
+        g.done = 0;
+        g.total = keys.len();
+    });
+    let mut n = 0;
+    for k in &keys {
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        match undo_episode(s, k) {
+            Ok(()) => n += 1,
+            Err(e) => log(p, format!("{}: {e}", series.title)),
+        }
+        update(p, |g| {
+            g.done += 1;
+            g.generation += 1;
+        });
+    }
+    Library::update(|l| {
+        if let Some(c) = l.config.get_mut(series_key) {
+            let disabled = c.disabled;
+            *c = Default::default();
+            c.disabled = disabled;
+        }
+    })?;
+    Ok(n)
+}
+
 pub fn upload_episode(s: &Settings, ep_key: &str) -> Result<(), String> {
     let lib = Library::load();
     let rec = lib.cards.get(ep_key).cloned().ok_or("no card made yet")?;
@@ -505,7 +585,7 @@ pub fn status(s: &Settings, lib: &Library, series: &Series, ep: &Episode) -> Sta
         return if rec.uploaded { Status::Uploaded } else { Status::Missing };
     }
     let cfg = lib.config_for(&series.key);
-    let (style, opts) = style_and_options(s, &cfg);
+    let (style, opts) = options_for(s, &cfg, &ep.key);
     if rec.fingerprint != fingerprint(s, &style, &opts, ep) || rec.look != look_for(s, ep) {
         return Status::Outdated;
     }
@@ -590,11 +670,39 @@ pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &At
         log(p, "Nothing to do – every card is up to date".into());
     }
     let queue = Arc::new(Mutex::new(work.into_iter().collect::<VecDeque<_>>()));
+    // the number in Settings is how many cards are made side by side; uploads to Plex go one
+    // at a time on their own, so they never hold card-making up
     let workers = s.parallel_cards.clamp(1, 16);
+    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    crate::magick::THREADS_EACH.store((cores / workers).max(1), Ordering::Relaxed);
     let upload_only = matches!(what, What::Upload);
+    let upload_after = !upload_only && s.upload_straight_away && s.plex_ready();
+    let (up_tx, up_rx) = std::sync::mpsc::channel::<(String, String)>();
     std::thread::scope(|sc| {
+        // the uploader
+        sc.spawn(move || {
+            for (key, name) in up_rx {
+                if cancel.load(Ordering::Relaxed) {
+                    break;
+                }
+                match upload_episode(s, &key) {
+                    Ok(()) => {
+                        update(p, |g| {
+                            g.uploaded += 1;
+                            g.generation += 1;
+                        });
+                        log(p, format!("Uploaded {name}"));
+                    }
+                    Err(e) => {
+                        update(p, |g| g.failed += 1);
+                        log(p, format!("{name}: couldn't upload ({e})"));
+                    }
+                }
+            }
+        });
         for _ in 0..workers {
             let queue = queue.clone();
+            let up_tx = up_tx.clone();
             sc.spawn(move || loop {
                 if cancel.load(Ordering::Relaxed) {
                     break;
@@ -604,19 +712,22 @@ pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &At
                 let result = if upload_only {
                     upload_episode(s, &ep.key).map(|_| true)
                 } else {
-                    make_episode(s, &series, &ep, s.upload_straight_away)
+                    make_episode(s, &series, &ep, false)
                 };
                 match result {
                     Ok(up) => {
                         update(p, |g| {
-                            if !upload_only {
+                            if upload_only {
+                                g.uploaded += 1;
+                            } else {
                                 g.made += 1;
                             }
-                            if up {
-                                g.uploaded += 1;
-                            }
                         });
-                        log(p, format!("{} {name}", if upload_only { "Uploaded" } else if up { "Made and uploaded" } else { "Made" }));
+                        let _ = up;
+                        log(p, format!("{} {name}", if upload_only { "Uploaded" } else { "Made" }));
+                        if upload_after {
+                            let _ = up_tx.send((ep.key.clone(), name.clone()));
+                        }
                     }
                     Err(e) => {
                         update(p, |g| g.failed += 1);
@@ -629,7 +740,9 @@ pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &At
                 });
             });
         }
+        drop(up_tx);
     });
+    crate::magick::THREADS_EACH.store(0, Ordering::Relaxed);
     let summary = {
         let g = p.lock().map(|g| g.clone()).unwrap_or_default();
         if cancel.load(Ordering::Relaxed) {

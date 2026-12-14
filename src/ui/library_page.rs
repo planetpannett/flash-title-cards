@@ -54,6 +54,45 @@ pub fn paste_style(app: &mut App, series_key: &str, clip: super::StyleClip) {
 fn style_menu(app: &mut App, ui: &mut egui::Ui, series_key: &str) {
     let busy = app.busy();
     let ctx = ui.ctx().clone();
+    let title = app.lib.find(series_key).map(|s| s.title.clone()).unwrap_or_default();
+    let seasons: Vec<i64> = {
+        let mut v: Vec<i64> = app.lib.find(series_key).map(|s| s.episodes.iter().map(|e| e.season).collect()).unwrap_or_default();
+        v.sort();
+        v.dedup();
+        v
+    };
+    ui.menu_button("Add to queue", |ui| {
+        ui.set_min_width(230.0);
+        let k = series_key.to_string();
+        if ui.button("Make missing cards").clicked() {
+            app.queue_job(&ctx, &title, "Make missing cards", crate::queue::Job::Make { series: k.clone(), season: None, episodes: vec![], remake: false });
+            ui.close_menu();
+        }
+        if ui.button("Make every card again").clicked() {
+            app.queue_job(&ctx, &title, "Make every card again", crate::queue::Job::Make { series: k.clone(), season: None, episodes: vec![], remake: true });
+            ui.close_menu();
+        }
+        for n in &seasons {
+            if ui.button(format!("Make every card in Season {n} again")).clicked() {
+                app.queue_job(&ctx, &format!("{title} · Season {n}"), "Make every card again", crate::queue::Job::Make { series: k.clone(), season: Some(*n), episodes: vec![], remake: true });
+                ui.close_menu();
+            }
+        }
+        if ui.add_enabled(app.settings.plex_ready(), egui::Button::new("Upload all to Plex")).clicked() {
+            app.queue_job(&ctx, &title, "Upload all to Plex", crate::queue::Job::Upload { series: k.clone() });
+            ui.close_menu();
+        }
+    });
+    let made = app.lib.find(series_key).map(|s| s.episodes.iter().filter(|e| app.lib.cards.contains_key(&e.key)).count()).unwrap_or(0);
+    if ui
+        .add_enabled(made > 0 || app.lib.config.contains_key(series_key), egui::Button::new(RichText::new("Undo this series").color(BAD)))
+        .on_hover_text("Takes every card of this series off (Plex's own pictures go back) and forgets the style it was given")
+        .clicked()
+    {
+        app.queue_job(&ctx, &title, &format!("Undo this series ({made} cards)"), crate::queue::Job::UndoSeries { series: series_key.to_string() });
+        ui.close_menu();
+    }
+    ui.separator();
     if ui
         .add_enabled(!busy, egui::Button::new("Get clean pictures and remake cards"))
         .on_hover_text("For cards drawn on top of older title cards: downloads Plex's own frames (or TMDB stills) again and makes every card of this series again")
@@ -185,6 +224,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .show(ctx, |ui| main(app, ctx, ui));
     series_dialog(app, ctx);
     log_window(app, ctx);
+    queue_window(app, ctx);
     paste_text_dialog(app, ctx);
     super::designs_ui::copy_dialog(app, ctx);
 }
@@ -610,6 +650,24 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
             app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::Episodes(k, vec![e]), What::Remake, p, c));
             ui.close_menu();
         }
+        let ep_name = format!("{} S{:02}E{:02}", series.title, ep.season, ep.episode);
+        let own_side = app.lib.config_for(&key).episode_options.get(&ep_key).and_then(|o| o.values.get("ftc_position").cloned()).unwrap_or_default();
+        ui.menu_button("Redo on another side", |ui| {
+            ui.set_min_width(200.0);
+            for (v, label) in super::position::SIDES {
+                let label = if v.is_empty() { "As the series has it".to_string() } else { label.to_string() };
+                let on = own_side == v;
+                if ui.add(egui::SelectableLabel::new(on, label.clone())).clicked() {
+                    let what = if v.is_empty() { "Redo as the series has it".to_string() } else { format!("Redo on the {}", v) };
+                    app.queue_job(ctx, &ep_name, &what, crate::queue::Job::Redo { series: key.clone(), episode: ep_key.clone(), side: v.to_string() });
+                    ui.close_menu();
+                }
+            }
+        });
+        if ui.button("Add to queue").on_hover_text("Make this card again when the queue gets to it").clicked() {
+            app.queue_job(ctx, &ep_name, "Make this card again", crate::queue::Job::Make { series: key.clone(), season: None, episodes: vec![ep_key.clone()], remake: true });
+            ui.close_menu();
+        }
         let has_card = app.lib.cards.contains_key(&ep_key);
         if ui
             .add_enabled(!busy && app.settings.plex_ready(), egui::Button::new("Reset this card"))
@@ -726,6 +784,11 @@ fn activity(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                         if small_button(ui, "Log").clicked() {
                             app.log_open = !app.log_open;
                         }
+                        let n = app.queue.waiting.len();
+                        let qlabel = if app.queue.paused && n > 0 { format!("Queue · {n} paused") } else if n > 0 { format!("Queue · {n} waiting") } else { "Queue".to_string() };
+                        if small_button(ui, &qlabel).clicked() {
+                            app.queue_open = !app.queue_open;
+                        }
                         let mine = app.worker.as_ref().map(|w| !w.is_finished()).unwrap_or(false);
                         if mine && small_button(ui, "Stop").clicked() {
                             app.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -743,6 +806,105 @@ fn activity(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             });
     });
     let _ = ctx;
+}
+
+/// The queue: what's running, what's waiting (in order) and what's finished
+fn queue_window(app: &mut App, ctx: &egui::Context) {
+    if !app.queue_open {
+        return;
+    }
+    let mut open = true;
+    let p = app.shown_progress();
+    let mut remove: Option<u64> = None;
+    let mut moves: Option<(u64, i64)> = None;
+    egui::Window::new("Queue").open(&mut open).default_size([640.0, 460.0]).collapsible(false).show(ctx, |ui| {
+        muted(ui, "Jobs run one after another while you keep working. The queue is kept if you close the app.");
+        ui.add_space(6.0);
+        let row = |ui: &mut egui::Ui, title: &str, what: &str, state: &str, frac: f32, colour: Color32| -> egui::Response {
+            egui::Frame::none().fill(FIELD).rounding(9.0).inner_margin(egui::Margin::symmetric(12.0, 8.0)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(title).size(14.0).strong());
+                        ui.label(RichText::new(what).size(12.0).color(MUTED));
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new(state).size(12.0).color(SOFT));
+                        let (r, _) = ui.allocate_exact_size(vec2(120.0, 6.0), Sense::hover());
+                        ui.painter().rect_filled(r, Rounding::same(3.0), BORDER);
+                        let mut fill = r;
+                        fill.set_width(r.width() * frac.clamp(0.0, 1.0));
+                        ui.painter().rect_filled(fill, Rounding::same(3.0), colour);
+                    })
+                    .response
+                })
+                .inner
+            })
+            .inner
+        };
+        egui::ScrollArea::vertical().max_height(340.0).auto_shrink([false, true]).show(ui, |ui| {
+            if let Some(it) = app.queue.running.clone() {
+                let frac = if p.total > 0 { p.done as f32 / p.total as f32 } else { 0.1 };
+                let state = if p.total > 0 { format!("{} of {}", p.done, p.total) } else { "Running".into() };
+                row(ui, &it.title, &it.what, &state, frac, ACCENT);
+                ui.add_space(4.0);
+            }
+            let waiting = app.queue.waiting.clone();
+            for (i, it) in waiting.iter().enumerate() {
+                egui::Frame::none().fill(FIELD).rounding(9.0).inner_margin(egui::Margin::symmetric(12.0, 8.0)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(&it.title).size(14.0).strong());
+                            ui.label(RichText::new(&it.what).size(12.0).color(MUTED));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.small_button("Remove").clicked() {
+                                remove = Some(it.id);
+                            }
+                            if ui.add_enabled(i + 1 < waiting.len(), egui::Button::new("Later").small()).clicked() {
+                                moves = Some((it.id, 1));
+                            }
+                            if ui.add_enabled(i > 0, egui::Button::new("Sooner").small()).clicked() {
+                                moves = Some((it.id, -1));
+                            }
+                            ui.label(RichText::new(if app.queue.paused { "Paused" } else { "Waiting" }).size(12.0).color(MUTED));
+                        });
+                    });
+                });
+                ui.add_space(4.0);
+            }
+            for (it, last) in app.queue.done.clone() {
+                row(ui, &it.title, &format!("{} – {}", it.what, last), "Done", 1.0, OK);
+                ui.add_space(4.0);
+            }
+            if app.queue.running.is_none() && app.queue.waiting.is_empty() && app.queue.done.is_empty() {
+                muted(ui, "Nothing in the queue. Right-click a series or a card and choose Add to queue.");
+            }
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let label = if app.queue.paused { "Carry on" } else { "Pause queue" };
+            if small_button(ui, label).clicked() {
+                app.queue.paused = !app.queue.paused;
+                app.queue.save();
+            }
+            if small_button(ui, "Clear finished").clicked() {
+                app.queue.done.clear();
+            }
+            if !app.queue.waiting.is_empty() && small_button(ui, "Remove all waiting").clicked() {
+                app.queue.waiting.clear();
+                app.queue.save();
+            }
+        });
+    });
+    if let Some(id) = remove {
+        app.queue.remove(id);
+    }
+    if let Some((id, by)) = moves {
+        app.queue.move_by(id, by);
+    }
+    app.queue_open = open;
 }
 
 fn log_window(app: &mut App, ctx: &egui::Context) {

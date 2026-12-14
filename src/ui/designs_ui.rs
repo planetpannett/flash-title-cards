@@ -37,10 +37,17 @@ pub struct CopyDialog {
     picked: Vec<String>,
     name: String,
     error: Option<String>,
+    /// opened to save the design under a name
+    save: bool,
 }
 
 /// Open the copy box for a series (drawing the card with `ep`, or its first episode)
 pub fn open_copy(app: &mut App, ctx: &egui::Context, series_key: &str, ep_key: Option<&str>) {
+    open_copy_as(app, ctx, series_key, ep_key, false)
+}
+
+/// The same box, set up to save the whole design under a name (`save`)
+pub fn open_copy_as(app: &mut App, ctx: &egui::Context, series_key: &str, ep_key: Option<&str>, save: bool) {
     let Some(series) = app.lib.find(series_key).cloned() else { return };
     let cfg = app.lib.config_for(series_key);
     let (style, options) = engine::style_and_options(&app.settings, &cfg);
@@ -62,7 +69,7 @@ pub fn open_copy(app: &mut App, ctx: &egui::Context, series_key: &str, ep_key: O
                 (Some(e), true) => Some((&series, e)),
                 _ => None,
             };
-            let r = editor_page::draw_all(&settings, &style, &options, block, pair);
+            let r = editor_page::draw_all_as("design", &settings, &style, &options, block, pair);
             *slot.lock().unwrap() = Some(r);
             ctx.request_repaint();
         });
@@ -75,8 +82,9 @@ pub fn open_copy(app: &mut App, ctx: &egui::Context, series_key: &str, ep_key: O
         found,
         card: None,
         parts: Vec::new(),
-        picked: vec![TITLE.to_string(), INDEX.to_string()],
-        name: String::new(),
+        picked: if save { vec![TITLE.to_string(), INDEX.to_string(), STYLE.to_string()] } else { vec![TITLE.to_string(), INDEX.to_string()] },
+        name: if save { format!("{} design", app.lib.find(series_key).map(|s| s.title.clone()).unwrap_or_default()) } else { String::new() },
+        save,
         error: None,
     });
 }
@@ -141,7 +149,7 @@ pub fn copy_dialog(app: &mut App, ctx: &egui::Context) {
     let mut open = true;
     let mut go = false;
     let mut cancel = false;
-    egui::Window::new(format!("Copy card design – {}", d.title))
+    egui::Window::new(format!("{} – {}", if d.save { "Save card design" } else { "Copy card design" }, d.title))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
@@ -240,7 +248,7 @@ pub fn copy_dialog(app: &mut App, ctx: &egui::Context) {
                         ui.add_space(6.0);
                     }
                     ui.add_space(6.0);
-                    field(ui, "Save as a design (optional)", |ui| {
+                    field(ui, if d.save { "Design name" } else { "Save as a design (optional)" }, |ui| {
                         text_field(ui, &mut d.name, "Give it a name to keep it", false, ui.available_width() - 4.0);
                     });
                 });
@@ -259,8 +267,8 @@ pub fn copy_dialog(app: &mut App, ctx: &egui::Context) {
                     );
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let label = if d.name.trim().is_empty() { "Copy design" } else { "Copy and save design" };
-                    ui.add_enabled_ui(!d.picked.is_empty(), |ui| {
+                    let label = if d.save { "Save design" } else if d.name.trim().is_empty() { "Copy design" } else { "Copy and save design" };
+                    ui.add_enabled_ui(!d.picked.is_empty() && !(d.save && d.name.trim().is_empty()), |ui| {
                         if primary(ui, label).clicked() {
                             go = true;
                         }
@@ -399,6 +407,10 @@ pub fn design_menu(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, series
     ui.add_space(4.0);
     if ui.button("Copy card design…").clicked() {
         open_copy(app, ctx, series_key, ep_key);
+        ui.close_menu();
+    }
+    if ui.button("Save this design…").on_hover_text("Keep this card's design under a name, to use on other series").clicked() {
+        open_copy_as(app, ctx, series_key, ep_key, true);
         ui.close_menu();
     }
     let clip = app.design_clip.clone();

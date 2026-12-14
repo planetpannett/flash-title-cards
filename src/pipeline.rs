@@ -570,7 +570,7 @@ mod tests {
         v.insert("episode_number".to_string(), Value::from(3));
         assert_eq!(format("Episode {titlecase(to_cardinal(episode_number))}", &v), "Episode Three");
         assert_eq!(format("E{episode_number:02}", &v), "E03");
-        assert_eq!(styles().len(), 56);
-        assert_eq!(styles().iter().filter(|s| !s.hidden).count(), 55);
+        assert_eq!(styles().len(), 67);
+        assert_eq!(styles().iter().filter(|s| !s.hidden).count(), 65);
     }
 }
