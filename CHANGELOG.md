@@ -5,8 +5,12 @@
  - Titles fit the card: at most the text area (Settings → Text, 30–40% of the card's width).
    A line too wide drops its last words onto the next line, then gets smaller; titles never go
    off the card, and short ones grow a little. Line spacing now grows and shrinks with the text
- - Put the title in a clear spot: each card puts its writing where its picture is quietest (all
-   9 places, left and right only, or the bottom row), with the fade following it
+ - Put the title in a clear spot: each card puts its writing where its picture is quietest,
+   keeping off people first (real or drawn, found by a small person finder that runs on your PC).
+   Click the boxes of a little 9-box card to pick which places it may use – it never uses any
+   other. On Card styles the switch and places are saved as soon as you click, and the preview
+   goes where a card would. The fade follows the title; on a busy picture the style's own fade is
+   turned up, but a fade you've set yourself (or switched off) is always kept
  - Text position in two rows: Across (Left / Middle / Right) and Up/down (Top / Middle /
    Bottom), so Right keeps its height. Redo on another side has all 9 places
  - Style editor: drag the title's side handles to make its box narrower or wider (the words
@@ -24,6 +28,8 @@
  - Stacked's example has a new picture
  - Fixed: series counts could stay out of date after cards were made, until the window was
    used again
+ - Fixed: moving the writing left or right no longer changes its size
+ - Show clear spots in the editor marks the people it found in blue and has the 9-box picker
  - Fixed: a style's shadow drawn on a see-through card moved when the title was resized
 
 ## Flash Title Cards 1.5.0
