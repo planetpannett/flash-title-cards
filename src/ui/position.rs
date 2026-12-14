@@ -154,8 +154,11 @@ pub fn apply(style: &str, mut base: CardOptions, group: &Group, side: &str, fade
 
 /// Whether a card should find a clear spot: on for the style or series ("ftc_auto_spot" = 1),
 /// or on in Settings and not switched off for it (= 0)
-pub fn auto_on(s: &Settings, opts: &CardOptions) -> bool {
-    match opts.values.get("ftc_auto_spot").map(|v| v.trim()) {
+pub fn auto_on(s: &Settings, style: &str, opts: &CardOptions) -> bool {
+    // the style's own switch (Card styles) wins over the copy a series keeps
+    let style_opts = s.options_for_style(style);
+    let set = style_opts.values.get("ftc_auto_spot").or_else(|| opts.values.get("ftc_auto_spot"));
+    match set.map(|v| v.trim()) {
         Some("1") => true,
         Some("0") => false,
         _ => s.auto_spot,
@@ -184,15 +187,23 @@ fn group_for(s: &Settings, style: &str, base: &CardOptions, ep: (&Series, &Episo
 /// that's switched on and the card has no place of its own. Busy everywhere: the fade (when the
 /// style has one) is turned up behind it.
 pub fn auto_place(s: &Settings, style: &str, opts: &CardOptions, series: &Series, ep: &Episode, own_place: bool, picture: &std::path::Path) -> CardOptions {
-    if own_place || !auto_on(s, opts) {
+    if own_place || !auto_on(s, style, opts) {
         return opts.clone();
     }
     let Some(map) = crate::clearspot::BusyMap::of_file(picture) else { return opts.clone() };
     let base = base_of(opts);
     let Ok(group) = group_for(s, style, &base, (series, ep)) else { return opts.clone() };
-    let which = opts.values.get("ftc_auto_places").cloned().unwrap_or_else(|| s.auto_spot_places.clone());
+    // the places set on Card styles for the style win (a series keeps a copy of the style's
+    // options from when it was given it), then the series', then Settings
+    let style_opts = s.options_for_style(style);
+    let which = style_opts
+        .values
+        .get("ftc_auto_places")
+        .or_else(|| opts.values.get("ftc_auto_places"))
+        .cloned()
+        .unwrap_or_else(|| s.auto_spot_places.clone());
     let Some(((a, u), busy)) = crate::clearspot::best(&map, group.rect.width(), group.rect.height(), &which) else { return opts.clone() };
-    let fade = opts.values.get("ftc_auto_fade").map(|v| v == "1").unwrap_or(s.auto_spot_fade);
+    let fade = style_opts.values.get("ftc_auto_fade").or_else(|| opts.values.get("ftc_auto_fade")).map(|v| v == "1").unwrap_or(s.auto_spot_fade);
     let mut out = apply(style, base, &group, &join(a, u), fade);
     out.values.insert("ftc_auto_spot".into(), opts.values.get("ftc_auto_spot").cloned().unwrap_or_default());
     out.values.retain(|k, v| !(k == "ftc_auto_spot" && v.is_empty()));

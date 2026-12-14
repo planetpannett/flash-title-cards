@@ -17,6 +17,7 @@ pub mod clearspot;
 pub mod fit;
 pub mod import;
 pub mod symbols;
+pub mod people;
 pub mod queue;
 pub mod update;
 pub mod win;

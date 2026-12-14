@@ -93,6 +93,9 @@ fn measure_options(opts: &CardOptions) -> CardOptions {
     o.values.retain(|k, _| {
         !(k == "ftc_title_s" || k == "ftc_title_w" || k == "ftc_title_fit" || (k.starts_with("ftc_line") && k.ends_with("_s")) || k.ends_with("_hide"))
     });
+    // where the writing has been moved to doesn't change how big it's drawn: the style is
+    // measured where it puts its writing, and the move is added on after
+    o.values.retain(|k, _| !(k.starts_with("ftc_") && (k.ends_with("_x") || k.ends_with("_y") || k.ends_with("_link") || k == "ftc_position")));
     o
 }
 
@@ -229,6 +232,10 @@ pub fn calibrate(s: &Settings, style: &StyleInfo, opts: &CardOptions) -> Option<
             eprintln!("fit {}: short {a:?} long {b:?}", style.identifier);
         }
         let (a, b) = (a?, b?);
+        // a test title running off the card can't be measured
+        if a.0 < 0.003 || b.0 < 0.003 || a.1 > 0.997 || b.1 > 0.997 {
+            return None;
+        }
         let (ea, eb) = (ems(&widths, &pipeline::apply_case(case, short)), ems(&widths, &pipeline::apply_case(case, long)));
         let (wa, wb) = (a.1 - a.0, b.1 - b.0);
         let per_em = (wb - wa) / (eb - ea);
@@ -298,7 +305,8 @@ pub struct Fitted {
 }
 
 /// The widest the title may be: the text area, and never past the card's edges
-fn room(s: &Settings, opts: &CardOptions, c: &Calib) -> f64 {
+/// (the text area, the room to the card's edges) as shares of the card's width
+fn room(s: &Settings, opts: &CardOptions, c: &Calib) -> (f64, f64) {
     let area = opts
         .values
         .get("ftc_title_w")
@@ -312,7 +320,7 @@ fn room(s: &Settings, opts: &CardOptions, c: &Calib) -> f64 {
         'r' => c.at - margin,
         _ => 2.0 * (c.at - margin).min(1.0 - margin - c.at),
     };
-    area.min(edge).max(0.08)
+    (area, edge.max(0.08))
 }
 
 pub fn decide(s: &Settings, style: &StyleInfo, opts: &CardOptions, info: &EpisodeInfo, own_split: &str) -> Option<Fitted> {
@@ -326,7 +334,11 @@ pub fn decide(s: &Settings, style: &StyleInfo, opts: &CardOptions, info: &Episod
     let case = if opts.font_case.is_empty() { style.font_case.as_str() } else { opts.font_case.as_str() };
     let width = |line: &str| c.per_em * ems(&widths, &pipeline::apply_case(case, line)) * user + c.extra;
     let widest = |lines: &[String]| lines.iter().map(|l| width(l)).fold(0.0_f64, f64::max);
-    let room = room(s, opts, &c);
+    // the style measured where it puts its writing; any move is added to where it's lined up
+    let mut c = c;
+    c.at += pipeline::move_value(opts, "ftc_title_x") as f64 / 3200.0;
+    let (area, edge) = room(s, opts, &c);
+    let room = area.min(edge).max(0.08);
     let max_h = 0.5; // the title block: at most half the card's height
     let pitch = c.cap * 1.35 * user;
     let fits_height = |n: usize, f: f64| n as f64 * pitch * f <= max_h;
@@ -335,8 +347,9 @@ pub fn decide(s: &Settings, style: &StyleInfo, opts: &CardOptions, info: &Episod
     let own_w = widest(&own);
     // the style's own split already fits: grow a short one-line title a little, else leave it
     if own_w <= room && fits_height(own.len(), 1.0) {
-        if own.len() == 1 && own_w < room * 0.6 && m == "wrap" {
-            let f = (room * 0.75 / own_w).min(1.25);
+        // (from the text area alone, so a title is the same size wherever it's put)
+        if own.len() == 1 && own_w < area * 0.6 && m == "wrap" {
+            let f = (area * 0.75 / own_w).min(1.25).min(edge / own_w);
             if f > 1.05 && fits_height(1, f) {
                 return Some(Fitted { lines: None, scale: f });
             }

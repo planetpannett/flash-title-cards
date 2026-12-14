@@ -260,8 +260,10 @@ fn fnv(s: &str) -> String {
 pub fn fingerprint(s: &Settings, style: &str, opts: &CardOptions, ep: &Episode) -> String {
     let o = serde_json::to_string(opts).unwrap_or_default();
     // finding a clear spot changes cards (switching it on marks them to make again)
-    let auto = if crate::ui::position::auto_on(s, opts) {
-        format!("|auto:{}:{}", opts.values.get("ftc_auto_places").unwrap_or(&s.auto_spot_places), s.auto_spot_fade)
+    let auto = if crate::ui::position::auto_on(s, style, opts) {
+        let so = s.options_for_style(style);
+        let places = so.values.get("ftc_auto_places").or_else(|| opts.values.get("ftc_auto_places")).unwrap_or(&s.auto_spot_places).clone();
+        format!("|auto:{places}:{}:people", s.auto_spot_fade)
     } else {
         String::new()
     };

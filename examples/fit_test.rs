@@ -19,7 +19,13 @@ fn main() {
             s.fit_text = fit;
             let f = out.join(format!("{}-{}.jpg", style.replace(' ', "_"), if fit { "fit" } else { "own" }));
             let t = std::time::Instant::now();
-            let r = engine::render(&s, style, &CardOptions::default(), &info, &src, None, &f, "normal");
+            let mut o = CardOptions::default();
+            if let Ok(dx) = std::env::var("FTC_MOVE_X") {
+                for k in ["ftc_title_x", "ftc_index_x"] {
+                    o.values.insert(k.into(), dx.clone());
+                }
+            }
+            let r = engine::render(&s, style, &o, &info, &src, None, &f, "normal");
             println!("{style:<16} fit={fit:<5} {:>6}ms {:?}", t.elapsed().as_millis(), r.err());
         }
     }

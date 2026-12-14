@@ -7,6 +7,8 @@ pub const ROWS: usize = 36;
 
 pub struct BusyMap {
     pub cells: Vec<f32>,
+    /// people in the picture (left, top, right, bottom as shares): the writing keeps off them
+    pub people: Vec<(f32, f32, f32, f32)>,
 }
 
 impl BusyMap {
@@ -56,11 +58,28 @@ impl BusyMap {
         let mut sorted = soft.clone();
         sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         let top = sorted[(sorted.len() as f32 * 0.95) as usize].max(1.0);
-        BusyMap { cells: soft.iter().map(|v| (v / top).min(1.0)).collect() }
+        let people = crate::people::find(img).into_iter().map(|f| f.0).collect();
+        BusyMap { cells: soft.iter().map(|v| (v / top).min(1.0)).collect(), people }
     }
 
     pub fn of_file(path: &std::path::Path) -> Option<BusyMap> {
         image::open(path).ok().map(|i| BusyMap::of_image(&i))
+    }
+
+    /// How much of a box (fractions of the card) is over people, 0–1
+    pub fn on_people(&self, l: f32, t: f32, r: f32, b: f32) -> f32 {
+        let area = ((r - l) * (b - t)).max(1e-6);
+        let covered: f32 = self
+            .people
+            .iter()
+            .map(|p| (r.min(p.2) - l.max(p.0)).max(0.0) * (b.min(p.3) - t.max(p.1)).max(0.0))
+            .sum();
+        (covered / area).min(1.0)
+    }
+
+    /// How bad a place is for the writing: over people counts far more than over busy detail
+    pub fn cost(&self, l: f32, t: f32, r: f32, b: f32) -> f32 {
+        self.on_people(l, t, r, b) * 3.0 + self.score(l, t, r, b)
     }
 
     /// How busy a box is (in fractions of the card), 0–1
@@ -96,8 +115,28 @@ pub fn place_box(across: &str, updown: &str, w: f32, h: f32) -> (f32, f32, f32, 
     (l, t, l + w, t + h)
 }
 
-/// The places allowed by the setting: "all", "sides" or "bottom"
+/// The nine places, as (across, up/down)
+pub const ALL: [(&str, &str); 9] = [
+    ("left", "top"), ("middle", "top"), ("right", "top"),
+    ("left", "middle"), ("middle", "middle"), ("right", "middle"),
+    ("left", "bottom"), ("middle", "bottom"), ("right", "bottom"),
+];
+
+/// A place's name in the setting: "left-top"
+pub fn key(p: (&str, &str)) -> String {
+    format!("{}-{}", p.0, p.1)
+}
+
+/// The places allowed by the setting: the ones picked ("left-top,right-top"), or the older
+/// "all", "sides" or "bottom"
 pub fn places(which: &str) -> Vec<(&'static str, &'static str)> {
+    if which.contains('-') {
+        let picked: Vec<&str> = which.split(',').map(|w| w.trim()).collect();
+        let v: Vec<(&'static str, &'static str)> = ALL.into_iter().filter(|p| picked.contains(&key(*p).as_str())).collect();
+        if !v.is_empty() {
+            return v;
+        }
+    }
     let all = [
         ("left", "top"), ("middle", "top"), ("right", "top"),
         ("left", "middle"), ("middle", "middle"), ("right", "middle"),
@@ -120,7 +159,7 @@ pub fn best(map: &BusyMap, w: f32, h: f32, which: &str) -> Option<((&'static str
             let (l, t, r, b) = place_box(p.0, p.1, w, h);
             // a small nudge toward the style's usual middle-height places, so ties look calm
             let tie = if p.1 == "middle" && p.0 == "middle" { 0.03 } else { 0.0 };
-            (p, map.score(l, t, r, b) + tie)
+            (p, map.cost(l, t, r, b) + tie)
         })
         .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
 }
@@ -139,9 +178,17 @@ mod tests {
             let v = if x < 320 { if (x / 3 + y / 3) % 2 == 0 { 255 } else { 0 } } else { 128 };
             *p = image::Rgb([v, v, v]);
         }
-        let map = BusyMap::of_image(&image::DynamicImage::ImageRgb8(img));
+        let mut map = BusyMap::of_image(&image::DynamicImage::ImageRgb8(img));
+        map.people.clear();
         let ((a, _), score) = best(&map, 0.35, 0.25, "all").unwrap();
         assert_eq!(a, "right");
         assert!(score < 0.1);
+        // a person on the plain side: it goes over the busy side instead
+        map.people.push((0.55, 0.0, 1.0, 1.0));
+        let ((a, _), _) = best(&map, 0.35, 0.25, "all").unwrap();
+        assert_eq!(a, "left");
+        let ((a, u), _) = best(&map, 0.35, 0.25, "right-top,right-bottom").unwrap();
+        assert_eq!(a, "right");
+        assert!(u == "top" || u == "bottom");
     }
 }
