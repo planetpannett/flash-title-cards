@@ -312,13 +312,9 @@ fn text_section(app: &mut App, ui: &mut egui::Ui) {
         switch(ui, &mut app.draft.auto_spot, "Put the title in a clear spot")
             .on_hover_text("Each card looks at its own picture and puts the writing where there's least detail. A card you've moved, or redone on another side, keeps its place. Styles can switch this on or off for themselves.");
         if app.draft.auto_spot {
-            field(ui, "Places it may use", |ui| {
-                ui.horizontal(|ui| {
-                    for (k, label) in [("all", "All 9"), ("sides", "Left & right only"), ("bottom", "Bottom row only")] {
-                        ui.selectable_value(&mut app.draft.auto_spot_places, k.to_string(), label);
-                    }
-                });
-            });
+            if let Some(v) = super::position::place_picker(ui, &app.draft.auto_spot_places.clone(), "settings_places") {
+                app.draft.auto_spot_places = v;
+            }
             switch(ui, &mut app.draft.auto_spot_fade, "Fade follows the title");
         }
     });

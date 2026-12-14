@@ -132,7 +132,7 @@ of your series.
   does it get smaller; it never goes off the card. Short titles grow a little. Each style is
   measured once for this (the app comes with all of them measured).
 * **Put the title in a clear spot** – each card looks at its own picture and puts the writing
-  in the quietest of 9 places (all 9, left and right only, or the bottom row), and the fade
+  in the quietest of the places you've ticked on a 9-box card, keeping off people first, and the fade
   follows it. On a busy picture the fade behind the text is turned up. A card you've moved or
   redone on another side keeps its place. On for a style here, or for everything in Settings.
 * **Reset to default** next to **Save changes** puts every option, position and effect back
@@ -210,8 +210,8 @@ Press **Move text…** on a style to open it.
   or wider – the words wrap onto more or fewer lines. The corner handles make it bigger or
   smaller. **Across**, **Up/down** and **Box width** can be typed in too, and **If it doesn't
   fit the box** chooses next line then smaller, smaller only, or let it run.
-* **Show clear spots** draws the busy parts of the picture in red and the place Put the title
-  in a clear spot would choose in green.
+* **Show clear spots** draws the busy parts of the picture in red, people it found in blue, and the
+  place Put the title in a clear spot would choose in green, with the 9-box picker beside it.
 * **Undo** and **Redo** at the top (Ctrl+Z and Ctrl+Y).
 * Text **snaps to the centre lines**, and can be **locked** to them. **Centre across** and
   **Centre up/down** do it in one click.

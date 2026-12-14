@@ -879,6 +879,12 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
                         }
                     }
                 }
+                for &(l, t, r, b) in &map.people {
+                    let pr = Rect::from_min_max(rect.lerp_inside(vec2(l, t)), rect.lerp_inside(vec2(r, b)));
+                    p.rect_filled(pr, Rounding::same(4.0), Color32::from_rgba_unmultiplied(40, 120, 255, 40));
+                    p.rect_stroke(pr, Rounding::same(4.0), Stroke::new(2.0_f32, Color32::from_rgb(60, 140, 255)));
+                    p.text(pr.left_top() + vec2(6.0, 4.0), egui::Align2::LEFT_TOP, "person", egui::FontId::proportional(11.0), Color32::from_rgb(140, 190, 255));
+                }
                 let texts: Vec<El> = ed.els().into_iter().filter(|e| e.is_text()).collect();
                 if let Some(g) = union(texts.iter().filter_map(|e| ed.rect_now(e))) {
                     let places = ed.opts.values.get("ftc_auto_places").cloned().unwrap_or_else(|| app.settings.auto_spot_places.clone());
@@ -1025,7 +1031,17 @@ fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool) {
     let busy = ed.render.lock().unwrap().busy;
     let room = (ui.available_height() - 196.0).max(120.0);
     egui::ScrollArea::vertical().id_salt("editor_panel_scroll").max_height(room).auto_shrink([false, true]).show(ui, |ui| {
-    switch(ui, &mut ed.show_spots, "Show clear spots").on_hover_text("Red = busy parts of the picture; green = where Put the title in a clear spot would put the writing");
+    switch(ui, &mut ed.show_spots, "Show clear spots").on_hover_text("Red = busy parts of the picture; blue = people it found; green = where Put the title in a clear spot would put the writing");
+    if ed.show_spots {
+        let places = ed.opts.values.get("ftc_auto_places").cloned().unwrap_or_else(|| app.settings.auto_spot_places.clone());
+        if let Some(v) = super::position::place_picker(ui, &places, "editor_places") {
+            if v == app.settings.auto_spot_places {
+                ed.opts.values.remove("ftc_auto_places");
+            } else {
+                ed.opts.values.insert("ftc_auto_places".into(), v);
+            }
+        }
+    }
     ui.add_space(6.0);
     caps(ui, "On the card");
     ui.add_space(4.0);

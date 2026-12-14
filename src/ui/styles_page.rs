@@ -980,22 +980,13 @@ fn clear_spot_rows(app: &mut App, ui: &mut egui::Ui, opts: &mut CardOptions) {
         return;
     }
     let places = opts.values.get("ftc_auto_places").cloned().unwrap_or_else(|| app.settings.auto_spot_places.clone());
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Places it may use").size(12.0).color(MUTED));
-        for (k, label) in [("all", "All 9"), ("sides", "Left & right only"), ("bottom", "Bottom row only")] {
-            let on = places == k;
-            let b = egui::Button::new(RichText::new(label).size(12.0).color(if on { ON_ACCENT } else { TEXT }))
-                .fill(if on { ACCENT } else { FIELD })
-                .rounding(7.0);
-            if ui.add(b).clicked() {
-                if k == app.settings.auto_spot_places {
-                    opts.values.remove("ftc_auto_places");
-                } else {
-                    opts.values.insert("ftc_auto_places".into(), k.into());
-                }
-            }
+    if let Some(v) = super::position::place_picker(ui, &places, "style_places") {
+        if v == app.settings.auto_spot_places {
+            opts.values.remove("ftc_auto_places");
+        } else {
+            opts.values.insert("ftc_auto_places".into(), v);
         }
-    });
+    }
     let mut fade = opts.values.get("ftc_auto_fade").map(|v| v == "1").unwrap_or(app.settings.auto_spot_fade);
     if switch(ui, &mut fade, "Fade follows the title").changed() {
         opts.values.insert("ftc_auto_fade".into(), if fade { "1" } else { "0" }.into());

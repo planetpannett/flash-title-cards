@@ -130,6 +130,9 @@ pub fn key(p: (&str, &str)) -> String {
 /// The places allowed by the setting: the ones picked ("left-top,right-top"), or the older
 /// "all", "sides" or "bottom"
 pub fn places(which: &str) -> Vec<(&'static str, &'static str)> {
+    if which.trim() == "none" {
+        return Vec::new();
+    }
     if which.contains('-') {
         let picked: Vec<&str> = which.split(',').map(|w| w.trim()).collect();
         let v: Vec<(&'static str, &'static str)> = ALL.into_iter().filter(|p| picked.contains(&key(*p).as_str())).collect();
@@ -149,6 +152,16 @@ pub fn places(which: &str) -> Vec<(&'static str, &'static str)> {
             _ => true,
         })
         .collect()
+}
+
+/// The setting for a set of picked places: "all", "none" or "left-top,right-top"
+pub fn places_value(picked: &[(&str, &str)]) -> String {
+    let on: Vec<String> = ALL.into_iter().filter(|p| picked.contains(p)).map(key).collect();
+    match on.len() {
+        0 => "none".into(),
+        9 => "all".into(),
+        _ => on.join(","),
+    }
 }
 
 /// The clearest place for a box of this size, and how busy it is there

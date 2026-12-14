@@ -217,3 +217,64 @@ pub fn auto_place(s: &Settings, style: &str, opts: &CardOptions, series: &Series
     }
     out
 }
+
+/// The 9-box place picker: a little card split into 9; click a box to turn it on or off.
+/// Returns the new setting when it changed.
+pub fn place_picker(ui: &mut egui::Ui, which: &str, id: &str) -> Option<String> {
+    use super::theme::*;
+    use egui::{pos2, vec2, Color32, RichText, Rect, Rounding, Sense, Stroke};
+    let mut on: Vec<(&str, &str)> = crate::clearspot::places(which);
+    let mut changed = false;
+    ui.label(RichText::new("Places it may use – click to turn on or off").size(12.0).color(MUTED));
+    let w = ui.available_width().min(270.0);
+    let h = w * 9.0 / 16.0;
+    let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
+    let p = ui.painter_at(rect.expand(2.0));
+    p.rect(rect, Rounding::same(8.0), FIELD, Stroke::new(1.0_f32, BORDER));
+    let gap = 4.0;
+    let (cw, ch) = ((w - gap * 4.0) / 3.0, (h - gap * 4.0) / 3.0);
+    for (i, place) in crate::clearspot::ALL.into_iter().enumerate() {
+        let (cx, cy) = ((i % 3) as f32, (i / 3) as f32);
+        let r = Rect::from_min_size(pos2(rect.left() + gap + cx * (cw + gap), rect.top() + gap + cy * (ch + gap)), vec2(cw, ch));
+        let resp = ui.interact(r, ui.id().with((id, i)), Sense::click());
+        let is_on = on.contains(&place);
+        let (fill, edge) = if is_on {
+            (ACCENT_DIM, ACCENT)
+        } else if resp.hovered() {
+            (Color32::from_white_alpha(14), Color32::from_white_alpha(70))
+        } else {
+            (Color32::TRANSPARENT, Color32::from_white_alpha(35))
+        };
+        p.rect(r, Rounding::same(5.0), fill, Stroke::new(if is_on { 2.0_f32 } else { 1.0 }, edge));
+        if is_on {
+            let c = r.center() - vec2(0.0, 8.0);
+            p.line_segment([c + vec2(-6.0, 0.0), c + vec2(-2.0, 4.0)], Stroke::new(2.2_f32, ACCENT));
+            p.line_segment([c + vec2(-2.0, 4.0), c + vec2(6.0, -5.0)], Stroke::new(2.2_f32, ACCENT));
+        }
+        let name = format!("{} {}", place.1, place.0).replace("middle middle", "middle");
+        p.text(r.center() + vec2(0.0, if is_on { 9.0 } else { 0.0 }), egui::Align2::CENTER_CENTER, name, egui::FontId::proportional(10.5), if is_on { TEXT } else { MUTED });
+        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+        if resp.clicked() {
+            if is_on {
+                on.retain(|x| *x != place);
+            } else {
+                on.push(place);
+            }
+            changed = true;
+        }
+    }
+    ui.horizontal(|ui| {
+        for (label, all) in [("All", true), ("None", false)] {
+            if ui.add(egui::Button::new(RichText::new(label).size(12.0).color(TEXT)).fill(FIELD).rounding(7.0)).clicked() {
+                on = if all { crate::clearspot::ALL.to_vec() } else { Vec::new() };
+                changed = true;
+            }
+        }
+        let n = on.len();
+        ui.label(RichText::new(format!("{n} of 9 on")).size(12.0).color(if n == 0 { WARN } else { MUTED }));
+    });
+    if on.is_empty() {
+        ui.label(RichText::new("None on – the writing stays where the style puts it.").size(11.5).color(WARN));
+    }
+    changed.then(|| crate::clearspot::places_value(&on))
+}
