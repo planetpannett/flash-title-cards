@@ -208,7 +208,7 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         position_row(app, ui, ctx, &style.identifier, &mut opts);
         if style.uses_source_images {
             ui.add_space(6.0);
-            clear_spot_rows(app, ui, &mut opts);
+            clear_spot_rows(app, ui, &style.identifier, &mut opts);
         }
         ui.add_space(8.0);
         caps(ui, "Text");
@@ -674,6 +674,17 @@ fn start_preview(app: &mut App, ctx: &egui::Context, style: &str, opts: &CardOpt
     let ctx = ctx.clone();
     std::thread::spawn(move || {
         let out = crate::paths::temp_dir().join(format!("preview-{}.jpg", style.replace(' ', "_")));
+        // the preview goes where a card would: in a clear spot, when that's on
+        let mut opts = opts;
+        if let Some((sr, e)) = ep.as_ref() {
+            let mut s2 = settings.clone();
+            s2.set_style_options(&style, opts.clone());
+            if crate::ui::position::auto_on(&s2, &style, &opts) {
+                if let Ok(src) = engine::ensure_source(&s2, sr, e, false) {
+                    opts = crate::ui::position::auto_place(&s2, &style, &opts, sr, e, false, &src);
+                }
+            }
+        }
         let r = engine::preview(&settings, &style, &opts, ep.as_ref().map(|(s, e)| (s, e)), &out);
         let mut pv = slot.lock().unwrap();
         pv.busy = false;
@@ -957,7 +968,8 @@ fn set_value(opts: &mut CardOptions, key: &str, value: String) {
 
 /// Text position: Style default / Left / Right / Top / Bottom
 /// Put the title in a clear spot: on, off, or as Settings has it; which places; fade follows
-fn clear_spot_rows(app: &mut App, ui: &mut egui::Ui, opts: &mut CardOptions) {
+fn clear_spot_rows(app: &mut App, ui: &mut egui::Ui, style_id: &str, opts: &mut CardOptions) {
+    let before = opts.clone();
     let now = opts.values.get("ftc_auto_spot").cloned().unwrap_or_default();
     let on = match now.as_str() {
         "1" => true,
@@ -991,7 +1003,34 @@ fn clear_spot_rows(app: &mut App, ui: &mut egui::Ui, opts: &mut CardOptions) {
     if switch(ui, &mut fade, "Fade follows the title").changed() {
         opts.values.insert("ftc_auto_fade".into(), if fade { "1" } else { "0" }.into());
     }
-    ui.label(RichText::new("Shown on each card when it's made (the preview shows the style's own place).").size(11.5).color(MUTED));
+    ui.label(RichText::new("Saved straight away – cards and the preview only ever use the places that are on.").size(11.5).color(MUTED));
+    save_clear_spot(app, style_id, &before, opts);
+}
+
+/// The clear spot switch and places take effect at once (no Save changes needed): they're
+/// copied into the style's saved options, leaving any other unsaved changes as they are
+fn save_clear_spot(app: &mut App, style_id: &str, before: &CardOptions, opts: &CardOptions) {
+    const KEYS: [&str; 3] = ["ftc_auto_spot", "ftc_auto_places", "ftc_auto_fade"];
+    if KEYS.iter().all(|k| before.values.get(*k) == opts.values.get(*k)) {
+        return;
+    }
+    let mut saved = app.settings.options_for_style(style_id);
+    for k in KEYS {
+        match opts.values.get(k) {
+            Some(v) => {
+                saved.values.insert(k.into(), v.clone());
+            }
+            None => {
+                saved.values.remove(k);
+            }
+        }
+    }
+    app.settings.set_style_options(style_id, saved.clone());
+    app.draft.set_style_options(style_id, saved);
+    if let Err(e) = app.settings.save() {
+        app.toast(e, false);
+    }
+    app.preview_wanted = Some(Instant::now());
 }
 
 fn position_row(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, style_id: &str, opts: &mut CardOptions) {

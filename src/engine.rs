@@ -293,7 +293,7 @@ pub fn card_path(s: &Settings, series: &Series, ep: &Episode) -> PathBuf {
     PathBuf::from(&s.output_dir).join(&name).join(season).join(format!("{name} - S{:02}E{:02}.{ext}", ep.season, ep.episode))
 }
 
-fn source_path(series: &Series, ep: &Episode) -> PathBuf {
+pub fn source_path(series: &Series, ep: &Episode) -> PathBuf {
     crate::paths::sources_dir().join(&series.key).join(format!("s{}e{}.jpg", ep.season, ep.episode))
 }
 
@@ -368,7 +368,7 @@ pub fn ensure_logo(s: &Settings, series: &Series) -> Option<PathBuf> {
     Some(path)
 }
 
-fn episode_info(series: &Series, ep: &Episode) -> EpisodeInfo {
+pub fn episode_info(series: &Series, ep: &Episode) -> EpisodeInfo {
     EpisodeInfo {
         series_name: series.title.clone(),
         year: series.year,

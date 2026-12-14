@@ -171,7 +171,8 @@ fn group_for(s: &Settings, style: &str, base: &CardOptions, ep: (&Series, &Episo
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex, OnceLock};
     static CACHE: OnceLock<Mutex<HashMap<String, Arc<Mutex<Option<Group>>>>>> = OnceLock::new();
-    let key = format!("{style}|{}", serde_json::to_string(base).unwrap_or_default());
+    // each title is measured (a long one wraps onto more lines, so its box is taller)
+    let key = format!("{style}|{}|{}|{}", ep.1.title, ep.1.episode, serde_json::to_string(base).unwrap_or_default());
     let slot = CACHE.get_or_init(Default::default).lock().unwrap().entry(key.clone()).or_default().clone();
     let mut g = slot.lock().unwrap();
     if let Some(found) = g.as_ref() {
@@ -190,9 +191,18 @@ pub fn auto_place(s: &Settings, style: &str, opts: &CardOptions, series: &Series
     if own_place || !auto_on(s, style, opts) {
         return opts.clone();
     }
-    let Some(map) = crate::clearspot::BusyMap::of_file(picture) else { return opts.clone() };
+    let Some(map) = crate::clearspot::BusyMap::of_file(picture) else {
+        eprintln!("clear spot: can't read {}", picture.display());
+        return opts.clone();
+    };
     let base = base_of(opts);
-    let Ok(group) = group_for(s, style, &base, (series, ep)) else { return opts.clone() };
+    let group = match group_for(s, style, &base, (series, ep)) {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("clear spot: can't measure {style}: {e}");
+            return opts.clone();
+        }
+    };
     // the places set on Card styles for the style win (a series keeps a copy of the style's
     // options from when it was given it), then the series', then Settings
     let style_opts = s.options_for_style(style);
