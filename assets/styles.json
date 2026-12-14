@@ -6179,8 +6179,8 @@
     "name": "Show Title",
     "identifier": "show_title",
     "description": "Show the episode title under the block",
-    "tooltip": "Default is False.",
-    "default": false,
+    "tooltip": "Default is True.",
+    "default": true,
     "allowed_values": [
      true,
      false
@@ -7122,6 +7122,367 @@
     "description": "Colour of the fade",
     "tooltip": "Default is #000000.",
     "default": "#000000"
+   },
+   {
+    "name": "Fade Side",
+    "identifier": "fade_side",
+    "description": "Which side the fade comes from",
+    "tooltip": "Default is .",
+    "default": "",
+    "allowed_values": [
+     "",
+     "left",
+     "right",
+     "top",
+     "bottom"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "red grit",
+  "name": "Red Grit",
+  "module": "Flash",
+  "example": "red_grit.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "Big worn condensed capitals with a spaced SEASON ONE · EPISODE TWO line above, on a dark fade.",
+  "font_file": "flash2/Anton-Regular.ttf",
+  "font_color": "#C8191B",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 14,
+  "title_max_line_count": 3,
+  "title_split_style": "top",
+  "episode_text_format": "Episode {to_cardinal(episode_number)}",
+  "season_text_format": "Season {to_cardinal(season_number)}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "title_text",
+   "fade",
+   "fade_color",
+   "fade_side",
+   "wear",
+   "letter_spacing",
+   "side"
+  ],
+  "extras": [
+   {
+    "name": "Wear",
+    "identifier": "wear",
+    "description": "How worn the letters are, 0 (off) to 60",
+    "tooltip": "Default is 16.",
+    "default": 16
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of the season and episode line",
+    "tooltip": "Default is #C8191B.",
+    "default": "#C8191B"
+   },
+   {
+    "name": "Letter Spacing",
+    "identifier": "letter_spacing",
+    "description": "Space between the letters of the season and episode line",
+    "tooltip": "Default is 12.",
+    "default": 12
+   },
+   {
+    "name": "Side",
+    "identifier": "side",
+    "description": "Which side the writing is on",
+    "tooltip": "Default is right.",
+    "default": "right",
+    "allowed_values": [
+     "left",
+     "right"
+    ]
+   },
+   {
+    "name": "Fade",
+    "identifier": "fade",
+    "description": "How dark the fade is, 0 (off) to 1",
+    "tooltip": "Default is 0.9.",
+    "default": 0.9
+   },
+   {
+    "name": "Fade Color",
+    "identifier": "fade_color",
+    "description": "Colour of the fade",
+    "tooltip": "Default is #000000.",
+    "default": "#000000"
+   },
+   {
+    "name": "Fade Side",
+    "identifier": "fade_side",
+    "description": "Which side the fade comes from",
+    "tooltip": "Default is .",
+    "default": "",
+    "allowed_values": [
+     "",
+     "left",
+     "right",
+     "top",
+     "bottom"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "symbol tag",
+  "name": "Symbol Tag",
+  "module": "Flash",
+  "example": "symbol_tag.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "[ S02 ⚔ E13 ] with a symbol of your choice between the numbers, over a tall condensed title with a soft dark glow.",
+  "font_file": "flash3/oswald-600.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 14,
+  "title_max_line_count": 3,
+  "title_split_style": "top",
+  "episode_text_format": "E{episode_number:02}",
+  "season_text_format": "S{season_number:02}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "title_text",
+   "fade",
+   "fade_color",
+   "fade_side",
+   "symbol",
+   "symbol_color",
+   "brackets",
+   "glow",
+   "glow_color",
+   "side"
+  ],
+  "extras": [
+   {
+    "name": "Symbol",
+    "identifier": "symbol",
+    "description": "The symbol between the numbers",
+    "tooltip": "Default is sword.",
+    "default": "sword",
+    "allowed_values": [
+     "sword",
+     "controller",
+     "basketball",
+     "gun",
+     "car",
+     "football",
+     "soccer",
+     "star",
+     "heart",
+     "lightning",
+     "skull",
+     "crown",
+     "music",
+     "film",
+     "flame",
+     "rocket",
+     "none"
+    ]
+   },
+   {
+    "name": "Symbol Color",
+    "identifier": "symbol_color",
+    "description": "Colour of the symbol",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Brackets",
+    "identifier": "brackets",
+    "description": "The [ ] round the season and episode",
+    "tooltip": "Default is True.",
+    "default": true,
+    "allowed_values": [
+     true,
+     false
+    ]
+   },
+   {
+    "name": "Glow",
+    "identifier": "glow",
+    "description": "How big the soft glow behind the writing is, 0 (off) to 100",
+    "tooltip": "Default is 60.",
+    "default": 60
+   },
+   {
+    "name": "Glow Color",
+    "identifier": "glow_color",
+    "description": "Colour of the glow",
+    "tooltip": "Default is #000000.",
+    "default": "#000000"
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of the season and episode",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Side",
+    "identifier": "side",
+    "description": "Which side the writing is on",
+    "tooltip": "Default is left.",
+    "default": "left",
+    "allowed_values": [
+     "left",
+     "right"
+    ]
+   },
+   {
+    "name": "Fade",
+    "identifier": "fade",
+    "description": "How dark the fade is, 0 (off) to 1",
+    "tooltip": "Default is 0.75.",
+    "default": 0.75
+   },
+   {
+    "name": "Fade Color",
+    "identifier": "fade_color",
+    "description": "Colour of the fade",
+    "tooltip": "Default is #000000.",
+    "default": "#000000"
+   },
+   {
+    "name": "Fade Side",
+    "identifier": "fade_side",
+    "description": "Which side the fade comes from",
+    "tooltip": "Default is .",
+    "default": "",
+    "allowed_values": [
+     "",
+     "left",
+     "right",
+     "top",
+     "bottom"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "soft lowercase",
+  "name": "Soft Lowercase",
+  "module": "Flash",
+  "example": "soft_lowercase.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "An all-lowercase rounded title lined up on one side, with “season one” bold and “· episode two” light above, over a warm dark fade.",
+  "font_file": "flash3/raleway-800.ttf",
+  "font_color": "white",
+  "font_case": "lower",
+  "font_replacements": {},
+  "title_max_line_width": 16,
+  "title_max_line_count": 3,
+  "title_split_style": "top",
+  "episode_text_format": "episode {to_cardinal(episode_number)}",
+  "season_text_format": "season {to_cardinal(season_number)}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "title_text",
+   "fade",
+   "fade_color",
+   "fade_side",
+   "side"
+  ],
+  "extras": [
+   {
+    "name": "Season Text Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of the season and episode",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Side",
+    "identifier": "side",
+    "description": "Which side the writing is on",
+    "tooltip": "Default is right.",
+    "default": "right",
+    "allowed_values": [
+     "left",
+     "right"
+    ]
+   },
+   {
+    "name": "Fade",
+    "identifier": "fade",
+    "description": "How dark the fade is, 0 (off) to 1",
+    "tooltip": "Default is 0.93.",
+    "default": 0.93
+   },
+   {
+    "name": "Fade Color",
+    "identifier": "fade_color",
+    "description": "Colour of the fade",
+    "tooltip": "Default is #26180E.",
+    "default": "#26180E"
    },
    {
     "name": "Fade Side",

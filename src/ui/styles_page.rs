@@ -32,7 +32,7 @@ fn gallery(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             heading(ui, "Card styles");
-            ui.label(RichText::new("34 styles from TitleCardMaker and 31 of our own. Click one to preview and set it up.").color(MUTED));
+            ui.label(RichText::new("34 styles from TitleCardMaker and 34 of our own. Click one to preview and set it up.").color(MUTED));
             let n = app.settings.designs.len();
             ui.horizontal(|ui| {
                 if ui
@@ -206,6 +206,10 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         }
         ui.add_space(8.0);
         position_row(app, ui, ctx, &style.identifier, &mut opts);
+        if style.uses_source_images {
+            ui.add_space(6.0);
+            clear_spot_rows(app, ui, &mut opts);
+        }
         ui.add_space(8.0);
         caps(ui, "Text");
         egui::Grid::new("text_opts").num_columns(2).spacing(vec2(12.0, 10.0)).show(ui, |ui| {
@@ -372,10 +376,12 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                 app.save_style_options(&style.identifier, opts.clone());
                 app.toast(format!("{} is now the default style", style.name), true);
             }
+            reset_button(app, ui, &style.identifier, &opts);
             if primary(ui, "Apply to series…").clicked() {
                 app.apply_dialog = Some(super::ApplyDialog::new(None));
             }
         });
+        reset_confirm_row(app, ui, &style.identifier, &style.name, &opts);
         if !is_saved_default(app, &style.identifier, &opts) && app.settings.default_style != style.identifier {
             ui.add_space(2.0);
             ui.horizontal(|ui| {
@@ -385,6 +391,44 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                 }
                 muted(ui, "Unsaved changes to this style");
             });
+        }
+    });
+}
+
+/// Reset to default: every option, position and effect of the style back to how it comes
+fn reset_button(app: &mut App, ui: &mut egui::Ui, id: &str, opts: &CardOptions) {
+    let undo = app.style_reset_undo.as_ref().filter(|(s, _)| s == id).map(|(_, o)| o.clone());
+    if let Some(old) = undo {
+        if secondary(ui, "Undo reset").clicked() {
+            app.style_opts.insert(id.to_string(), old);
+            app.style_reset_undo = None;
+            app.preview_wanted = Some(Instant::now());
+        }
+        return;
+    }
+    ui.add_enabled_ui(*opts != CardOptions::default(), |ui| {
+        if secondary(ui, "Reset to default").on_hover_text("Put every option, position and effect of this style back to how it comes").clicked() {
+            app.style_reset_confirm = Some(id.to_string());
+        }
+    });
+}
+
+fn reset_confirm_row(app: &mut App, ui: &mut egui::Ui, id: &str, name: &str, opts: &CardOptions) {
+    if app.style_reset_confirm.as_deref() != Some(id) {
+        return;
+    }
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(format!("Put {name} back to how it comes?")).color(TEXT));
+        if small_button(ui, "Reset").clicked() {
+            app.style_reset_undo = Some((id.to_string(), opts.clone()));
+            app.style_opts.insert(id.to_string(), CardOptions::default());
+            app.style_reset_confirm = None;
+            app.preview_wanted = Some(Instant::now());
+            app.toast(format!("{name} is back to its defaults – Undo reset brings your changes back (Save changes to keep it)"), true);
+        }
+        if small_button(ui, "Cancel").clicked() {
+            app.style_reset_confirm = None;
         }
     });
 }
@@ -912,6 +956,53 @@ fn set_value(opts: &mut CardOptions, key: &str, value: String) {
 }
 
 /// Text position: Style default / Left / Right / Top / Bottom
+/// Put the title in a clear spot: on, off, or as Settings has it; which places; fade follows
+fn clear_spot_rows(app: &mut App, ui: &mut egui::Ui, opts: &mut CardOptions) {
+    let now = opts.values.get("ftc_auto_spot").cloned().unwrap_or_default();
+    let on = match now.as_str() {
+        "1" => true,
+        "0" => false,
+        _ => app.settings.auto_spot,
+    };
+    let mut v = on;
+    if switch(ui, &mut v, "Put the title in a clear spot")
+        .on_hover_text("Each card looks at its own picture and puts the writing where there's least detail (one of 9 places). A card given its own place keeps it.")
+        .changed()
+    {
+        // the same as Settings: follow Settings
+        if v == app.settings.auto_spot {
+            opts.values.remove("ftc_auto_spot");
+        } else {
+            opts.values.insert("ftc_auto_spot".into(), if v { "1" } else { "0" }.into());
+        }
+    }
+    if !v {
+        return;
+    }
+    let places = opts.values.get("ftc_auto_places").cloned().unwrap_or_else(|| app.settings.auto_spot_places.clone());
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Places it may use").size(12.0).color(MUTED));
+        for (k, label) in [("all", "All 9"), ("sides", "Left & right only"), ("bottom", "Bottom row only")] {
+            let on = places == k;
+            let b = egui::Button::new(RichText::new(label).size(12.0).color(if on { ON_ACCENT } else { TEXT }))
+                .fill(if on { ACCENT } else { FIELD })
+                .rounding(7.0);
+            if ui.add(b).clicked() {
+                if k == app.settings.auto_spot_places {
+                    opts.values.remove("ftc_auto_places");
+                } else {
+                    opts.values.insert("ftc_auto_places".into(), k.into());
+                }
+            }
+        }
+    });
+    let mut fade = opts.values.get("ftc_auto_fade").map(|v| v == "1").unwrap_or(app.settings.auto_spot_fade);
+    if switch(ui, &mut fade, "Fade follows the title").changed() {
+        opts.values.insert("ftc_auto_fade".into(), if fade { "1" } else { "0" }.into());
+    }
+    ui.label(RichText::new("Shown on each card when it's made (the preview shows the style's own place).").size(11.5).color(MUTED));
+}
+
 fn position_row(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, style_id: &str, opts: &mut CardOptions) {
     // a finished calculation
     if let Some((st, side, slot)) = app.position_job.as_ref() {
@@ -924,43 +1015,64 @@ fn position_row(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, style_id:
                     *opts = o;
                 }
                 Ok(_) => {}
-                Err(e) => app.toast(format!("Couldn't move the writing to the {side}: {e}"), false),
+                Err(e) => app.toast(format!("Couldn't move the writing to the {}: {e}", super::position::describe(&side)), false),
             }
         }
     }
     let current = opts.values.get("ftc_position").cloned().unwrap_or_default();
+    let (cur_a, cur_u) = super::position::parse(&current);
     let working = app.position_job.as_ref().map(|j| j.0 == style_id).unwrap_or(false);
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Text position").size(13.0).color(SOFT));
-        ui.add_space(6.0);
+    let mut wanted: Option<String> = None;
+    let seg = |ui: &mut egui::Ui, items: &[(&str, &str)], now: &str, wanted: &mut Option<String>, make: &dyn Fn(&str) -> String| {
         egui::Frame::none().fill(FIELD).stroke(Stroke::new(1.0_f32, BORDER)).rounding(9.0).inner_margin(3.0).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                for (v, label) in super::position::SIDES {
-                    let on = current == v;
-                    let b = egui::Button::new(RichText::new(label).size(12.5).color(if on { ON_ACCENT } else { TEXT }))
+                for (v, label) in items {
+                    let on = now == *v;
+                    let b = egui::Button::new(RichText::new(*label).size(12.5).color(if on { ON_ACCENT } else { TEXT }))
                         .fill(if on { ACCENT } else { Color32::TRANSPARENT })
-                        .rounding(7.0);
+                        .rounding(7.0)
+                        .min_size(egui::vec2(64.0, 0.0));
                     if ui.add_enabled(!working, b).clicked() && !on {
-                        let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
-                        let (s, st, o, side) = (app.settings.clone(), style_id.to_string(), opts.clone(), v.to_string());
-                        let ep = preview_episode(app);
-                        let sl = slot.clone();
-                        let ctx2 = ctx.clone();
-                        std::thread::spawn(move || {
-                            let r = super::position::place(&s, &st, &o, ep.as_ref().map(|(a, b)| (a, b)), &side, "position");
-                            *sl.lock().unwrap() = Some(r);
-                            ctx2.request_repaint();
-                        });
-                        app.position_job = Some((style_id.to_string(), v.to_string(), slot));
+                        *wanted = Some(make(v));
                     }
                 }
             });
         });
-        if working {
-            ui.spinner();
-        }
+    };
+    ui.label(RichText::new("Text position").size(13.0).color(SOFT));
+    egui::Grid::new(("pos_rows", style_id)).num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        ui.label(RichText::new("Across").size(12.0).color(MUTED));
+        seg(ui, &super::position::ACROSS, &cur_a, &mut wanted, &|v| super::position::join(v, &cur_u));
+        ui.end_row();
+        ui.label(RichText::new("Up / down").size(12.0).color(MUTED));
+        seg(ui, &super::position::UPDOWN, &cur_u, &mut wanted, &|v| super::position::join(&cur_a, v));
+        ui.end_row();
+        ui.label("");
+        ui.horizontal(|ui| {
+            let b = egui::Button::new(RichText::new("Style default").size(12.5)).fill(FIELD).stroke(Stroke::new(1.0_f32, BORDER)).rounding(7.0);
+            if ui.add_enabled(!working && !current.is_empty(), b).clicked() {
+                wanted = Some(String::new());
+            }
+            if working {
+                ui.spinner();
+            }
+        });
+        ui.end_row();
     });
+    if let Some(v) = wanted {
+        let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let (s, st, o, side) = (app.settings.clone(), style_id.to_string(), opts.clone(), v.clone());
+        let ep = preview_episode(app);
+        let sl = slot.clone();
+        let ctx2 = ctx.clone();
+        std::thread::spawn(move || {
+            let r = super::position::place(&s, &st, &o, ep.as_ref().map(|(a, b)| (a, b)), &side, "position");
+            *sl.lock().unwrap() = Some(r);
+            ctx2.request_repaint();
+        });
+        app.position_job = Some((style_id.to_string(), v, slot));
+    }
     if working {
         ui.label(RichText::new("Finding the writing and moving it…").size(12.0).color(MUTED));
     } else if !current.is_empty() {

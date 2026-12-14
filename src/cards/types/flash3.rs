@@ -42,6 +42,9 @@ fn icon(name: &str, x: f64, y: f64, size: f64, colour: &str, outline: bool) -> C
     if n.is_empty() || n == "none" {
         return vec![];
     }
+    if !crate::shapes::is_shape(&n) && crate::symbols::is_symbol(&n) {
+        return crate::symbols::draw(&n, x, y, size, &hex_color(colour), 2.0);
+    }
     let Some(poly) = crate::shapes::polygon(&n, x, y, size, size) else { return vec![] };
     if outline {
         cmds!["-fill none", format!("-stroke {}", hex_color(colour)), format!("-strokewidth {}", f((size / 12.0).max(3.0).round())), format!("-draw \"{poly}\""), "+stroke"]
@@ -152,7 +155,7 @@ impl SpacedStack {
             top_text: a.opt_s("top_text"),
             spacing: a.fl("letter_spacing", 60.0),
             dim: a.i("dim", 30),
-            show_title: a.b("show_title", false),
+            show_title: a.b("show_title", true),
             small_color: a.s("episode_text_color", "white"),
         }
     }
@@ -186,8 +189,12 @@ impl Card for SpacedStack {
             cmd.extend(at("north", cx, 700 - shift, &big));
         }
         if self.show_title && !c.episode.is_empty() && !c.title.is_empty() {
-            cmd.extend(small(c, "flash3/jost-300.ttf", 80.0, 6.0, &self.small_color));
-            cmd.extend(at("north", cx, 1240 - shift, &c.title.replace('\n', " ")));
+            // the title under it, in the same thin spaced capitals (two lines when it's long)
+            let one = c.title.replace('\n', " ").to_uppercase();
+            let t = if one.chars().count() > 24 { crate::title::evenly_split(&one) } else { one };
+            cmd.extend(small(c, "flash3/jost-300.ttf", 84.0, 18.0, &self.small_color));
+            cmd.extend(cmds!["-interline-spacing 20"]);
+            cmd.extend(at("north", cx, 1400 - shift, &t));
         }
         c.finish(m, cmd);
         Ok(())

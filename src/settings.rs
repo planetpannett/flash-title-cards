@@ -64,6 +64,18 @@ pub struct Settings {
 
     // Updates
     pub check_updates_on_launch: bool,
+
+    // Text (1.6)
+    /// the most of the card's width the title may take, as a percentage (30–40)
+    pub text_area: f64,
+    /// fit titles to the text area: next line, then smaller (and short titles a little bigger)
+    pub fit_text: bool,
+    /// put the title where the picture is quietest
+    pub auto_spot: bool,
+    /// "all", "sides" (left and right) or "bottom"
+    pub auto_spot_places: String,
+    /// the fade follows the title to its side
+    pub auto_spot_fade: bool,
 }
 
 impl Default for Settings {
@@ -99,6 +111,11 @@ impl Default for Settings {
             own_imagemagick: String::new(),
             parallel_cards: 4,
             check_updates_on_launch: true,
+            text_area: 35.0,
+            fit_text: true,
+            auto_spot: false,
+            auto_spot_places: "all".into(),
+            auto_spot_fade: true,
         }
     }
 }

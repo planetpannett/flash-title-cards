@@ -81,6 +81,9 @@ pub struct CardRecord {
     /// "normal", "blur" or "grayscale"
     pub look: String,
     pub source: String,
+    /// brought in with Import cards; `keep` = not replaced by made cards (until made again by hand)
+    pub imported: bool,
+    pub keep: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

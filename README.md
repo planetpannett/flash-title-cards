@@ -6,12 +6,13 @@ Makes title cards for the episodes on your Plex server and uploads them. A title
 picture Plex shows for each episode. Flash Title Cards is a Windows desktop rebuild of
 [TitleCardMaker](https://github.com/CollinHeist/TitleCardMaker), written in Rust. It has all 34
 of TitleCardMaker's card styles, and the cards come out the same because they're drawn by
-ImageMagick with the same instructions. It also has 31 styles of its own: Cinema, Split Panel,
+ImageMagick with the same instructions. It also has 34 styles of its own: Cinema, Split Panel,
 Glass Pill, Neon, VHS, Big Number, Corner Title, Logo Magazine, Spelled Out, Kicker,
 Wide Spaced, Mixed Serif, Typewriter, Field Report, Framed Strip, Speed Italic, Bracketed,
 Highlighter, Stacked, Distressed, Ember, Spaced Stack, Paper Frame, Metallic, Accent Word,
-Sticker, Worn Stamp, Slab Serif, Simple Bold, Circle Window and Lowercase Hand – and it can
-make a design from a Photoshop file.
+Sticker, Worn Stamp, Slab Serif, Simple Bold, Circle Window, Lowercase Hand, Red Grit, Symbol
+Tag and Soft Lowercase – and it can make a design from a Photoshop file or bring in cards you
+already have.
 
 <p align="center">
   <img src="docs/screenshots/library.png" alt="Flash Title Cards library with the library filter and a Continue banner for new episodes" width="860">
@@ -25,13 +26,33 @@ Your Plex shows, with how many cards each one has. Pick a show and a season to s
 cards: **Uploaded**, **Created**, **Missing**, **Out of date** or **Waiting for title**.
 Episodes with no card yet show the picture Plex has now.
 
-* **All / TV Shows / Anime** – one Plex library at a time, and **Any / With cards / Part done /
+* **All / TV Shows / Anime** – one Plex library at a time, and **Any / With cards / Missing /
   No cards yet** to see the series you've done, the ones you've started but not finished, or
   the ones you haven't. Both are remembered.
 * **Waiting for title** – an episode Plex calls TBA, TBD or "Episode 4" gets no card until
   Plex has its real name; then the card is made (or remade) on the next run. (Settings →
   Wait for a real title.)
-* **Create missing cards** and **Upload all to Plex** work on one series.
+* **Create missing cards** and **Upload all to Plex** work on one series. **⟳ Refresh this
+  series** asks Plex for just that series – new episodes and changed titles – in a second or
+  two; a card whose title changed shows as out of date.
+* **Pick several cards**: the tick in a card's corner (or Ctrl+click, Shift+click for a run,
+  **Select season**, Ctrl+A for the whole series, Esc to clear). A bar shows what you can do
+  to just those: **Make again**, **Apply a style…** or a **saved design** (only the ticked
+  episodes change), **Redo on a side**, **Upload**, **Reset** or **Undo** – through the queue.
+
+<p align="center">
+  <img src="docs/screenshots/multi-select.png" alt="Three episodes ticked, with the bar of what to do to them" width="860">
+</p>
+
+* **Import cards** – right-click a series → **Import cards from a folder…** or **a .zip…** (or
+  drop one on the window). Each picture goes to its episode by its name – S01E02, s1e2, 1x02,
+  "Season 1 / Episode 2", or "Episode 02" in a "Season 01" folder – and you see what matched
+  before anything changes. They can go up to Plex straight away, and be kept so made cards
+  never replace them; they show an **Imported** tag.
+
+<p align="center">
+  <img src="docs/screenshots/import.png" alt="Import cards: each file matched to its episode by its name" width="860">
+</p>
 * **Continue** – a series remembers the style you gave it. When Plex has new episodes, the
   series shows how many, and **Continue** makes just their cards. **Continue all** does every
   series in the library you're looking at.
@@ -98,23 +119,38 @@ series it's used on – and:
 
 ### Card styles
 
-All 65 styles, each with an example on its own picture so you can tell them apart. Preview a style on one of your own episodes and
+All 68 styles, each with an example on its own picture so you can tell them apart. Preview a style on one of your own episodes and
 change its font, colours, sizes, season and episode text and the style's own options. Every
 colour has a **colour picker** with a hex box. Then set it as the default, or apply it to some
 of your series.
 
-* **Text position** – every style has **Style default / Left / Right / Top / Bottom**. The
-  writing and the boxes with it are moved together; shadows and glows go with them.
+* **Text position** – every style has **Across: Left / Middle / Right** and **Up/down: Top /
+  Middle / Bottom**, chosen separately (Right keeps the height it was), or **Style default**.
+  The writing and the boxes with it are moved together; shadows and glows go with them.
+* **Titles that fit** – a title takes at most the **text area** (Settings → Text, 30–40% of the
+  card's width, 35% to start). Too wide, its last words drop onto the next line, and only then
+  does it get smaller; it never goes off the card. Short titles grow a little. Each style is
+  measured once for this (the app comes with all of them measured).
+* **Put the title in a clear spot** – each card looks at its own picture and puts the writing
+  in the quietest of 9 places (all 9, left and right only, or the bottom row), and the fade
+  follows it. On a busy picture the fade behind the text is turned up. A card you've moved or
+  redone on another side keeps its place. On for a style here, or for everything in Settings.
+* **Reset to default** next to **Save changes** puts every option, position and effect back
+  (it asks first, and **Undo reset** brings your changes back).
 * **Effects** – anything with a blur, glow, shadow, fade, darkening or tint has a switch to
   turn it off, a slider and number to make it stronger or weaker, and its colour (for a fade,
   the fade colour and which side it comes from).
 
 <p align="center">
-  <img src="docs/screenshots/position.png" alt="Text position on the Card styles page, with the writing moved to the left" width="860">
+  <img src="docs/screenshots/position.png" alt="Text position in two rows, and Put the title in a clear spot, on the Card styles page" width="860">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/clear-spots.png" alt="Cards made with Put the title in a clear spot: each title where its picture is quietest" width="860">
 </p>
 
 * **Fonts** – a drop-down of every font installed in Windows, each shown in its own lettering,
-  with a search box. **Choose a file…** is there for fonts that aren't installed. The style
+  with a search box; it opens about 14 rows tall. **Choose a file…** is there for fonts that aren't installed. The style
   editor uses the same list.
 
 <p align="center">
@@ -124,7 +160,10 @@ of your series.
 * **Shapes** – the Shape style's shape (and Glass Pill's badge and Framed Strip's frame) is
   picked from 20 shapes with a picture of each: circle, diamond, square, rounded square, up
   and down triangles, pentagon, hexagon, octagon, star, starburst, heart, wiggly circle, cloud,
-  moon, shield, lightning, speech bubble, witch hat and Christmas tree – or Random.
+  moon, shield, lightning, speech bubble, witch hat and Christmas tree – or Random – and 16
+  line symbols: sword, game controller, basketball, gun, car, American football, football,
+  star, heart, lightning, skull, crown, music, film, flame and rocket. Symbol Tag's symbol
+  (between "[ S02" and "E13 ]") is picked from the same symbols.
 
 <p align="center">
   <img src="docs/screenshots/shapes.png" alt="The shape picker on the Shape style" width="860">
@@ -167,6 +206,12 @@ Press **Move text…** on a style to open it.
   resize together, and **Line up Left / Centre / Right** lines them up.
 * Change the **font** and **colour** of what's picked – one piece or several at once (it shows
   "Mixed" when they differ).
+* **The title's box**: pick the title and drag its **side handles** to make its box narrower
+  or wider – the words wrap onto more or fewer lines. The corner handles make it bigger or
+  smaller. **Across**, **Up/down** and **Box width** can be typed in too, and **If it doesn't
+  fit the box** chooses next line then smaller, smaller only, or let it run.
+* **Show clear spots** draws the busy parts of the picture in red and the place Put the title
+  in a clear spot would choose in green.
 * **Undo** and **Redo** at the top (Ctrl+Z and Ctrl+Y).
 * Text **snaps to the centre lines**, and can be **locked** to them. **Centre across** and
   **Centre up/down** do it in one click.
@@ -177,6 +222,10 @@ Press **Move text…** on a style to open it.
   them a different size.
 * **Save changes** saves the edits with the style (every series using it gets them).
   **Reset … to its default** puts the style back to how it came.
+
+<p align="center">
+  <img src="docs/screenshots/editor-spots.png" alt="Style editor: the title picked with its side handles, and Show clear spots on" width="860">
+</p>
 
 <p align="center">
   <img src="docs/screenshots/editor.png" alt="Style editor: the title and the season and episode text picked together with a box drawn round them" width="860">
@@ -192,15 +241,21 @@ Press **Move text…** on a style to open it.
 * **Automation**: a small system tray part fills in missing cards every night and checks for
   new episodes every hour. It can upload new cards to Plex straight away and start with
   Windows
+* **Text**: fit titles to the card and the text area (30–40%), and Put the title in a clear
+  spot for everything
 * ImageMagick comes with the app, so there's nothing else to install
+
+<p align="center">
+  <img src="docs/screenshots/settings-text.png" alt="Settings: the Text section with the text area and Put the title in a clear spot" width="860">
+</p>
 
 <p align="center">
   <img src="docs/screenshots/settings.png" alt="Settings for Plex, Sonarr, episode pictures, cards, automation and the image engine" width="860">
 </p>
 
-## All 65 styles
+## All 68 styles
 
-TitleCardMaker's 34 and Flash Title Cards' own 31, each on its own picture:
+TitleCardMaker's 34 and Flash Title Cards' own 34, each on its own picture:
 
 <p align="center">
   <img src="docs/screenshots/styles-grid.jpg" alt="Every card style" width="900">
@@ -242,7 +297,7 @@ does the same for title line splitting.
 
 | Folder | What's in it |
 | --- | --- |
-| `src/cards/` | The 34 card styles ported from TitleCardMaker's `app/cards`, and Flash Title Cards' own 31 in `types/flash.rs`, `flash2.rs` and `flash3.rs` |
+| `src/cards/` | The 34 card styles ported from TitleCardMaker's `app/cards`, and Flash Title Cards' own 34 in `types/flash.rs`, `flash2.rs`, `flash3.rs` and `flash4.rs` |
 | `src/pipeline.rs` | Turns an episode and its style options into a card (title splitting, text formats, case) |
 | `src/magick.rs` | Runs ImageMagick and measures text |
 | `src/clients/` | Plex, Sonarr and TMDB |

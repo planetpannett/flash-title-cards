@@ -47,7 +47,7 @@ fn select_shape(s: &str) -> String {
         return pick(&crate::shapes::NAMES.iter().map(|x| x.to_string()).collect::<Vec<_>>());
     }
     if let Some(list) = s.strip_prefix("random[").and_then(|r| r.strip_suffix(']')) {
-        let opts: Vec<String> = list.split(',').map(|x| x.trim().to_string()).filter(|x| crate::shapes::is_shape(x)).collect();
+        let opts: Vec<String> = list.split(',').map(|x| x.trim().to_string()).filter(|x| crate::shapes::is_shape(x) || crate::symbols::is_symbol(x)).collect();
         if !opts.is_empty() {
             return pick(&opts);
         }
@@ -477,7 +477,13 @@ impl Shape {
         } else {
             (HEIGHT as f64 + size) / 2.0
         };
-        let Some(poly) = crate::shapes::polygon(&self.shape, x0, bottom - size, size, size) else { return vec![] };
+        // a shape, or one of the symbols (drawn as lines)
+        let poly = if crate::shapes::is_shape(&self.shape) {
+            crate::shapes::polygon(&self.shape, x0, bottom - size, size, size)
+        } else {
+            crate::symbols::mvg(&self.shape, x0, bottom - size, size).map(|d| format!("stroke-linecap round stroke-linejoin round {d}"))
+        };
+        let Some(poly) = poly else { return vec![] };
         let mut layer = cmds!["(", format!("-size {}x{}", WIDTH, HEIGHT), "xc:none", "-fill none"];
         if self.shape_stroke_width > 0.0 {
             layer.extend(cmds![

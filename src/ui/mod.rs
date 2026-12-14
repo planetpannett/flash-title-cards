@@ -3,7 +3,7 @@ pub mod images;
 mod designs_ui;
 mod editor_page;
 mod fonts;
-mod position;
+pub mod position;
 mod psd_ui;
 mod shape_picker;
 mod plex_thumbs;
@@ -87,6 +87,17 @@ pub struct App {
     /// the Import PSD box, when open
     pub psd_dialog: Option<psd_ui::PsdDialog>,
     /// a Text position being worked out: (style, side, result)
+    /// Import cards: the dialog, while it's open
+    pub import: Option<ImportDialog>,
+    /// episodes ticked in the library (their series), the last one clicked (for Shift), and
+    /// the ticked episodes waiting for a style or a design to be picked
+    pub ep_sel: Vec<String>,
+    pub ep_sel_series: String,
+    pub ep_anchor: Option<String>,
+    pub pick_for: Option<(String, Vec<String>, bool)>,
+    /// Reset to default: the style waiting for a yes, and the options before a reset (Undo)
+    pub style_reset_confirm: Option<String>,
+    pub style_reset_undo: Option<(String, CardOptions)>,
     /// statuses being worked out in the background
     pub cache_job: Option<std::sync::mpsc::Receiver<StatusCache>>,
     /// for waking the window from background work
@@ -139,6 +150,43 @@ fn work_out_statuses(settings: &Settings, lib: &Library, stamp: u64) -> StatusCa
         c.series.insert(series.key.clone(), n);
     }
     c
+}
+
+/// Import cards: the pictures found and where each goes
+pub struct ImportDialog {
+    pub series: String,
+    pub from: String,
+    pub files: Vec<crate::import::Found>,
+    /// the episode each goes to (None = left out)
+    pub assign: Vec<Option<String>>,
+    /// a picture for an episode that already has a card: replace it
+    pub replace: Vec<bool>,
+    pub default_season: i64,
+    pub upload: bool,
+    pub keep: bool,
+    pub make_rest: bool,
+}
+
+impl ImportDialog {
+    pub fn new(series: &crate::library::Series, from: &std::path::Path, files: Vec<crate::import::Found>) -> ImportDialog {
+        let default_season = series.episodes.iter().map(|e| e.season).find(|s| *s > 0).unwrap_or(1);
+        let assign: Vec<Option<String>> = files.iter().map(|f| crate::import::episode_for(series, f, default_season)).collect();
+        let n = files.len();
+        // two pictures for one episode: the first is used
+        let mut seen = std::collections::HashSet::new();
+        let assign = assign.into_iter().map(|a| a.filter(|k| seen.insert(k.clone()))).collect();
+        ImportDialog {
+            series: series.key.clone(),
+            from: from.display().to_string(),
+            files,
+            assign,
+            replace: vec![true; n],
+            default_season,
+            upload: true,
+            keep: true,
+            make_rest: false,
+        }
+    }
 }
 
 /// Card statuses and series counts, worked out once
@@ -321,6 +369,13 @@ impl App {
             position_job: None,
             queue: crate::queue::Queue::load(),
             cache_job: None,
+            style_reset_confirm: None,
+            import: None,
+            ep_sel: Vec::new(),
+            ep_sel_series: String::new(),
+            ep_anchor: None,
+            pick_for: None,
+            style_reset_undo: None,
             ctx: Some(cc.egui_ctx.clone()),
             lib_dirty: false,
             lib_loading: None,
@@ -391,6 +446,10 @@ impl App {
         }
         // while cards are being made the library changes every few seconds: not more often than this
         if age.map(|a| a < Duration::from_millis(1500)).unwrap_or(false) && !self.cache.series.is_empty() {
+            // come back when the wait is over (the window may be idle till then)
+            if let Some(ctx) = &self.ctx {
+                ctx.request_repaint_after(Duration::from_millis(1600));
+            }
             return;
         }
         // worked out off the window's thread (it looks at every card file); the old numbers are
@@ -401,7 +460,12 @@ impl App {
                     self.cache = c;
                     self.cache_job = None;
                 }
-                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    if let Some(ctx) = &self.ctx {
+                        ctx.request_repaint_after(Duration::from_millis(300));
+                    }
+                    return;
+                }
                 Err(_) => self.cache_job = None,
             }
             if self.cache.stamp == stamp {

@@ -75,6 +75,8 @@ pub struct Shots {
     pub card: Option<egui::ColorImage>,
     pub bare: Option<egui::ColorImage>,
     pub pieces: Vec<(El, Rect, egui::ColorImage, Color32)>,
+    /// how busy the episode's own picture is (what Put the title in a clear spot looks at)
+    pub busy: Option<crate::clearspot::BusyMap>,
 }
 
 #[derive(Default)]
@@ -97,6 +99,9 @@ struct Expect {
 enum DragKind {
     Move,
     Resize,
+    /// the title's box made narrower or wider (its words wrap to fit): from the right side or
+    /// the left, and the box's width when the drag started
+    Width { right: bool, from: f32 },
     /// picking pieces with a box; `base` = what was picked before (shift)
     Marquee { base: Vec<El> },
 }
@@ -132,6 +137,9 @@ pub struct Editor {
     note: Option<String>,
     /// the options after each change, for Undo and Redo
     history: Vec<CardOptions>,
+    /// how busy the card's picture is, and whether it's shown
+    busy_map: Option<crate::clearspot::BusyMap>,
+    show_spots: bool,
     hpos: usize,
 }
 
@@ -179,7 +187,18 @@ impl Editor {
             expect: Vec::new(),
             correcting: 0,
             note: None,
+            busy_map: None,
+            show_spots: false,
         }
+    }
+
+    /// The title's box width (a share of the card): set in the editor, else as drawn
+    fn title_box_width(&self) -> f32 {
+        if let Some(w) = self.opts.values.get("ftc_title_w").and_then(|v| v.parse::<f32>().ok()) {
+            return w / 100.0;
+        }
+        let title: Vec<El> = self.els().into_iter().filter(|e| matches!(e, El::Text(k) if k == "title" || k.starts_with("line"))).collect();
+        union(title.iter().filter_map(|e| self.rect_now(e))).map(|r| r.width()).unwrap_or(0.35)
     }
 
     fn block(&self) -> bool {
@@ -658,6 +677,7 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
                     ed.move_els(&els, vec2(0.0, 0.5 - b.center().y));
                 }
             }
+
         });
     });
     ui.add_space(8.0);
@@ -677,6 +697,23 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
     let handles = |r: Rect| [r.left_top(), r.right_top(), r.left_bottom(), r.right_bottom()];
     let sel_box = ed.sel_rect().map(|b| to_screen(b).expand(5.0));
     let on_handle = |pp: Pos2| sel_box.map(|b| handles(b).iter().any(|h| h.distance(pp) < 9.0)).unwrap_or(false);
+    // the title (or a line of it) alone: side handles change its box's width
+    let title_only = ed.sel.len() == 1 && matches!(&ed.sel[0], El::Text(k) if k == "title" || k.starts_with("line"));
+    let side_handles = |r: Rect| [r.left_center(), r.right_center()];
+    let on_side = |pp: Pos2| -> Option<bool> {
+        if !title_only {
+            return None;
+        }
+        let b = sel_box?;
+        let [l, r] = side_handles(b);
+        if r.distance(pp) < 10.0 {
+            Some(true)
+        } else if l.distance(pp) < 10.0 {
+            Some(false)
+        } else {
+            None
+        }
+    };
     // what's under the pointer: text before the box it sits on, then the smallest piece
     let hit = |ed: &Editor, f: Pos2| -> Option<El> {
         let mut best: Option<(El, f32)> = None;
@@ -697,7 +734,10 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
     };
     if resp.drag_started() && ed.card.is_some() {
         if let Some(pos) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
-            if on_handle(pos) && !ed.sel.is_empty() {
+            if let Some(right) = on_side(pos) {
+                let from = ed.title_box_width();
+                ed.drag = Some(Drag { start: pos, kind: DragKind::Width { right, from } });
+            } else if on_handle(pos) && !ed.sel.is_empty() {
                 ed.drag = Some(Drag { start: pos, kind: DragKind::Resize });
             } else if let Some(el) = hit(ed, frac(pos)) {
                 if shift {
@@ -735,6 +775,8 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
     // a drag in progress: (move, size, snapped across, snapped up/down)
     let mut live: Option<(Vec2, f32, bool, bool)> = None;
     let mut marquee: Option<Rect> = None;
+    // a box width being dragged: (the box on the card, its width)
+    let mut width_live: Option<(Rect, f32)> = None;
     if let Some(d) = ed.drag.clone() {
         let now = pointer.unwrap_or(d.start);
         let released = resp.drag_stopped() || !ui.input(|i| i.pointer.primary_down());
@@ -747,6 +789,14 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
             DragKind::Move => {
                 let (mv, x, y) = ed.constrain((now - d.start) / rect.size());
                 live = Some((mv, 1.0, x, y));
+            }
+            DragKind::Width { right, from } => {
+                let dx = (now.x - d.start.x) / rect.width();
+                let w = (from + if *right { dx } else { -dx }).clamp(0.08, 0.95);
+                if let Some(b) = ed.sel_rect() {
+                    let r = if *right { Rect::from_min_size(b.min, vec2(w, b.height())) } else { Rect::from_min_max(pos2(b.max.x - w, b.min.y), b.max) };
+                    width_live = Some((r, w));
+                }
             }
             DragKind::Marquee { base } => {
                 let m = Rect::from_two_pos(frac(d.start), frac(now));
@@ -766,6 +816,11 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
         if released {
             ed.drag = None;
             marquee = None;
+            if let Some((_, w)) = width_live.take() {
+                ed.opts.values.insert("ftc_title_w".into(), format!("{:.0}", w * 100.0));
+                ed.changed();
+                ed.redraw_now();
+            }
             let els = ed.sel.clone();
             if let Some((mv, r, _, _)) = live.take() {
                 match d.kind {
@@ -810,6 +865,34 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
                 }
             }
         }
+        // clear spots: busy parts red, the clearest place for the writing green
+        if ed.show_spots {
+            if let Some(map) = &ed.busy_map {
+                use crate::clearspot::{COLS, ROWS};
+                let (cw, ch) = (rect.width() / COLS as f32, rect.height() / ROWS as f32);
+                for y in 0..ROWS {
+                    for x in 0..COLS {
+                        let v = map.cells[y * COLS + x];
+                        if v > 0.3 {
+                            let r = Rect::from_min_size(rect.min + vec2(x as f32 * cw, y as f32 * ch), vec2(cw, ch));
+                            p.rect_filled(r, Rounding::ZERO, Color32::from_rgba_unmultiplied(255, 59, 47, ((v - 0.3) / 0.7 * 170.0) as u8));
+                        }
+                    }
+                }
+                let texts: Vec<El> = ed.els().into_iter().filter(|e| e.is_text()).collect();
+                if let Some(g) = union(texts.iter().filter_map(|e| ed.rect_now(e))) {
+                    let places = ed.opts.values.get("ftc_auto_places").cloned().unwrap_or_else(|| app.settings.auto_spot_places.clone());
+                    for (a, u) in crate::clearspot::places(&places) {
+                        let (l, t, r, b) = crate::clearspot::place_box(a, u, g.width(), g.height());
+                        dashed_rect(&p, to_screen(Rect::from_min_max(pos2(l, t), pos2(r, b))), Stroke::new(1.0_f32, Color32::from_white_alpha(120)));
+                    }
+                    if let Some(((a, u), _)) = crate::clearspot::best(map, g.width(), g.height(), &places) {
+                        let (l, t, r, b) = crate::clearspot::place_box(a, u, g.width(), g.height());
+                        p.rect_stroke(to_screen(Rect::from_min_max(pos2(l, t), pos2(r, b))), Rounding::same(4.0), Stroke::new(3.0_f32, Color32::from_rgb(76, 217, 100)));
+                    }
+                }
+            }
+        }
         // outlines
         for el in ed.els() {
             if ed.hidden(&el) {
@@ -842,6 +925,21 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
                 p.rect_filled(hr, Rounding::same(3.0), ACCENT);
                 p.rect_stroke(hr, Rounding::same(3.0), Stroke::new(2.0_f32, BG));
             }
+            if title_only {
+                for h in side_handles(r) {
+                    let hr = Rect::from_center_size(h, vec2(9.0, 18.0));
+                    p.rect_filled(hr, Rounding::same(3.0), Color32::WHITE);
+                    p.rect_stroke(hr, Rounding::same(3.0), Stroke::new(2.0_f32, ACCENT));
+                }
+            }
+        }
+        if let Some((b, w)) = width_live {
+            let r = to_screen(b).expand(5.0);
+            dashed_rect(&p, r, Stroke::new(2.0_f32, ACCENT));
+            let g = p.layout_no_wrap(format!("↔ box width {:.0}%", w * 100.0), bold(12.0), ON_ACCENT);
+            let lr = Rect::from_min_size(pos2(r.right() - g.size().x - 16.0, r.bottom() + 6.0), g.size() + vec2(16.0, 8.0));
+            p.rect_filled(lr, Rounding::same(6.0), ACCENT);
+            p.galley(lr.min + vec2(8.0, 4.0), g, ON_ACCENT);
         }
         if let Some(m) = marquee {
             let r = to_screen(m);
@@ -853,6 +951,8 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
                 Some(DragKind::Resize) => ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe),
                 Some(DragKind::Move) => ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing),
                 Some(DragKind::Marquee { .. }) => ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair),
+                Some(DragKind::Width { .. }) => ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal),
+                None if on_side(pp).is_some() => ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal),
                 None if on_handle(pp) => ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe),
                 None if hit(ed, frac(pp)).is_some() => ui.ctx().set_cursor_icon(egui::CursorIcon::Grab),
                 None => ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair),
@@ -916,7 +1016,7 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
     } else if !ed.auto && ed.needs_drawing() {
         ui.label(RichText::new("Colour and font changes show when the card is drawn – press Redraw.").size(13.0).color(WARN));
     } else {
-        muted(ui, "Each line of the title, the season text and the episode text are pieces of their own. Drag a corner of the frame to resize what's picked.");
+        muted(ui, "Each line of the title, the season text and the episode text are pieces of their own. Drag a corner of the frame to resize what's picked; drag the title's side handles to make its box narrower or wider – the words wrap to fit.");
     }
 }
 
@@ -925,6 +1025,8 @@ fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool) {
     let busy = ed.render.lock().unwrap().busy;
     let room = (ui.available_height() - 196.0).max(120.0);
     egui::ScrollArea::vertical().id_salt("editor_panel_scroll").max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+    switch(ui, &mut ed.show_spots, "Show clear spots").on_hover_text("Red = busy parts of the picture; green = where Put the title in a clear spot would put the writing");
+    ui.add_space(6.0);
     caps(ui, "On the card");
     ui.add_space(4.0);
     let els = ed.els();
@@ -1059,6 +1161,65 @@ fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool) {
                 }
             });
         });
+        // where it is, and (the title) its box, as numbers
+        if let Some(b) = ed.sel_rect() {
+            ui.add_enabled_ui(!busy && ed.card.is_some(), |ui| {
+                ui.horizontal(|ui| {
+                    let (mut x, mut y) = (b.center().x * 100.0, b.center().y * 100.0);
+                    let (x0, y0) = (x, y);
+                    ui.label(RichText::new("Across").size(12.0).color(MUTED));
+                    let rx = ui.add(egui::DragValue::new(&mut x).range(0.0..=100.0).speed(0.2).suffix("%").max_decimals(1));
+                    ui.label(RichText::new("Up/down").size(12.0).color(MUTED));
+                    let ry = ui.add(egui::DragValue::new(&mut y).range(0.0..=100.0).speed(0.2).suffix("%").max_decimals(1));
+                    if (rx.drag_stopped() || rx.lost_focus() || (rx.changed() && !rx.dragged())) && (x - x0).abs() > 0.05
+                        || (ry.drag_stopped() || ry.lost_focus() || (ry.changed() && !ry.dragged())) && (y - y0).abs() > 0.05
+                    {
+                        let els = sel.clone();
+                        ed.move_els(&els, vec2((x - x0) / 100.0, (y - y0) / 100.0));
+                    }
+                });
+            });
+        }
+        if sel.len() == 1 && matches!(&sel[0], El::Text(k) if k == "title" || k.starts_with("line")) {
+            ui.add_space(4.0);
+            let mut w = ed.title_box_width() * 100.0;
+            let set = ed.opts.values.contains_key("ftc_title_w");
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Box width").size(12.0).color(MUTED));
+                let r = ui.add_enabled(!busy, egui::DragValue::new(&mut w).range(8.0..=95.0).speed(0.3).suffix("%").max_decimals(0));
+                if r.drag_stopped() || r.lost_focus() || (r.changed() && !r.dragged()) {
+                    ed.opts.values.insert("ftc_title_w".into(), format!("{:.0}", w));
+                    ed.changed();
+                    ed.redraw_now();
+                }
+                if set && small_button(ui, "Auto").on_hover_text("Use the text area from Settings").clicked() {
+                    ed.opts.values.remove("ftc_title_w");
+                    ed.changed();
+                    ed.redraw_now();
+                }
+            });
+            let now = ed.opts.values.get("ftc_title_fit").cloned().unwrap_or_else(|| "wrap".into());
+            let label = |k: &str| match k {
+                "shrink" => "Smaller only",
+                "run" => "Let it run",
+                _ => "Next line, then smaller",
+            };
+            field(ui, "If it doesn't fit the box", |ui| {
+                egui::ComboBox::from_id_salt("title_fit").width(ui.available_width() - 8.0).selected_text(label(&now)).show_ui(ui, |ui| {
+                    for k in ["wrap", "shrink", "run"] {
+                        if ui.selectable_label(now == k, label(k)).clicked() && now != k {
+                            if k == "wrap" {
+                                ed.opts.values.remove("ftc_title_fit");
+                            } else {
+                                ed.opts.values.insert("ftc_title_fit".into(), k.into());
+                            }
+                            ed.changed();
+                            ed.redraw_now();
+                        }
+                    }
+                });
+            });
+        }
         ui.horizontal(|ui| {
             switch(ui, &mut ed.lock_x, "Lock across");
             switch(ui, &mut ed.lock_y, "Lock up/down");
@@ -1145,6 +1306,10 @@ fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool) {
                     for w in ["x", "y", "s", "hide", "link", "fill", "font"] {
                         ed.opts.values.remove(&e.key(w));
                     }
+                    if matches!(&e, El::Text(k) if k == "title" || k.starts_with("line")) {
+                        ed.opts.values.remove("ftc_title_w");
+                        ed.opts.values.remove("ftc_title_fit");
+                    }
                 }
                 ed.changed();
                 ed.redraw_now();
@@ -1212,7 +1377,18 @@ fn start_render(app: &mut App, ed: &mut Editor, ctx: &egui::Context) {
     let slot = ed.render.clone();
     let ctx = ctx.clone();
     std::thread::spawn(move || {
-        let r = draw_all(&settings, &style, &opts, block, ep.as_ref().map(|(s, e)| (s, e)));
+        let mut r = draw_all(&settings, &style, &opts, block, ep.as_ref().map(|(s, e)| (s, e)));
+        // the picture the card is made from, as Put the title in a clear spot sees it
+        if let Ok(shots) = r.as_mut() {
+            let picture = match &ep {
+                Some((sr, e)) => {
+                    let uploaded = crate::library::Library::load().cards.get(&e.key).map(|c| c.uploaded).unwrap_or(false);
+                    crate::engine::ensure_source(&settings, sr, e, uploaded).ok()
+                }
+                None => Some(crate::paths::assets_dir().join("sample.jpg")),
+            };
+            shots.busy = picture.and_then(|p| crate::clearspot::BusyMap::of_file(&p));
+        }
         let mut st = slot.lock().unwrap();
         st.busy = false;
         st.done = Some((generation, r, opts));
@@ -1233,6 +1409,7 @@ fn take_render(ed: &mut Editor, ctx: &egui::Context) {
             ed.drawn = opts;
             let load = |name: String, img: egui::ColorImage| ctx.load_texture(name, img, egui::TextureOptions::LINEAR);
             ed.card = shots.card.map(|i| load("ed-card".into(), i));
+            ed.busy_map = shots.busy;
             ed.bare = shots.bare.map(|i| load("ed-bare".into(), i));
             ed.pieces = shots
                 .pieces

@@ -337,7 +337,10 @@ pub fn apply_edits(
             let mut sets: Vec<&Vec<usize>> = (i..c).filter_map(|k| layer_of[k].as_ref()).collect();
             sets.sort();
             sets.dedup();
-            if sets.len() == 1 && !(i..c).any(reads_file) {
+            // a layer the size of the whole card (a shadow drawn on a see-through card) isn't
+            // resized whole – that would move it; its text is changed where it's drawn
+            let card_layer = (i..c).any(|k| args[k] == "-size" && k + 1 < n && args[k + 1].starts_with("3200x1800") || args[k].starts_with("-size 3200x1800"));
+            if sets.len() == 1 && !(i..c).any(reads_file) && !(card_layer && sets[0].iter().any(|&m| (moves[m].scale - 1.0).abs() > 0.001)) {
                 let e = effect(moves, sets[0]);
                 if e.moves() {
                     whole.push((i, c, e));
@@ -523,6 +526,10 @@ pub fn apply_edits(
                     let sized = resize(&e) && pointsize.is_some();
                     if sized {
                         out.extend(["-pointsize".to_string(), format!("{}", (pointsize.unwrap() * e.scale * 100.0).round() / 100.0)]);
+                        // the space between lines grows and shrinks with the text
+                        if interline != 0.0 {
+                            out.extend(["-interline-spacing".to_string(), format!("{}", (interline * e.scale * 100.0).round() / 100.0)]);
+                        }
                     }
                     if let Some(f) = &e.font {
                         out.extend(["-font".to_string(), f.clone()]);
@@ -545,6 +552,9 @@ pub fn apply_edits(
                     }
                     if sized {
                         out.extend(["-pointsize".to_string(), format!("{}", pointsize.unwrap())]);
+                        if interline != 0.0 {
+                            out.extend(["-interline-spacing".to_string(), format!("{interline}")]);
+                        }
                     }
                 }
                 k += 3;

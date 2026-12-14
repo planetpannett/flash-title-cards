@@ -5,13 +5,37 @@ use egui::{pos2, vec2, Color32, Rect, RichText, Rounding, Sense, Stroke};
 
 /// Whether a style option chooses a shape
 pub fn is_shape_option(identifier: &str) -> bool {
-    matches!(identifier, "shape" | "badge_shape" | "frame_shape")
+    matches!(identifier, "shape" | "badge_shape" | "frame_shape" | "symbol" | "icon")
 }
 
 /// Draw a shape's outline inside `rect`
 pub fn paint(p: &egui::Painter, rect: Rect, name: &str, stroke: Stroke) {
     if name == "random" {
         p.text(rect.center(), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(rect.height() * 0.8), stroke.color);
+        return;
+    }
+    // a symbol (drawn as lines), or none
+    if !crate::shapes::is_shape(name) && crate::symbols::is_symbol(name) {
+        let r = rect.shrink(1.0);
+        let at = |p: &(f64, f64)| pos2(r.left() + p.0 as f32 / 24.0 * r.width(), r.top() + p.1 as f32 / 24.0 * r.height());
+        if name == "none" {
+            p.circle_stroke(r.center(), r.width() * 0.38, stroke);
+            p.line_segment([at(&(5.6, 18.4)), at(&(18.4, 5.6))], stroke);
+            return;
+        }
+        for part in crate::symbols::parts(name) {
+            match part {
+                crate::symbols::Part::Line(v) => {
+                    p.add(egui::Shape::line(v.iter().map(at).collect(), stroke));
+                }
+                crate::symbols::Part::Closed(v) => {
+                    p.add(egui::Shape::closed_line(v.iter().map(at).collect(), stroke));
+                }
+                crate::symbols::Part::Circle(c, rad) => {
+                    p.circle_stroke(at(&c), rad as f32 / 24.0 * r.width(), stroke);
+                }
+            }
+        }
         return;
     }
     if name == "rectangle" {
@@ -32,7 +56,15 @@ pub fn picker(ui: &mut egui::Ui, id: &str, value: &mut String, default: &str) {
         _ => &[],
     };
     let current = if value.trim().is_empty() { default.to_string() } else { value.trim().to_lowercase() };
-    let label = |n: &str| if n == "random" { "Random".to_string() } else { crate::shapes::label(n) };
+    let label = |n: &str| {
+        if n == "random" {
+            "Random".to_string()
+        } else if crate::shapes::is_shape(n) {
+            crate::shapes::label(n)
+        } else {
+            crate::symbols::label(n)
+        }
+    };
     let shown = if value.trim().is_empty() { format!("Default ({})", label(default)) } else { label(&current) };
     let popup_id = ui.make_persistent_id(("shape_picker", id));
     let (rect, resp) = ui.allocate_exact_size(vec2(200.0, 32.0), Sense::click());
@@ -50,7 +82,16 @@ pub fn picker(ui: &mut egui::Ui, id: &str, value: &mut String, default: &str) {
     egui::popup::popup_above_or_below_widget(ui, popup_id, &resp, where_, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
         ui.set_width(372.0);
         let mut names: Vec<&str> = extra_first.to_vec();
-        names.extend(crate::shapes::NAMES.iter());
+        // the symbols (line pictures), and the shapes
+        let symbols = crate::symbols::SYMBOLS.iter().map(|s| s.0).filter(|s| !crate::shapes::is_shape(s));
+        match id {
+            "symbol" => names.extend(crate::symbols::SYMBOLS.iter().map(|s| s.0)),
+            "shape" | "icon" => {
+                names.extend(crate::shapes::NAMES.iter());
+                names.extend(symbols);
+            }
+            _ => names.extend(crate::shapes::NAMES.iter()),
+        }
         if ui.add(egui::Button::new(RichText::new(format!("Default ({})", label(default))).size(13.0)).frame(false)).clicked() {
             value.clear();
             ui.memory_mut(|m| m.close_popup());

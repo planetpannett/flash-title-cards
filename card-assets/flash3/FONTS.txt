@@ -2,5 +2,5 @@ Fonts used by Flash Title Cards' styles 56-66 (Ember, Spaced Stack, Paper Frame,
 Accent Word, Sticker, Worn Stamp, Slab Serif, Simple Bold, Circle Window, Lowercase Hand).
 
 Bebas Neue, Jost, Alfa Slab One, Patrick Hand, Cinzel, Rubik Dirt, Russo One, Fira Sans,
-Montserrat, Raleway, Luckiest Guy and Bowlby One are under the SIL Open Font License 1.1
+Montserrat, Raleway, Luckiest Guy, Bowlby One and Oswald are under the SIL Open Font License 1.1
 (https://openfontlicense.org). Latin character set.

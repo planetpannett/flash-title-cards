@@ -193,6 +193,12 @@ pub fn font_combo(ui: &mut egui::Ui, id: &str, value: &mut Option<String>, style
     // opens upwards when there's more room above
     let screen = ui.ctx().screen_rect();
     let where_ = if resp.rect.center().y > screen.center().y { egui::AboveOrBelow::Above } else { egui::AboveOrBelow::Below };
+    // about 14 rows, or as many as fit on the screen on that side
+    let room = match where_ {
+        egui::AboveOrBelow::Above => resp.rect.top() - screen.top(),
+        egui::AboveOrBelow::Below => screen.bottom() - resp.rect.bottom(),
+    };
+    let list_h = (room - 150.0).clamp(200.0, 430.0);
     egui::popup::popup_above_or_below_widget(ui, popup_id, &resp, where_, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
         ui.set_width(width.max(330.0));
         let mut search: String = ui.data(|d| d.get_temp(search_id)).unwrap_or_default();
@@ -224,7 +230,7 @@ pub fn font_combo(ui: &mut egui::Ui, id: &str, value: &mut Option<String>, style
         let rows: Vec<&FontEntry> = all.iter().filter(|f| q.is_empty() || f.name.to_lowercase().contains(&q)).collect();
         ui.label(RichText::new(format!("{} FONTS ON THIS PC", rows.len())).size(11.0).color(MUTED));
         let row_h = 30.0;
-        egui::ScrollArea::vertical().max_height(260.0).auto_shrink([false, true]).show_rows(ui, row_h, rows.len(), |ui, range| {
+        egui::ScrollArea::vertical().max_height(list_h).auto_shrink([false, true]).show_rows(ui, row_h, rows.len(), |ui, range| {
             let visible: Vec<&FontEntry> = rows[range.clone()].to_vec();
             let ready = ensure(ui.ctx(), &visible);
             for f in visible {

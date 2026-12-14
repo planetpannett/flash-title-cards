@@ -15,6 +15,12 @@ pub enum Job {
     Redo { series: String, episode: String, side: String },
     /// take a series' cards off (and put Plex's pictures back)
     UndoSeries { series: String },
+    /// upload these episodes' cards
+    UploadEpisodes { series: String, episodes: Vec<String> },
+    /// reset these cards (the title from Plex again, made again)
+    Reset { series: String, episodes: Vec<String> },
+    /// undo these cards (Plex's own pictures back)
+    Undo { episodes: Vec<String> },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -104,9 +110,32 @@ pub fn run(s: &Settings, job: &Job, p: &Shared, cancel: &AtomicBool) {
             engine::run_batch(s, scope, if *remake { What::Remake } else { What::Missing }, p, cancel);
         }
         Job::Upload { series } => engine::run_batch(s, Scope::Series(series.clone()), What::Upload, p, cancel),
+        Job::UploadEpisodes { series, episodes } => engine::run_batch(s, Scope::Episodes(series.clone(), episodes.clone()), What::Upload, p, cancel),
+        Job::Reset { series, episodes } => {
+            for e in episodes {
+                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                    break;
+                }
+                let line = match engine::reset_episode(s, series, e) {
+                    Ok(t) => format!("Reset the card for \"{t}\""),
+                    Err(err) => format!("Couldn't reset a card: {err}"),
+                };
+                engine::log(p, line);
+            }
+        }
+        Job::Undo { episodes } => {
+            let mut n = 0;
+            for e in episodes {
+                match engine::undo_episode(s, e) {
+                    Ok(()) => n += 1,
+                    Err(err) => engine::log(p, format!("Couldn't undo a card: {err}")),
+                }
+            }
+            engine::log(p, format!("Undid {n} card{}", if n == 1 { "" } else { "s" }));
+        }
         Job::Redo { series, episode, side } => {
             let line = match crate::ui::redo_on_side(s, series, episode, side) {
-                Ok(()) => format!("Redid the card on the {side}"),
+                Ok(()) => format!("Redid the card at the {}", crate::ui::position::describe(side)),
                 Err(e) => format!("Couldn't redo the card: {e}"),
             };
             engine::log(p, line);

@@ -504,7 +504,11 @@ pub fn build_args(req: &CardRequest, assets: &std::path::Path) -> Args {
     if let Some(m) = o.values.get("font_line_split_modifier").and_then(|x| x.parse::<i64>().ok()) {
         width = (width as i64 + m).max(1) as usize;
     }
-    let split = crate::title::split(&title, width, s.title_max_line_count, &split_style);
+    // lines worked out by fitting the title to the card (see fit.rs), else the style's own split
+    let split = match o.values.get("ftc_title_lines").filter(|l| !l.trim().is_empty()) {
+        Some(lines) => lines.clone(),
+        None => crate::title::split(&title, width, s.title_max_line_count, &split_style),
+    };
     let case = if o.font_case.is_empty() { s.font_case.as_str() } else { o.font_case.as_str() };
     let title_text = apply_replacements(&apply_case(case, &split), &s.font_replacements, false);
 
@@ -570,7 +574,7 @@ mod tests {
         v.insert("episode_number".to_string(), Value::from(3));
         assert_eq!(format("Episode {titlecase(to_cardinal(episode_number))}", &v), "Episode Three");
         assert_eq!(format("E{episode_number:02}", &v), "E03");
-        assert_eq!(styles().len(), 67);
-        assert_eq!(styles().iter().filter(|s| !s.hidden).count(), 65);
+        assert_eq!(styles().len(), 70);
+        assert_eq!(styles().iter().filter(|s| !s.hidden).count(), 68);
     }
 }

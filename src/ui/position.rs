@@ -6,7 +6,43 @@ use crate::library::{Episode, Series};
 use crate::pipeline::{self, CardOptions};
 use crate::settings::Settings;
 
-pub const SIDES: [(&str, &str); 5] = [("", "Style default"), ("left", "Left"), ("right", "Right"), ("top", "Top"), ("bottom", "Bottom")];
+/// Across the card, and up and down it, chosen separately ("" = where the style puts it)
+pub const ACROSS: [(&str, &str); 3] = [("left", "Left"), ("middle", "Middle"), ("right", "Right")];
+pub const UPDOWN: [(&str, &str); 3] = [("top", "Top"), ("middle", "Middle"), ("bottom", "Bottom")];
+
+/// A position as (across, up/down): "right,middle". Older single words still read: "left" and
+/// "right" keep the height, "top" and "bottom" go to the middle across.
+pub fn parse(pos: &str) -> (String, String) {
+    match pos.trim() {
+        "" => (String::new(), String::new()),
+        "left" | "right" => (pos.trim().into(), String::new()),
+        "top" | "bottom" => ("middle".into(), pos.trim().into()),
+        p => {
+            let (a, b) = p.split_once(',').unwrap_or((p, ""));
+            (a.trim().to_string(), b.trim().to_string())
+        }
+    }
+}
+
+pub fn join(across: &str, updown: &str) -> String {
+    if across.is_empty() && updown.is_empty() {
+        String::new()
+    } else {
+        format!("{across},{updown}")
+    }
+}
+
+/// How a position reads: "Top right", "Left", "Middle"
+pub fn describe(pos: &str) -> String {
+    let (a, u) = parse(pos);
+    let t = match (u.as_str(), a.as_str()) {
+        ("", "") => return "where the style puts it".into(),
+        ("", a) | (a, "") => a.to_string(),
+        ("middle", "middle") => "middle".into(),
+        (u, a) => format!("{u} {a}"),
+    };
+    t
+}
 
 /// The options with any earlier position (and the moves it made) taken off
 pub fn without_position(o: &CardOptions) -> CardOptions {
@@ -18,43 +54,76 @@ pub fn without_position(o: &CardOptions) -> CardOptions {
     o
 }
 
-/// The options with the writing moved to `side` ("" = where the style puts it), worked out on
-/// this episode's card (or a sample card)
-pub fn place(s: &Settings, style: &str, opts: &CardOptions, ep: Option<(&Series, &Episode)>, side: &str, tag: &str) -> Result<CardOptions, String> {
-    let mut base = without_position(opts);
-    // moves made in the editor are replaced by the side's
-    base.values.retain(|k, _| !(k.starts_with("ftc_") && (k.ends_with("_x") || k.ends_with("_y") || k.ends_with("_link"))));
-    if side.is_empty() {
-        return Ok(base);
-    }
+/// The writing and what goes with it on a card: each piece and the box round them all
+/// (fractions of the card)
+#[derive(Clone)]
+pub struct Group {
+    pub pieces: Vec<(El, egui::Rect)>,
+    pub rect: egui::Rect,
+}
+
+/// Find the writing (and the boxes, bars and lines round it) by drawing the card
+pub fn measure(s: &Settings, style: &str, base: &CardOptions, ep: Option<(&Series, &Episode)>, tag: &str) -> Result<Group, String> {
     let block = pipeline::moves_as_block(style);
-    let shots = editor_page::draw_all_as(tag, s, style, &base, block, ep)?;
+    let shots = editor_page::draw_all_as(tag, s, style, base, block, ep)?;
     let texts: Vec<(El, egui::Rect)> = shots.pieces.iter().filter(|p| matches!(p.0, El::Text(_))).map(|p| (p.0.clone(), p.1)).collect();
     let Some(text_box) = texts.iter().map(|t| t.1).reduce(|a, b| a.union(b)) else {
         return Err("this style has no writing to move".into());
     };
     // boxes, bars and lines round the writing go with it (full-width bars stay)
-    let mut group: Vec<(El, egui::Rect)> = texts.clone();
+    let mut pieces: Vec<(El, egui::Rect)> = texts.clone();
     for p in shots.pieces.iter().filter(|p| matches!(p.0, El::Shape(_))) {
         let r = p.1;
         if r.width() < 0.8 && r.intersects(text_box.expand(0.02)) {
-            group.push((p.0.clone(), r));
+            pieces.push((p.0.clone(), r));
         }
     }
-    let g = group.iter().map(|p| p.1).reduce(|a, b| a.union(b)).unwrap_or(text_box);
-    let (dx, dy) = match side {
-        "left" => (0.06 - g.left(), 0.0),
-        "right" => (0.94 - g.right(), 0.0),
-        "top" => (0.5 - g.center().x, 0.08 - g.top()),
-        _ => (0.5 - g.center().x, 0.92 - g.bottom()),
+    let rect = pieces.iter().map(|p| p.1).reduce(|a, b| a.union(b)).unwrap_or(text_box);
+    Ok(Group { pieces, rect })
+}
+
+/// The options with no moves of their own: what `place` starts from
+pub fn base_of(opts: &CardOptions) -> CardOptions {
+    let mut base = without_position(opts);
+    // moves made in the editor are replaced by the side's
+    base.values.retain(|k, _| !(k.starts_with("ftc_") && (k.ends_with("_x") || k.ends_with("_y") || k.ends_with("_link"))));
+    base
+}
+
+/// The options with the writing moved to `side` ("" = where the style puts it), worked out on
+/// this episode's card (or a sample card)
+pub fn place(s: &Settings, style: &str, opts: &CardOptions, ep: Option<(&Series, &Episode)>, side: &str, tag: &str) -> Result<CardOptions, String> {
+    let base = base_of(opts);
+    if side.is_empty() {
+        return Ok(base);
+    }
+    let group = measure(s, style, &base, ep, tag)?;
+    Ok(apply(style, base, &group, side, true))
+}
+
+/// Move a measured group to a position; `fade` lets the fade follow it
+pub fn apply(style: &str, mut base: CardOptions, group: &Group, side: &str, fade: bool) -> CardOptions {
+    let g = group.rect;
+    let (across, updown) = parse(side);
+    let dx = match across.as_str() {
+        "left" => 0.06 - g.left(),
+        "right" => 0.94 - g.right(),
+        "middle" => 0.5 - g.center().x,
+        _ => 0.0,
+    };
+    let dy = match updown.as_str() {
+        "top" => 0.08 - g.top(),
+        "bottom" => 0.92 - g.bottom(),
+        "middle" => 0.5 - g.center().y,
+        _ => 0.0,
     };
     let key = |el: &El, what: &str| match el {
         El::Text(k) => format!("ftc_{k}_{what}"),
         El::Shape(n) => format!("ftc_shape{n}_{what}"),
     };
     // a title split into lines moves as the whole title
-    let has_lines = group.iter().any(|p| matches!(&p.0, El::Text(k) if k.starts_with("line")));
-    for (el, _) in &group {
+    let has_lines = group.pieces.iter().any(|p| matches!(&p.0, El::Text(k) if k.starts_with("line")));
+    for (el, _) in &group.pieces {
         if has_lines && matches!(el, El::Text(k) if k == "title") {
             continue;
         }
@@ -68,9 +137,72 @@ pub fn place(s: &Settings, style: &str, opts: &CardOptions, ep: Option<(&Series,
             base.values.insert(key(&el, "link"), "none".into());
         }
     }
-    base.values.insert("ftc_position".into(), side.into());
-    if pipeline::style(style).map(|st| st.has_field("fade_side")).unwrap_or(false) {
-        base.values.insert("fade_side".into(), side.into());
+    base.values.insert("ftc_position".into(), join(&across, &updown));
+    if fade && pipeline::style(style).map(|st| st.has_field("fade_side")).unwrap_or(false) {
+        // the fade comes from the side the writing went to
+        let fade = match (across.as_str(), updown.as_str()) {
+            ("left", _) | ("right", _) => across.clone(),
+            (_, "top") | (_, "bottom") => updown.clone(),
+            _ => String::new(),
+        };
+        if !fade.is_empty() {
+            base.values.insert("fade_side".into(), fade);
+        }
     }
-    Ok(base)
+    base
+}
+
+/// Whether a card should find a clear spot: on for the style or series ("ftc_auto_spot" = 1),
+/// or on in Settings and not switched off for it (= 0)
+pub fn auto_on(s: &Settings, opts: &CardOptions) -> bool {
+    match opts.values.get("ftc_auto_spot").map(|v| v.trim()) {
+        Some("1") => true,
+        Some("0") => false,
+        _ => s.auto_spot,
+    }
+}
+
+/// The writing's measured size for a style with these options, worked out once (on the first
+/// episode it's needed for) and kept while the app runs
+fn group_for(s: &Settings, style: &str, base: &CardOptions, ep: (&Series, &Episode)) -> Result<Group, String> {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<String, Arc<Mutex<Option<Group>>>>>> = OnceLock::new();
+    let key = format!("{style}|{}", serde_json::to_string(base).unwrap_or_default());
+    let slot = CACHE.get_or_init(Default::default).lock().unwrap().entry(key.clone()).or_default().clone();
+    let mut g = slot.lock().unwrap();
+    if let Some(found) = g.as_ref() {
+        return Ok(found.clone());
+    }
+    let tag = format!("auto-{:x}", key.len() * 31 + key.bytes().map(|b| b as usize).sum::<usize>());
+    let found = measure(s, style, base, Some(ep), &tag)?;
+    *g = Some(found.clone());
+    Ok(found)
+}
+
+/// The options for one card with the writing put in the clearest spot of its picture, if
+/// that's switched on and the card has no place of its own. Busy everywhere: the fade (when the
+/// style has one) is turned up behind it.
+pub fn auto_place(s: &Settings, style: &str, opts: &CardOptions, series: &Series, ep: &Episode, own_place: bool, picture: &std::path::Path) -> CardOptions {
+    if own_place || !auto_on(s, opts) {
+        return opts.clone();
+    }
+    let Some(map) = crate::clearspot::BusyMap::of_file(picture) else { return opts.clone() };
+    let base = base_of(opts);
+    let Ok(group) = group_for(s, style, &base, (series, ep)) else { return opts.clone() };
+    let which = opts.values.get("ftc_auto_places").cloned().unwrap_or_else(|| s.auto_spot_places.clone());
+    let Some(((a, u), busy)) = crate::clearspot::best(&map, group.rect.width(), group.rect.height(), &which) else { return opts.clone() };
+    let fade = opts.values.get("ftc_auto_fade").map(|v| v == "1").unwrap_or(s.auto_spot_fade);
+    let mut out = apply(style, base, &group, &join(a, u), fade);
+    out.values.insert("ftc_auto_spot".into(), opts.values.get("ftc_auto_spot").cloned().unwrap_or_default());
+    out.values.retain(|k, v| !(k == "ftc_auto_spot" && v.is_empty()));
+    if busy > crate::clearspot::BUSY {
+        if let Some(st) = pipeline::style(style) {
+            if st.has_field("fade") {
+                let now = out.values.get("fade").and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.8);
+                out.values.insert("fade".into(), format!("{}", now.max(0.95)));
+            }
+        }
+    }
+    out
 }

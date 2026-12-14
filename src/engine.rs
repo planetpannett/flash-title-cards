@@ -122,6 +122,25 @@ pub fn refresh_library(s: &Settings, p: &Shared) -> Result<Library, String> {
     }
 }
 
+/// Ask Plex for just one series again: new episodes and changed titles (a card whose title
+/// changed shows as out of date). Returns (episodes before, episodes now, titles changed).
+pub fn refresh_series(s: &Settings, series_key: &str) -> Result<(usize, usize, usize), String> {
+    let plex = Plex::new(&s.plex_url, &s.plex_token);
+    let eps = plex.episodes(series_key)?;
+    let mut counts = (0, eps.len(), 0);
+    Library::update(|lib| {
+        if let Some(sr) = lib.series.iter_mut().find(|x| x.key == series_key) {
+            counts.0 = sr.episodes.len();
+            counts.2 = eps
+                .iter()
+                .filter(|e| sr.episodes.iter().any(|o| o.key == e.key && o.title != e.title))
+                .count();
+            sr.episodes = eps.clone();
+        }
+    })?;
+    Ok(counts)
+}
+
 /// Cards in the cards folder that the library has no record of (made before its records were
 /// lost, or by another copy of the app) are taken back in, as made with the series' current
 /// style. Returns how many were found.
@@ -152,6 +171,7 @@ pub fn adopt_found_cards(s: &Settings) -> Result<usize, String> {
                     fingerprint: fingerprint(s, &style, &opts, ep),
                     look: look_for(s, ep),
                     source: source_path(series, ep).display().to_string(),
+                    ..Default::default()
                 },
             ));
         }
@@ -211,10 +231,18 @@ pub fn retire_snapshot(s: &mut Settings) -> Vec<String> {
 /// The style and options for one episode: the series' own, with anything set for just that
 /// episode (Redo on another side) on top
 pub fn options_for(s: &Settings, cfg: &SeriesConfig, ep_key: &str) -> (String, CardOptions) {
-    let (style, mut opts) = style_and_options(s, cfg);
+    let (mut style, mut opts) = style_and_options(s, cfg);
     if let Some(extra) = cfg.episode_options.get(ep_key) {
+        // an episode given a style of its own (ticked and given a style or a saved design):
+        // that style's options (or the design's, kept with it) instead of the series'
+        if let Some(own) = extra.values.get("ftc_style").filter(|st| pipeline::style(st).is_some()) {
+            style = own.clone();
+            opts = if extra.values.contains_key("ftc_design") { CardOptions { values: Default::default(), ..extra.clone() } } else { s.options_for_style(own) };
+        }
         for (k, v) in &extra.values {
-            opts.values.insert(k.clone(), v.clone());
+            if k != "ftc_style" && k != "ftc_design" {
+                opts.values.insert(k.clone(), v.clone());
+            }
         }
     }
     (style, opts)
@@ -231,7 +259,13 @@ fn fnv(s: &str) -> String {
 
 pub fn fingerprint(s: &Settings, style: &str, opts: &CardOptions, ep: &Episode) -> String {
     let o = serde_json::to_string(opts).unwrap_or_default();
-    fnv(&format!("{style}|{o}|{}|{}|{}|{}|{}", s.card_size, s.card_format, s.quality, ep.title, CARD_ENGINE))
+    // finding a clear spot changes cards (switching it on marks them to make again)
+    let auto = if crate::ui::position::auto_on(s, opts) {
+        format!("|auto:{}:{}", opts.values.get("ftc_auto_places").unwrap_or(&s.auto_spot_places), s.auto_spot_fade)
+    } else {
+        String::new()
+    };
+    fnv(&format!("{style}|{o}|{}|{}|{}|{}|{}{auto}", s.card_size, s.card_format, s.quality, ep.title, CARD_ENGINE))
 }
 
 /// Changes only when cards would come out differently, so updating the app doesn't remake
@@ -383,10 +417,31 @@ pub fn render(
         grayscale: look == "grayscale",
     };
     let env = s.card_env();
-    let args = pipeline::build_args(&req, &env.assets);
+    let mut args = pipeline::build_args(&req, &env.assets);
+    let mut fitted_opts: Option<CardOptions> = None;
+    // fit the title to the card: onto more lines, then smaller (never off the card)
+    if (s.fit_text || opts.values.contains_key("ftc_title_w")) && !crate::fit::measuring() {
+        let own = args.s("title_text", "");
+        if let Some(f) = crate::fit::decide(s, style, req.options, info, &own) {
+            let mut fitted = req.options.clone();
+            if let Some(l) = f.lines {
+                fitted.values.insert("ftc_title_lines".into(), l);
+            }
+            if (f.scale - 1.0).abs() > 0.01 {
+                let now = pipeline::scale_value(&fitted, "ftc_title_s");
+                fitted.values.insert("ftc_title_s".into(), format!("{:.1}", now * f.scale * 100.0));
+            }
+            fitted_opts = Some(fitted);
+        }
+    }
+    let opts = fitted_opts.as_ref().unwrap_or(&opts);
+    if fitted_opts.is_some() {
+        let req = CardRequest { options: opts, ..req };
+        args = pipeline::build_args(&req, &env.assets);
+    }
     let mut m = Magick::new(s.magick_exe());
     m.workdir = Some(crate::paths::temp_dir());
-    let (moves, shapes) = pipeline::edits(&opts, &args);
+    let (moves, shapes) = pipeline::edits(opts, &args);
     let title_lines = args.s("title_text", "").split('\n').filter(|l| !l.trim().is_empty()).count();
     m.moves = moves;
     m.shapes = shapes;
@@ -437,7 +492,15 @@ pub fn make_episode(s: &Settings, series: &Series, ep: &Episode, upload: bool) -
     let logo = ensure_logo(s, series);
     let card = card_path(s, series, ep);
     let look = look_for(s, ep);
-    render(s, &style_id, &opts, &episode_info(series, ep), &source, logo, &card, &look)?;
+    // the title in the clearest part of the picture, when that's on (a card given its own place
+    // keeps it)
+    let own_place = cfg.episode_options.get(&ep.key).map(|o| o.values.contains_key("ftc_position")).unwrap_or(false);
+    let drawn = if style.uses_source_images {
+        crate::ui::position::auto_place(s, &style_id, &opts, series, ep, own_place, &source)
+    } else {
+        opts.clone()
+    };
+    render(s, &style_id, &drawn, &episode_info(series, ep), &source, logo, &card, &look)?;
     let mut uploaded = false;
     if upload && s.plex_ready() {
         let bytes = std::fs::read(&card).map_err(|e| e.to_string())?;
@@ -451,6 +514,7 @@ pub fn make_episode(s: &Settings, series: &Series, ep: &Episode, upload: bool) -
         fingerprint: fingerprint(s, &style_id, &opts, ep),
         look,
         source: source.display().to_string(),
+        ..Default::default()
     };
     Library::update(|l| {
         l.cards.insert(ep.key.clone(), rec);
@@ -586,7 +650,8 @@ pub fn status(s: &Settings, lib: &Library, series: &Series, ep: &Episode) -> Sta
     }
     let cfg = lib.config_for(&series.key);
     let (style, opts) = options_for(s, &cfg, &ep.key);
-    if rec.fingerprint != fingerprint(s, &style, &opts, ep) || rec.look != look_for(s, ep) {
+    // an imported card that's kept is never out of date
+    if !(rec.imported && rec.keep) && (rec.fingerprint != fingerprint(s, &style, &opts, ep) || rec.look != look_for(s, ep)) {
         return Status::Outdated;
     }
     if rec.uploaded {

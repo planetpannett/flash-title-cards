@@ -61,6 +61,21 @@ fn style_menu(app: &mut App, ui: &mut egui::Ui, series_key: &str) {
         v.dedup();
         v
     };
+    if ui.button("Import cards from a folder…").on_hover_text("Ready-made title cards, matched to episodes by their names (S01E02, 1x02, Season 1/Episode 2)").clicked() {
+        ui.close_menu();
+        // (FTC_IMPORT_PATH skips the folder window, for testing)
+        let picked = std::env::var_os("FTC_IMPORT_PATH").map(std::path::PathBuf::from).or_else(|| rfd::FileDialog::new().pick_folder());
+        if let Some(d) = picked {
+            open_import(app, series_key, &d);
+        }
+    }
+    if ui.button("Import cards from a .zip…").clicked() {
+        ui.close_menu();
+        if let Some(f) = rfd::FileDialog::new().add_filter("Zip", &["zip"]).pick_file() {
+            open_import(app, series_key, &f);
+        }
+    }
+    ui.separator();
     ui.menu_button("Add to queue", |ui| {
         ui.set_min_width(230.0);
         let k = series_key.to_string();
@@ -223,6 +238,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin { left: 24.0, right: 24.0, top: 20.0, bottom: 16.0 }))
         .show(ctx, |ui| main(app, ctx, ui));
     series_dialog(app, ctx);
+    pick_dialog(app, ctx);
+    import_dialog(app, ctx);
+    // a folder or .zip dropped on the window: import it into the series shown
+    let dropped: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
+    if let (Some(p), Some(key)) = (dropped.first(), app.selected.clone()) {
+        open_import(app, &key, p);
+    }
     log_window(app, ctx);
     queue_window(app, ctx);
     paste_text_dialog(app, ctx);
@@ -283,7 +305,7 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
             ui.add_space(2.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                for (v, label) in [("", "Any"), ("with", "With cards"), ("part", "Part done"), ("without", "No cards yet")] {
+                for (v, label) in [("", "Any"), ("with", "With cards"), ("part", "Missing"), ("without", "No cards yet")] {
                     if chip(ui, label, app.cards_filter == v).clicked() && app.cards_filter != v {
                         app.cards_filter = v.to_string();
                         app.save_view();
@@ -450,6 +472,11 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         activity(app, ctx, ui);
         return;
     };
+    if app.ep_sel_series != series.key {
+        app.ep_sel.clear();
+        app.ep_anchor = None;
+        app.ep_sel_series = series.key.clone();
+    }
     let cfg = app.lib.config_for(&series.key);
     let (style_id, _) = engine::style_and_options(&app.settings, &cfg);
     let style_name = pipeline::style(&style_id).map(|s| s.name.clone()).unwrap_or(style_id.clone());
@@ -461,7 +488,7 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     // header: buttons on the right, the title takes what's left (and is cut short if needed)
     let busy = app.busy();
     ui.horizontal(|ui| {
-        let buttons_w = 640.0_f32.min(ui.available_width() * 0.62);
+        let buttons_w = 640.0_f32;
         let title_w = (ui.available_width() - buttons_w - 16.0).max(120.0);
         ui.allocate_ui_with_layout(vec2(title_w, 52.0), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.set_width(title_w);
@@ -495,9 +522,12 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             if secondary(ui, "Series style").clicked() {
                 app.series_dialog = Some(series.key.clone());
             }
-            ui.add_enabled_ui(!busy, |ui| {
-                if secondary(ui, "Refresh").on_hover_text("Refresh from Plex").clicked() {
-                    app.refresh(ctx);
+            ui.add_enabled_ui(!busy && app.settings.plex_ready(), |ui| {
+                if secondary(ui, "⟳ Refresh this series")
+                    .on_hover_text("Ask Plex for just this series: new episodes and changed titles (a card whose title changed shows as out of date)")
+                    .clicked()
+                {
+                    refresh_one(app, ctx, &series.key);
                 }
             });
         });
@@ -547,6 +577,8 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     if app.season.map(|s| !seasons.contains(&s)).unwrap_or(true) {
         app.season = seasons.iter().copied().find(|s| *s > 0).or(seasons.first().copied());
     }
+    let season = app.season.unwrap_or(1);
+    let eps: Vec<Episode> = series.episodes.iter().filter(|e| e.season == season).cloned().collect();
     ui.horizontal_wrapped(|ui| {
         for s in &seasons {
             let label = if *s == 0 { "Specials".to_string() } else { format!("Season {s}") };
@@ -554,12 +586,35 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                 app.season = Some(*s);
             }
         }
+        ui.add_space(8.0);
+        let all_ticked = !eps.is_empty() && eps.iter().all(|e| app.ep_sel.contains(&e.key));
+        if small_button(ui, if all_ticked { "Clear season" } else { "Select season" })
+            .on_hover_text("Tick every episode of this season (Ctrl+A ticks the whole series, Esc clears)")
+            .clicked()
+        {
+            if all_ticked {
+                app.ep_sel.retain(|k| !eps.iter().any(|e| &e.key == k));
+            } else {
+                for e in &eps {
+                    if !app.ep_sel.contains(&e.key) {
+                        app.ep_sel.push(e.key.clone());
+                    }
+                }
+            }
+        }
     });
+    // Ctrl+A: the whole series; Esc: none
+    let no_text_focus = ctx.memory(|m| m.focused().is_none());
+    if no_text_focus {
+        if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) {
+            app.ep_sel = series.episodes.iter().map(|e| e.key.clone()).collect();
+        }
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            app.ep_sel.clear();
+        }
+    }
     ui.add_space(10.0);
-
-    let season = app.season.unwrap_or(1);
-    let eps: Vec<Episode> = series.episodes.iter().filter(|e| e.season == season).cloned().collect();
-    let activity_h = 64.0;
+    let activity_h = 64.0 + if app.ep_sel.is_empty() { 0.0 } else { 54.0 };
     let avail = ui.available_height() - activity_h;
     egui::ScrollArea::vertical().max_height(avail).auto_shrink([false; 2]).show(ui, |ui| {
         let width = ui.available_width();
@@ -579,7 +634,304 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             muted(ui, "No episodes in this season on Plex.");
         }
     });
+    selection_bar(app, ctx, ui, &series);
     activity(app, ctx, ui);
+}
+
+/// Look in a folder or .zip for cards to import into a series
+pub fn open_import(app: &mut App, series_key: &str, from: &std::path::Path) {
+    let Some(series) = app.lib.find(series_key).cloned() else { return };
+    match crate::import::scan(from) {
+        Ok(files) if files.is_empty() => app.toast("No pictures (.jpg, .png, .webp) found there".to_string(), false),
+        Ok(files) => app.import = Some(super::ImportDialog::new(&series, from, files)),
+        Err(e) => app.toast(format!("Couldn't read it: {e}"), false),
+    }
+}
+
+fn import_dialog(app: &mut App, ctx: &egui::Context) {
+    let Some(mut d) = app.import.take() else { return };
+    let Some(series) = app.lib.find(&d.series).cloned() else { return };
+    let mut open = true;
+    let mut go = false;
+    let ep_name = |k: &str| series.episodes.iter().find(|e| e.key == k).map(|e| format!("S{} · E{} {}", e.season, e.episode, e.title)).unwrap_or_default();
+    egui::Window::new(format!("Import into {}", series.title))
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(true)
+        .default_width(760.0)
+        .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .show(ctx, |ui| {
+            let matched = d.assign.iter().filter(|a| a.is_some()).count();
+            let has_card = |k: &Option<String>| k.as_ref().map(|k| app.lib.cards.contains_key(k)).unwrap_or(false);
+            let existing = d.assign.iter().filter(|a| has_card(a)).count();
+            let unplaced = d.assign.iter().filter(|a| a.is_none()).count();
+            ui.label(
+                RichText::new(format!("{} files · {} matched{} · {} to choose or leave out", d.files.len(), matched, if existing > 0 { format!(" · {existing} already have a card") } else { String::new() }, unplaced))
+                    .color(MUTED),
+            );
+            ui.label(RichText::new(&d.from).size(11.5).color(MUTED));
+            ui.add_space(6.0);
+            let eps: Vec<(String, String)> = series.episodes.iter().map(|e| (e.key.clone(), format!("S{} · E{} {}", e.season, e.episode, e.title))).collect();
+            egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, true]).show(ui, |ui| {
+                egui::Grid::new("import_grid").num_columns(4).striped(true).spacing([10.0, 6.0]).show(ui, |ui| {
+                    for i in 0..d.files.len() {
+                        let a = d.assign[i].clone();
+                        let (mark, col) = match &a {
+                            None => ("?", BAD),
+                            Some(_) if has_card(&a) => ("!", WARN),
+                            Some(_) => ("✓", OK),
+                        };
+                        ui.label(RichText::new(mark).font(bold(14.0)).color(col));
+                        ui.add_sized(vec2(270.0, 22.0), egui::Label::new(RichText::new(&d.files[i].name).monospace().size(12.0)).truncate()).on_hover_text(&d.files[i].name);
+                        let shown = a.as_deref().map(ep_name).unwrap_or_else(|| "Not an episode – choose".into());
+                        egui::ComboBox::from_id_salt(("imp", i)).width(280.0).selected_text(shown).show_ui(ui, |ui| {
+                            if ui.selectable_label(a.is_none(), "Leave it out").clicked() {
+                                d.assign[i] = None;
+                            }
+                            for (k, name) in &eps {
+                                if ui.selectable_label(a.as_deref() == Some(k), name).clicked() {
+                                    d.assign[i] = Some(k.clone());
+                                }
+                            }
+                        });
+                        if has_card(&a) {
+                            let mut r = d.replace[i];
+                            if ui.checkbox(&mut r, "Replace its card").changed() {
+                                d.replace[i] = r;
+                            }
+                        } else {
+                            ui.label("");
+                        }
+                        ui.end_row();
+                    }
+                });
+            });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Season if the name has none").color(MUTED));
+                let before = d.default_season;
+                ui.add(egui::DragValue::new(&mut d.default_season).range(0..=99));
+                if d.default_season != before {
+                    for i in 0..d.files.len() {
+                        if d.files[i].number.map(|n| n.0 < 0).unwrap_or(false) {
+                            d.assign[i] = crate::import::episode_for(&series, &d.files[i], d.default_season);
+                        }
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            switch(ui, &mut d.upload, "Upload them to Plex");
+            switch(ui, &mut d.keep, "Keep them – don't replace with made cards");
+            switch(ui, &mut d.make_rest, "Make cards for the episodes that weren't in the import");
+            muted(ui, "Imported cards show an Imported tag. Make this card again, Reset and Undo work on them like any other card.");
+            ui.add_space(6.0);
+            let count = (0..d.files.len()).filter(|&i| d.assign[i].is_some() && (!has_card(&d.assign[i]) || d.replace[i])).count();
+            ui.horizontal(|ui| {
+                ui.add_enabled_ui(count > 0, |ui| {
+                    if primary(ui, &format!("Import {count} card{}", if count == 1 { "" } else { "s" })).clicked() {
+                        go = true;
+                    }
+                });
+            });
+        });
+    if go {
+        let has = |k: &String| app.lib.cards.contains_key(k);
+        let jobs: Vec<(String, crate::import::Source)> = (0..d.files.len())
+            .filter_map(|i| d.assign[i].clone().filter(|k| !has(k) || d.replace[i]).map(|k| (k, d.files[i].source.clone())))
+            .collect();
+        let (key, keep, upload, make_rest, title) = (d.series.clone(), d.keep, d.upload, d.make_rest, series.title.clone());
+        let eps: Vec<String> = jobs.iter().map(|j| j.0.clone()).collect();
+        let sr = series.clone();
+        app.start(ctx, move |s, p, _c| {
+            let mut ok = 0;
+            for (k, src) in &jobs {
+                match crate::import::import_one(s, &sr, k, src, keep) {
+                    Ok(_) => ok += 1,
+                    Err(e) => engine::log(p, format!("Couldn't import a card: {e}")),
+                }
+            }
+            engine::log(p, format!("Imported {ok} card{} into {}", if ok == 1 { "" } else { "s" }, sr.title));
+        });
+        if upload && app.settings.plex_ready() {
+            app.queue_job(ctx, &title, &format!("Upload imported cards ({})", eps.len()), crate::queue::Job::UploadEpisodes { series: key.clone(), episodes: eps });
+        }
+        if make_rest {
+            app.queue_job(ctx, &title, "Make missing cards", crate::queue::Job::Make { series: key, season: None, episodes: vec![], remake: false });
+        }
+        return;
+    }
+    if open {
+        app.import = Some(d);
+    }
+}
+
+/// Ask Plex for one series again (in the background)
+fn refresh_one(app: &mut App, ctx: &egui::Context, key: &str) {
+    let k = key.to_string();
+    app.start(ctx, move |s, p, _c| {
+        let line = match engine::refresh_series(s, &k) {
+            Ok((before, now, changed)) => {
+                let added = now.saturating_sub(before);
+                let mut parts = Vec::new();
+                if added > 0 {
+                    parts.push(format!("{added} new episode{}", if added == 1 { "" } else { "s" }));
+                }
+                if changed > 0 {
+                    parts.push(format!("{changed} title{} changed", if changed == 1 { "" } else { "s" }));
+                }
+                if parts.is_empty() {
+                    "Refreshed the series – nothing new".to_string()
+                } else {
+                    format!("Refreshed the series – {}", parts.join(", "))
+                }
+            }
+            Err(e) => format!("Couldn't refresh the series: {e}"),
+        };
+        engine::log(p, line);
+    });
+}
+
+/// The bar for ticked episodes: what to do to just those
+fn selection_bar(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &Series) {
+    if app.ep_sel.is_empty() {
+        return;
+    }
+    let sel = app.ep_sel.clone();
+    let n = sel.len();
+    let key = series.key.clone();
+    let title = series.title.clone();
+    ui.add_space(6.0);
+    egui::Frame::none()
+        .fill(Color32::from_rgb(36, 40, 47))
+        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(58, 64, 74)))
+        .rounding(10.0)
+        .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let narrow = ui.available_width() < 900.0;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{n} selected")).font(bold(14.0)).color(ACCENT));
+                ui.add_space(2.0);
+                let what = |w: &str| format!("{w} ({n} card{})", if n == 1 { "" } else { "s" });
+                if small_button(ui, "Make again").clicked() {
+                    app.queue_job(ctx, &title, &what("Make again"), crate::queue::Job::Make { series: key.clone(), season: None, episodes: sel.clone(), remake: true });
+                }
+                if small_button(ui, if narrow { "Style…" } else { "Apply a style…" }).clicked() {
+                    app.pick_for = Some((key.clone(), sel.clone(), false));
+                }
+                if small_button(ui, if narrow { "Design…" } else { "Saved design…" }).clicked() {
+                    app.pick_for = Some((key.clone(), sel.clone(), true));
+                }
+                ui.menu_button(RichText::new(if narrow { "Side" } else { "Redo on a side" }).size(13.0), |ui| {
+                    let mut pick: Option<String> = None;
+                    if ui.button("As the series has it").clicked() {
+                        pick = Some(String::new());
+                    }
+                    ui.separator();
+                    egui::Grid::new("sel_redo_grid").num_columns(3).spacing([4.0, 4.0]).show(ui, |ui| {
+                        for (u, ul) in super::position::UPDOWN {
+                            for (a, al) in super::position::ACROSS {
+                                let label = match (u, a) {
+                                    ("middle", "middle") => "Middle".to_string(),
+                                    ("middle", _) => al.to_string(),
+                                    (_, "middle") => ul.to_string(),
+                                    _ => format!("{ul} {}", al.to_lowercase()),
+                                };
+                                if ui.add_sized(egui::vec2(76.0, 26.0), egui::Button::new(label)).clicked() {
+                                    pick = Some(super::position::join(a, u));
+                                }
+                            }
+                            ui.end_row();
+                        }
+                    });
+                    if let Some(v) = pick {
+                        for e in &sel {
+                            let name = series.episodes.iter().find(|x| &x.key == e).map(|x| format!("{} S{:02}E{:02}", series.title, x.season, x.episode)).unwrap_or(title.clone());
+                            let w = if v.is_empty() { "Redo as the series has it".to_string() } else { format!("Redo at the {}", super::position::describe(&v)) };
+                            app.queue_job(ctx, &name, &w, crate::queue::Job::Redo { series: key.clone(), episode: e.clone(), side: v.clone() });
+                        }
+                        ui.close_menu();
+                    }
+                });
+                ui.add_enabled_ui(app.settings.plex_ready(), |ui| {
+                    if small_button(ui, "Upload").clicked() {
+                        app.queue_job(ctx, &title, &what("Upload"), crate::queue::Job::UploadEpisodes { series: key.clone(), episodes: sel.clone() });
+                    }
+                    if small_button(ui, "Reset").on_hover_text("Get the titles from Plex again and make the cards again").clicked() {
+                        app.queue_job(ctx, &title, &what("Reset"), crate::queue::Job::Reset { series: key.clone(), episodes: sel.clone() });
+                    }
+                    if small_button(ui, "Undo").on_hover_text("Take these cards off and put Plex's own pictures back").clicked() {
+                        app.queue_job(ctx, &title, &what("Undo"), crate::queue::Job::Undo { episodes: sel.clone() });
+                    }
+                });
+                if small_button(ui, "Clear").on_hover_text("Untick them all (Esc)").clicked() {
+                    app.ep_sel.clear();
+                }
+            });
+        });
+}
+
+/// Picking a style or a saved design for the ticked episodes
+fn pick_dialog(app: &mut App, ctx: &egui::Context) {
+    let Some((key, eps, design)) = app.pick_for.clone() else { return };
+    let mut open = true;
+    let mut chosen: Option<(String, Option<crate::pipeline::CardOptions>, String)> = None;
+    let search_id = egui::Id::new("pick_style_search");
+    egui::Window::new(if design { format!("Use a saved design on {} episodes", eps.len()) } else { format!("Apply a style to {} episodes", eps.len()) })
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(420.0)
+        .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .show(ctx, |ui| {
+            muted(ui, "Only the ticked episodes change – the rest of the series keeps its own look. The cards are made again through the queue.");
+            ui.add_space(6.0);
+            if !design {
+                let mut q: String = ui.data(|d| d.get_temp(search_id)).unwrap_or_default();
+                ui.add(egui::TextEdit::singleline(&mut q).hint_text("Find a style…").desired_width(f32::INFINITY));
+                ui.data_mut(|d| d.insert_temp(search_id, q));
+            }
+            egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
+                if design {
+                    if app.settings.designs.is_empty() {
+                        muted(ui, "No saved designs yet – right-click a card and choose Save this design….");
+                    }
+                    for d in app.settings.designs.clone() {
+                        let name = if d.name.is_empty() { "Unnamed design".to_string() } else { d.name.clone() };
+                        if ui.selectable_label(false, &name).clicked() {
+                            chosen = Some((d.style.clone(), Some(d.options.clone()), name));
+                        }
+                    }
+                } else {
+                    let q: String = ui.data(|d| d.get_temp::<String>(search_id)).unwrap_or_default().to_lowercase();
+                    for st in pipeline::styles().iter().filter(|s| !s.hidden && (q.is_empty() || s.name.to_lowercase().contains(&q))) {
+                        if ui.selectable_label(false, &st.name).clicked() {
+                            chosen = Some((st.identifier.clone(), None, st.name.clone()));
+                        }
+                    }
+                }
+            });
+        });
+    if !open {
+        app.pick_for = None;
+    }
+    if let Some((style, opts, name)) = chosen {
+        app.pick_for = None;
+        let mut o = opts.clone().unwrap_or_default();
+        o.values.insert("ftc_style".into(), style);
+        if opts.is_some() {
+            o.values.insert("ftc_design".into(), "1".into());
+        }
+        let _ = crate::library::Library::update(|l| {
+            let c = l.config.entry(key.clone()).or_default();
+            for e in &eps {
+                c.episode_options.insert(e.clone(), o.clone());
+            }
+        });
+        app.lib = crate::library::Library::load();
+        let title = app.lib.find(&key).map(|s| s.title.clone()).unwrap_or_default();
+        app.queue_job(ctx, &title, &format!("{name} on {} episodes", eps.len()), crate::queue::Job::Make { series: key.clone(), season: None, episodes: eps.clone(), remake: true });
+    }
 }
 
 fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &Series, ep: &Episode, w: f32) {
@@ -615,8 +967,55 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
             if file.is_some() || (app.settings.plex_ready() && !ep.thumb.is_empty()) { "Loading…" } else { "No card yet" },
         ),
     }
-    let stroke = if resp.hovered() { Stroke::new(1.5_f32, ACCENT) } else { Stroke::new(1.0_f32, Color32::from_rgb(35, 39, 45)) };
+    let ticked = app.ep_sel.contains(&ep.key);
+    let stroke = if ticked {
+        Stroke::new(2.5_f32, ACCENT)
+    } else if resp.hovered() {
+        Stroke::new(1.5_f32, ACCENT)
+    } else {
+        Stroke::new(1.0_f32, Color32::from_rgb(35, 39, 45))
+    };
     ui.painter().rect_stroke(rect, Rounding::same(10.0), stroke);
+    // the tick box: shown on hover, when ticked, or while any are ticked
+    let tick = egui::Rect::from_min_size(pos2(img_rect.right() - 32.0, img_rect.top() + 9.0), vec2(22.0, 22.0));
+    if ticked || resp.hovered() || !app.ep_sel.is_empty() {
+        let p = ui.painter();
+        if ticked {
+            p.rect_filled(tick, Rounding::same(5.0), ACCENT);
+            let (a, b, c) = (tick.lerp_inside(vec2(0.24, 0.52)), tick.lerp_inside(vec2(0.43, 0.72)), tick.lerp_inside(vec2(0.78, 0.30)));
+            p.line_segment([a, b], Stroke::new(2.6_f32, ON_ACCENT));
+            p.line_segment([b, c], Stroke::new(2.6_f32, ON_ACCENT));
+        } else {
+            p.rect_filled(tick, Rounding::same(5.0), Color32::from_black_alpha(110));
+            p.rect_stroke(tick, Rounding::same(5.0), Stroke::new(1.5_f32, Color32::from_white_alpha(200)));
+        }
+    }
+    if resp.clicked() {
+        let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+        let on_tick = resp.interact_pointer_pos().map(|pp| tick.expand(4.0).contains(pp)).unwrap_or(false);
+        if shift {
+            // everything between the last one clicked and this one (in this season)
+            let season: Vec<String> = series.episodes.iter().filter(|e| e.season == ep.season).map(|e| e.key.clone()).collect();
+            let a = app.ep_anchor.as_ref().and_then(|k| season.iter().position(|x| x == k));
+            let b = season.iter().position(|x| x == &ep.key);
+            if let (Some(a), Some(b)) = (a, b) {
+                for k in &season[a.min(b)..=a.max(b)] {
+                    if !app.ep_sel.contains(k) {
+                        app.ep_sel.push(k.clone());
+                    }
+                }
+            } else if !ticked {
+                app.ep_sel.push(ep.key.clone());
+            }
+        } else if ctrl || on_tick || !app.ep_sel.is_empty() {
+            if ticked {
+                app.ep_sel.retain(|k| k != &ep.key);
+            } else {
+                app.ep_sel.push(ep.key.clone());
+            }
+        }
+        app.ep_anchor = Some(ep.key.clone());
+    }
     // text under the picture
     let mut child = ui.new_child(
         egui::UiBuilder::new()
@@ -629,6 +1028,9 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
     child.spacing_mut().item_spacing.y = 4.0;
     child.horizontal(|ui| {
         ui.label(RichText::new(format!("S{:02}E{:02}", ep.season, ep.episode)).font(bold(14.0)));
+        if app.lib.cards.get(&ep.key).map(|c| c.imported).unwrap_or(false) {
+            ui.label(RichText::new("Imported").size(11.0).color(INFO));
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| status_pill(ui, st));
     });
     child.add(egui::Label::new(RichText::new(&ep.title).size(12.5).color(MUTED)).truncate());
@@ -641,8 +1043,32 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
     let key = series.key.clone();
     let ep_key = ep.key.clone();
     let busy = app.busy();
-    resp.on_hover_text("Right-click for options, double-click to open the card").context_menu(|ui| {
+    resp.on_hover_text("Right-click for options, double-click to open the card, Ctrl+click or the tick to pick several").context_menu(|ui| {
         ui.set_min_width(280.0);
+        // a ticked card: the same choices for all the ticked ones
+        let many = app.ep_sel.len();
+        if many > 1 && app.ep_sel.contains(&ep_key) {
+            caps(ui, &format!("{many} ticked cards"));
+            let sel = app.ep_sel.clone();
+            let title = series.title.clone();
+            if ui.button(format!("Make all {many} again")).clicked() {
+                app.queue_job(ctx, &title, &format!("Make again ({many} cards)"), crate::queue::Job::Make { series: key.clone(), season: None, episodes: sel.clone(), remake: true });
+                ui.close_menu();
+            }
+            if ui.button(format!("Apply a style to all {many}…")).clicked() {
+                app.pick_for = Some((key.clone(), sel.clone(), false));
+                ui.close_menu();
+            }
+            if ui.button(format!("Use a saved design on all {many}…")).clicked() {
+                app.pick_for = Some((key.clone(), sel.clone(), true));
+                ui.close_menu();
+            }
+            if ui.add_enabled(app.settings.plex_ready(), egui::Button::new(format!("Upload all {many} to Plex"))).clicked() {
+                app.queue_job(ctx, &title, &format!("Upload ({many} cards)"), crate::queue::Job::UploadEpisodes { series: key.clone(), episodes: sel.clone() });
+                ui.close_menu();
+            }
+            ui.separator();
+        }
         super::designs_ui::design_menu(app, ui, ctx, &key, Some(&ep_key));
         ui.separator();
         if ui.add_enabled(!busy, egui::Button::new("Make this card again")).clicked() {
@@ -653,15 +1079,34 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
         let ep_name = format!("{} S{:02}E{:02}", series.title, ep.season, ep.episode);
         let own_side = app.lib.config_for(&key).episode_options.get(&ep_key).and_then(|o| o.values.get("ftc_position").cloned()).unwrap_or_default();
         ui.menu_button("Redo on another side", |ui| {
-            ui.set_min_width(200.0);
-            for (v, label) in super::position::SIDES {
-                let label = if v.is_empty() { "As the series has it".to_string() } else { label.to_string() };
-                let on = own_side == v;
-                if ui.add(egui::SelectableLabel::new(on, label.clone())).clicked() {
-                    let what = if v.is_empty() { "Redo as the series has it".to_string() } else { format!("Redo on the {}", v) };
-                    app.queue_job(ctx, &ep_name, &what, crate::queue::Job::Redo { series: key.clone(), episode: ep_key.clone(), side: v.to_string() });
-                    ui.close_menu();
+            ui.set_min_width(240.0);
+            let mut pick: Option<String> = None;
+            if ui.add(egui::SelectableLabel::new(own_side.is_empty(), "As the series has it")).clicked() {
+                pick = Some(String::new());
+            }
+            ui.separator();
+            let (oa, ou) = super::position::parse(&own_side);
+            egui::Grid::new(("redo_grid", &ep_key)).num_columns(3).spacing([4.0, 4.0]).show(ui, |ui| {
+                for (u, ul) in super::position::UPDOWN {
+                    for (a, al) in super::position::ACROSS {
+                        let label = match (u, a) {
+                            ("middle", "middle") => "Middle".to_string(),
+                            ("middle", _) => al.to_string(),
+                            (_, "middle") => ul.to_string(),
+                            _ => format!("{ul} {}", al.to_lowercase()),
+                        };
+                        let on = oa == a && ou == u;
+                        if ui.add_sized(egui::vec2(76.0, 26.0), egui::SelectableLabel::new(on, label)).clicked() {
+                            pick = Some(super::position::join(a, u));
+                        }
+                    }
+                    ui.end_row();
                 }
+            });
+            if let Some(v) = pick {
+                let what = if v.is_empty() { "Redo as the series has it".to_string() } else { format!("Redo at the {}", super::position::describe(&v)) };
+                app.queue_job(ctx, &ep_name, &what, crate::queue::Job::Redo { series: key.clone(), episode: ep_key.clone(), side: v });
+                ui.close_menu();
             }
         });
         if ui.button("Add to queue").on_hover_text("Make this card again when the queue gets to it").clicked() {

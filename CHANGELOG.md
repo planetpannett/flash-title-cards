@@ -1,3 +1,31 @@
+## Flash Title Cards 1.6.0
+
+ - 3 new styles: Red Grit, Symbol Tag (with 17 symbols to choose from) and Soft Lowercase
+   (68 in all). The symbols can also be used on the Shape style and as Ember's icon
+ - Titles fit the card: at most the text area (Settings → Text, 30–40% of the card's width).
+   A line too wide drops its last words onto the next line, then gets smaller; titles never go
+   off the card, and short ones grow a little. Line spacing now grows and shrinks with the text
+ - Put the title in a clear spot: each card puts its writing where its picture is quietest (all
+   9 places, left and right only, or the bottom row), with the fade following it
+ - Text position in two rows: Across (Left / Middle / Right) and Up/down (Top / Middle /
+   Bottom), so Right keeps its height. Redo on another side has all 9 places
+ - Style editor: drag the title's side handles to make its box narrower or wider (the words
+   wrap); Across, Up/down and Box width as numbers; If it doesn't fit the box; Show clear spots
+ - Reset to default next to Save changes on Card styles (with Undo reset)
+ - Library: tick several cards (and Select season, Ctrl+A, Esc) and Make again, Apply a style,
+   Use a saved design, Redo on a side, Upload, Reset or Undo just those. A ticked card's
+   right-click menu has the same
+ - Refresh this series: new episodes and changed titles from Plex for one series
+ - Import cards from a folder or .zip, matched to episodes by their names (S01E02, 1x02,
+   Season 1/Episode 2…), with upload, keep and make-the-rest choices
+ - The "Part done" filter is called Missing
+ - The font list opens taller
+ - Spaced Stack shows the episode title
+ - Stacked's example has a new picture
+ - Fixed: series counts could stay out of date after cards were made, until the window was
+   used again
+ - Fixed: a style's shadow drawn on a see-through card moved when the title was resized
+
 ## Flash Title Cards 1.5.0
 
  - 11 new styles: Ember, Spaced Stack, Paper Frame, Metallic, Accent Word, Sticker, Worn Stamp,

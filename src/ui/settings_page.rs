@@ -42,6 +42,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         cols[1].add_space(16.0);
                         cards(app, &mut cols[1]);
                         cols[1].add_space(16.0);
+                        text_section(app, &mut cols[1]);
+                        cols[1].add_space(16.0);
                         engine_section(app, &mut cols[1]);
                     });
                 } else {
@@ -52,6 +54,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     artwork(app, ctx, ui);
                     ui.add_space(16.0);
                     cards(app, ui);
+                    ui.add_space(16.0);
+                    text_section(app, ui);
                     ui.add_space(16.0);
                     automation(app, ui);
                     ui.add_space(16.0);
@@ -288,6 +292,34 @@ fn cards(app: &mut App, ui: &mut egui::Ui) {
         if small_button(ui, "Open cards folder").clicked() {
             let _ = std::fs::create_dir_all(&app.draft.output_dir);
             crate::win::open(&app.draft.output_dir);
+        }
+    });
+}
+
+fn text_section(app: &mut App, ui: &mut egui::Ui) {
+    card_frame().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section_title(ui, "Text");
+        switch(ui, &mut app.draft.fit_text, "Fit titles to the card")
+            .on_hover_text("A line too wide drops its last words onto the next line, then gets smaller only if it's still too big – it never goes off the card. Short titles grow a little.");
+        if app.draft.fit_text {
+            field(ui, "Text area – the most of the card's width a title takes", |ui| {
+                ui.spacing_mut().slider_width = (ui.available_width() - 90.0).max(120.0);
+                ui.add(egui::Slider::new(&mut app.draft.text_area, 30.0..=40.0).step_by(1.0).suffix("%").max_decimals(0));
+            });
+        }
+        ui.add_space(4.0);
+        switch(ui, &mut app.draft.auto_spot, "Put the title in a clear spot")
+            .on_hover_text("Each card looks at its own picture and puts the writing where there's least detail. A card you've moved, or redone on another side, keeps its place. Styles can switch this on or off for themselves.");
+        if app.draft.auto_spot {
+            field(ui, "Places it may use", |ui| {
+                ui.horizontal(|ui| {
+                    for (k, label) in [("all", "All 9"), ("sides", "Left & right only"), ("bottom", "Bottom row only")] {
+                        ui.selectable_value(&mut app.draft.auto_spot_places, k.to_string(), label);
+                    }
+                });
+            });
+            switch(ui, &mut app.draft.auto_spot_fade, "Fade follows the title");
         }
     });
 }
