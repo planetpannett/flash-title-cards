@@ -1,5 +1,13 @@
 ## Flash Title Cards 1.6.1
 
+ - 3 new styles (71 in all): **Sticker Cut** (the characters cut out with a thick outline and a
+   soft shadow, the title in the clearest spot beside them – made for anime; its cut-out model,
+   about 170 MB, downloads the first time it's used), **Film Still** (the picture in an old
+   cream paper frame, warm and grainy, with a big cream title and SEASON ONE · EPISODE EIGHT
+   above) and **Bold Fade** (a dark fade with a big heavy title, long words broken with a
+   hyphen, and a tiny SEASON ONE · EPISODE ONE above)
+ - Sticker Cut's outline, shadow, darken, background blur and text shadow each have an on/off
+   switch and a slider; the outline has a thickness slider and its own colour
  - A compact right-click menu for cards: 9 short rows in place of 20 tall ones, with Picture,
    Design and More side menus ("Add to queue" is in it once). The series list's menu is compact
    too

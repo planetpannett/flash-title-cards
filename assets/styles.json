@@ -7577,5 +7577,406 @@
    }
   ],
   "hidden": true
+ },
+ {
+  "identifier": "sticker cut",
+  "name": "Sticker Cut",
+  "module": "Flash",
+  "example": "sticker_cut.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "The episode's characters cut out with a thick white outline and a soft shadow, over the rest of the picture blurred and darkened, with a heavy title beside them. Made for anime; the cut-out model downloads the first time it's used.",
+  "font_file": "flash2/ArchivoBlack-Regular.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 12,
+  "title_max_line_count": 4,
+  "title_split_style": "top",
+  "episode_text_format": "EPISODE {episode_number}",
+  "season_text_format": "SEASON {season_number}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "title_text",
+   "side",
+   "cut_out",
+   "outline",
+   "outline_color",
+   "shadow",
+   "shadow_color",
+   "darken",
+   "darken_color",
+   "background_blur",
+   "text_shadow",
+   "season_episode_text"
+  ],
+  "extras": [
+   {
+    "name": "Side",
+    "identifier": "side",
+    "description": "Which side the title goes: Auto puts it away from the characters",
+    "tooltip": "Default is auto.",
+    "default": "auto",
+    "allowed_values": [
+     "auto",
+     "left",
+     "right",
+     "middle"
+    ]
+   },
+   {
+    "name": "Cut Out",
+    "identifier": "cut_out",
+    "description": "Which characters are cut out: the main one(s), or everyone found",
+    "tooltip": "Default is main.",
+    "default": "main",
+    "allowed_values": [
+     "main",
+     "everyone"
+    ]
+   },
+   {
+    "name": "Outline",
+    "identifier": "outline",
+    "description": "How thick the outline round the characters is, 0 (off) to 100",
+    "tooltip": "Default is 28.",
+    "default": "28"
+   },
+   {
+    "name": "Outline Color",
+    "identifier": "outline_color",
+    "description": "Colour of the outline",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Shadow",
+    "identifier": "shadow",
+    "description": "How strong the shadow under the characters is, 0 (off) to 1",
+    "tooltip": "Default is 0.75.",
+    "default": "0.75"
+   },
+   {
+    "name": "Shadow Color",
+    "identifier": "shadow_color",
+    "description": "Colour of the shadow under the characters",
+    "tooltip": "Default is black.",
+    "default": "black"
+   },
+   {
+    "name": "Darken",
+    "identifier": "darken",
+    "description": "How much the picture behind is darkened, 0 (off) to 1",
+    "tooltip": "Default is 0.6.",
+    "default": "0.6"
+   },
+   {
+    "name": "Darken Color",
+    "identifier": "darken_color",
+    "description": "Colour the picture behind is darkened towards",
+    "tooltip": "Default is #10131A.",
+    "default": "#10131A"
+   },
+   {
+    "name": "Background Blur",
+    "identifier": "background_blur",
+    "description": "How much the picture behind is blurred, 0 (off) to 1",
+    "tooltip": "Default is 0.3.",
+    "default": "0.3"
+   },
+   {
+    "name": "Text Shadow",
+    "identifier": "text_shadow",
+    "description": "How strong the shadow behind the title is, 0 (off) to 1",
+    "tooltip": "Default is 0.6.",
+    "default": "0.6"
+   },
+   {
+    "name": "Season And Episode Text",
+    "identifier": "season_episode_text",
+    "description": "Show SEASON 1 · EPISODE 2 above the title",
+    "tooltip": "Default is False.",
+    "default": "False",
+    "allowed_values": [
+     true,
+     false
+    ]
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of the season and episode",
+    "tooltip": "Default is white.",
+    "default": "white"
+   }
+  ]
+ },
+ {
+  "identifier": "film still",
+  "name": "Film Still",
+  "module": "Flash",
+  "example": "film_still.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "The picture inset in an old cream paper frame, warm and grainy like a film still, with a big cream title and SEASON ONE · EPISODE EIGHT (light, then bold) above it.",
+  "font_file": "flash5/montserrat-900.ttf",
+  "font_color": "#EFE6D6",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 11,
+  "title_max_line_count": 3,
+  "title_split_style": "top",
+  "episode_text_format": "EPISODE {to_cardinal(episode_number)}",
+  "season_text_format": "SEASON {to_cardinal(season_number)}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "title_text",
+   "fade",
+   "fade_color",
+   "fade_side",
+   "side",
+   "paper_border",
+   "paper_border_color",
+   "warm_tint",
+   "warm_tint_color",
+   "grain"
+  ],
+  "extras": [
+   {
+    "name": "Side",
+    "identifier": "side",
+    "description": "Which side the writing is on",
+    "tooltip": "Default is right.",
+    "default": "right",
+    "allowed_values": [
+     "left",
+     "right"
+    ]
+   },
+   {
+    "name": "Paper Border",
+    "identifier": "paper_border",
+    "description": "How wide the paper frame is, 0 (off) to 300",
+    "tooltip": "Default is 72.",
+    "default": "72"
+   },
+   {
+    "name": "Paper Border Color",
+    "identifier": "paper_border_color",
+    "description": "Colour of the paper",
+    "tooltip": "Default is #EEE6D3.",
+    "default": "#EEE6D3"
+   },
+   {
+    "name": "Warm Tint",
+    "identifier": "warm_tint",
+    "description": "How warm and faded the picture is, 0 (off) to 1",
+    "tooltip": "Default is 0.3.",
+    "default": "0.3"
+   },
+   {
+    "name": "Warm Tint Color",
+    "identifier": "warm_tint_color",
+    "description": "Colour of the tint",
+    "tooltip": "Default is #6B4A2B.",
+    "default": "#6B4A2B"
+   },
+   {
+    "name": "Grain",
+    "identifier": "grain",
+    "description": "How much film grain, 0 (off) to 1",
+    "tooltip": "Default is 0.3.",
+    "default": "0.3"
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of the season and episode",
+    "tooltip": "Default is #EFE6D6.",
+    "default": "#EFE6D6"
+   },
+   {
+    "name": "Fade",
+    "identifier": "fade",
+    "description": "How dark the fade is, 0 (off) to 1",
+    "tooltip": "Default is 0.8.",
+    "default": "0.8"
+   },
+   {
+    "name": "Fade Color",
+    "identifier": "fade_color",
+    "description": "Colour of the fade",
+    "tooltip": "Default is #140D08.",
+    "default": "#140D08"
+   },
+   {
+    "name": "Fade Side",
+    "identifier": "fade_side",
+    "description": "Which side the fade comes from",
+    "tooltip": "Default is .",
+    "default": "",
+    "allowed_values": [
+     "",
+     "left",
+     "right",
+     "top",
+     "bottom"
+    ]
+   }
+  ]
+ },
+ {
+  "identifier": "bold fade",
+  "name": "Bold Fade",
+  "module": "Flash",
+  "example": "bold_fade.webp",
+  "creators": [
+   "Flash Title Cards"
+  ],
+  "supports_custom_fonts": true,
+  "supports_custom_seasons": true,
+  "description": "A dark fade from one side with a big heavy white title on it, its lines close together (a long word breaks with a hyphen), and a tiny SEASON ONE · EPISODE ONE above.",
+  "font_file": "flash5/montserrat-900.ttf",
+  "font_color": "white",
+  "font_case": "upper",
+  "font_replacements": {},
+  "title_max_line_width": 12,
+  "title_max_line_count": 3,
+  "title_split_style": "top",
+  "episode_text_format": "EPISODE {to_cardinal(episode_number)}",
+  "season_text_format": "SEASON {to_cardinal(season_number)}",
+  "uses_source_images": true,
+  "needs_logo": false,
+  "fields": [
+   "blur",
+   "card_file",
+   "episode_text",
+   "episode_text_color",
+   "font_color",
+   "font_file",
+   "font_interline_spacing",
+   "font_interword_spacing",
+   "font_kerning",
+   "font_size",
+   "font_vertical_shift",
+   "grayscale",
+   "hide_episode_text",
+   "hide_season_text",
+   "season_text",
+   "source_file",
+   "title_text",
+   "fade",
+   "fade_color",
+   "fade_side",
+   "side",
+   "hyphenate",
+   "text_shadow"
+  ],
+  "extras": [
+   {
+    "name": "Side",
+    "identifier": "side",
+    "description": "Which side the writing is on",
+    "tooltip": "Default is left.",
+    "default": "left",
+    "allowed_values": [
+     "left",
+     "right"
+    ]
+   },
+   {
+    "name": "Break Long Words",
+    "identifier": "hyphenate",
+    "description": "Break a long word onto two lines with a hyphen",
+    "tooltip": "Default is True.",
+    "default": "True",
+    "allowed_values": [
+     true,
+     false
+    ]
+   },
+   {
+    "name": "Text Shadow",
+    "identifier": "text_shadow",
+    "description": "How strong the shadow behind the title is, 0 (off) to 1",
+    "tooltip": "Default is 0.35.",
+    "default": "0.35"
+   },
+   {
+    "name": "Season Text Color",
+    "identifier": "episode_text_color",
+    "description": "Colour of the season and episode",
+    "tooltip": "Default is white.",
+    "default": "white"
+   },
+   {
+    "name": "Fade",
+    "identifier": "fade",
+    "description": "How dark the fade is, 0 (off) to 1",
+    "tooltip": "Default is 0.85.",
+    "default": "0.85"
+   },
+   {
+    "name": "Fade Color",
+    "identifier": "fade_color",
+    "description": "Colour of the fade",
+    "tooltip": "Default is #000000.",
+    "default": "#000000"
+   },
+   {
+    "name": "Fade Side",
+    "identifier": "fade_side",
+    "description": "Which side the fade comes from",
+    "tooltip": "Default is .",
+    "default": "",
+    "allowed_values": [
+     "",
+     "left",
+     "right",
+     "top",
+     "bottom"
+    ]
+   }
+  ]
  }
 ]

@@ -438,6 +438,27 @@ pub fn render(
     use crate::paths::for_magick;
     let mut opts = opts.clone();
     opts.font_file = opts.font_file.as_ref().map(|f| for_magick(Path::new(f)).display().to_string());
+    // Sticker Cut: cut the characters out of the picture first (once per picture; the model
+    // downloads the first time)
+    if style_id == "sticker cut" && !crate::fit::measuring() {
+        let everyone = opts.values.get("cut_out").map(|v| v.eq_ignore_ascii_case("everyone")).unwrap_or(false);
+        match crate::cutout::for_picture(source, everyone).map_err(|e| format!("Sticker Cut: {e}"))? {
+            Some(cut) => {
+                opts.values.insert("ftc_cutout_mask".into(), for_magick(&cut.mask).display().to_string());
+                opts.values.insert("ftc_cutout_side".into(), crate::cutout::clear_side(&cut.boxes).into());
+                // a title box about the size Sticker Cut draws (wider for longer titles)
+                let len = info.title.chars().count() as f32;
+                let w = (0.22 + len * 0.006).clamp(0.26, 0.42);
+                if let Some((x, y)) = crate::cutout::clear_spot(&cut.mask, w, 0.30) {
+                    opts.values.insert("ftc_cutout_x".into(), x.to_string());
+                    opts.values.insert("ftc_cutout_y".into(), y.to_string());
+                }
+            }
+            None => {
+                opts.values.remove("ftc_cutout_mask");
+            }
+        }
+    }
     let req = CardRequest {
         style,
         info,

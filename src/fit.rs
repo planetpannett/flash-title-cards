@@ -96,6 +96,8 @@ fn measure_options(opts: &CardOptions) -> CardOptions {
     // where the writing has been moved to doesn't change how big it's drawn: the style is
     // measured where it puts its writing, and the move is added on after
     o.values.retain(|k, _| !(k.starts_with("ftc_") && (k.ends_with("_x") || k.ends_with("_y") || k.ends_with("_link") || k == "ftc_position")));
+    // a picture's cut-out (Sticker Cut) doesn't change how the title is sized
+    o.values.retain(|k, _| !k.starts_with("ftc_cutout_"));
     o
 }
 

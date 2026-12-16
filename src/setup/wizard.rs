@@ -367,7 +367,7 @@ impl Wizard {
         feature(
             ui,
             &pal,
-            "68 card styles",
+            "71 card styles",
             "All 34 of TitleCardMaker's, drawn the same way, plus 9 of its own",
         );
         ui.add_space(14.0);

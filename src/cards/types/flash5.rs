@@ -1,0 +1,380 @@
+//! Flash Title Cards' styles 70–72: Sticker Cut, Film Still and Bold Fade.
+//!
+//! The episode's characters are cut out (see crate::cutout: the app does that before the card
+//! is drawn and passes the mask in as ftc_cutout_mask), given a thick outline and a soft
+//! shadow, over the rest of the picture blurred and darkened, with a heavy title beside them.
+//! Every part can be switched off: outline, shadow, darken, blur, title shadow.
+//! Drawn at 3200×1800 like the others.
+use super::flash::{hex_color, Common};
+use super::flash2::{at, small};
+use crate::cards::*;
+use crate::magick::Magick;
+use crate::pyfmt::f;
+
+const ARCHIVO: &str = "flash2/ArchivoBlack-Regular.ttf";
+const INTER: &str = "flash2/Inter-SemiBold.otf";
+
+pub struct StickerCut {
+    c: Common,
+    mask: Option<String>,
+    /// which side the title goes: "left", "right", "middle", or "spot" (the clear spot found)
+    side: String,
+    /// the clear spot found away from the characters (offset from the middle)
+    spot: Option<(i64, i64)>,
+    outline: f64,
+    outline_color: String,
+    shadow: f64,
+    shadow_color: String,
+    darken: f64,
+    darken_color: String,
+    blur: f64,
+    text_shadow: f64,
+    kicker: bool,
+    kicker_color: String,
+}
+
+impl StickerCut {
+    pub fn new(a: &Args, env: &Env) -> Self {
+        let mask = a.opt_s("ftc_cutout_mask").filter(|m| !m.trim().is_empty() && std::path::Path::new(m).exists());
+        // Side: Auto (the side away from the characters, worked out from the cut-out) or set
+        let chosen = a.s("side", "auto").to_lowercase();
+        let side = match chosen.as_str() {
+            "left" | "right" | "middle" => chosen,
+            _ if mask.is_some() => "spot".into(),
+            _ => "middle".into(),
+        };
+        StickerCut {
+            c: Common::new(a, env, "white", ARCHIVO, true),
+            spot: match (a.opt_s("ftc_cutout_x").and_then(|v| v.parse().ok()), a.opt_s("ftc_cutout_y").and_then(|v| v.parse().ok())) {
+                (Some(x), Some(y)) => Some((x, y)),
+                _ => None,
+            },
+            mask,
+            side,
+            outline: a.fl("outline", 28.0).clamp(0.0, 100.0),
+            outline_color: a.s("outline_color", "white"),
+            shadow: a.fl("shadow", 0.75).clamp(0.0, 1.0),
+            shadow_color: a.s("shadow_color", "black"),
+            darken: a.fl("darken", 0.6).clamp(0.0, 1.0),
+            darken_color: a.s("darken_color", "#10131A"),
+            blur: a.fl("background_blur", 0.3).clamp(0.0, 1.0),
+            text_shadow: a.fl("text_shadow", 0.6).clamp(0.0, 1.0),
+            kicker: a.b("season_episode_text", false),
+            kicker_color: a.s("episode_text_color", "white"),
+        }
+    }
+
+    /// The cut-out mask filling the card the same way the picture does
+    fn mask(&self, path: &str) -> Cmds {
+        cmds![
+            "(",
+            q(std::path::Path::new(path)),
+            "-colorspace gray",
+            "-background black",
+            "-gravity center",
+            format!("-resize \"{TITLE_CARD_SIZE}^\""),
+            format!("-extent \"{TITLE_CARD_SIZE}\""),
+            "-alpha off",
+            "-write mpr:mask",
+            "+delete",
+            ")",
+        ]
+    }
+
+    /// The mask grown by `px` (worked at a quarter of the size, so big outlines stay quick),
+    /// with a crisp edge
+    fn grown(px: f64) -> Cmds {
+        if px < 1.0 {
+            return cmds!["mpr:mask"];
+        }
+        let r = (px / 4.0).max(1.0).round() as i64;
+        cmds![
+            "(",
+            "mpr:mask",
+            "-resize 25%",
+            "-threshold 50%",
+            format!("-morphology Dilate Disk:{r}"),
+            format!("-resize \"{TITLE_CARD_SIZE}!\""),
+            "-blur 0x3",
+            "-level 40%,60%",
+            ")",
+        ]
+    }
+}
+
+impl Card for StickerCut {
+    fn create(&self, m: &mut Magick) -> Result<(), String> {
+        let c = &self.c;
+        let mut cmd = cmds![c.base(), "-write mpr:pic"];
+        // the background: blurred and darkened
+        // (big blurs are done at a quarter of the size: the same look, many times quicker)
+        if self.blur > 0.0 {
+            cmd.extend(cmds!["-resize 25%", format!("-blur 0x{}", f((self.blur * 10.0).max(0.5))), format!("-resize \"{TITLE_CARD_SIZE}!\"")]);
+        }
+        if self.darken > 0.0 {
+            cmd.extend(cmds![format!("-fill {}", hex_color(&self.darken_color)), format!("-colorize {}%", f((self.darken * 100.0).round()))]);
+        }
+        if let Some(mask) = &self.mask {
+            cmd.extend(self.mask(mask));
+            let solid = |color: &str, alpha: Cmds| -> Cmds {
+                let mut v = cmds!["(", format!("-size {TITLE_CARD_SIZE}"), format!("xc:{}", hex_color(color))];
+                v.extend(alpha);
+                v.extend(cmds!["-alpha off", "-compose CopyOpacity", "-composite", ")"]);
+                v
+            };
+            // soft shadow under the character (and its outline)
+            if self.shadow > 0.0 {
+                let mut a = Self::grown(self.outline);
+                a.extend(cmds!["-resize 25%", "-blur 0x9", format!("-resize \"{TITLE_CARD_SIZE}!\""), format!("-evaluate multiply {}", f(self.shadow))]);
+                cmd.extend(solid(&self.shadow_color, a));
+                cmd.extend(cmds!["-geometry +14+24", "-compose Over", "-composite"]);
+            }
+            // the outline: the character grown, in the outline colour
+            if self.outline > 0.0 {
+                cmd.extend(solid(&self.outline_color, Self::grown(self.outline)));
+                cmd.extend(cmds!["-geometry +0+0", "-compose Over", "-composite"]);
+            }
+            // the character itself, as it is in the picture
+            cmd.extend(cmds!["(", "mpr:pic", "mpr:mask", "-alpha off", "-compose CopyOpacity", "-composite", ")", "-geometry +0+0", "-compose Over", "-composite"]);
+        }
+        // the title, in the clear half (or the middle)
+        let (x, sy) = match self.side.as_str() {
+            "left" => (-800, 0),
+            "right" => (800, 0),
+            "spot" => self.spot.unwrap_or((0, 0)),
+            _ => (0, 0),
+        };
+        let tf = c.title_font(200.0, 1.0, -40);
+        let ty = sy + c.font.vertical_shift;
+        let index = c.index(" · ");
+        if self.kicker && !index.is_empty() {
+            let th = c.title_height(m, &tf).max(170.0);
+            let k = small(c, INTER, 64.0, 4.0, &self.kicker_color);
+            cmd.extend(k);
+            cmd.extend(at("center", x, ty - (th / 2.0) as i64 - 70, &index));
+        }
+        if !c.title.is_empty() {
+            if self.text_shadow > 0.0 {
+                cmd.extend(cmds!["(", format!("-size {TITLE_CARD_SIZE}"), "xc:none"]);
+                cmd.extend(tf.clone());
+                cmd.push("-fill black".into());
+                cmd.extend(at("center", x + 6, ty + 12, &c.title));
+                cmd.extend(cmds!["-resize 25%", "-blur 0x4.5", format!("-resize \"{TITLE_CARD_SIZE}!\""), "-channel A", format!("-evaluate multiply {}", f(self.text_shadow * 1.4)), "+channel", ")", "-gravity northwest", "-compose Over", "-composite"]);
+            }
+            cmd.extend(tf);
+            cmd.push(format!("-fill {}", hex_color(&c.font.color)));
+            cmd.extend(at("center", x, ty, &c.title));
+        }
+        c.finish(m, cmd);
+        Ok(())
+    }
+}
+
+// -------------------------------------------------------------------------------- Film Still
+
+const MONT_900: &str = "flash5/montserrat-900.ttf";
+const MONT_300: &str = "flash3/montserrat-300.ttf";
+
+/// The picture inset in an old cream paper frame, warm and grainy like a film still, with
+/// a big cream title and "SEASON ONE · EPISODE EIGHT" (light, then bold) above it
+pub struct FilmStill {
+    c: Common,
+    fx: super::flash2::Fx,
+    side: String,
+    paper: i64,
+    paper_color: String,
+    tone: f64,
+    tone_color: String,
+    grain: f64,
+    kicker_color: String,
+}
+
+impl FilmStill {
+    pub fn new(a: &Args, env: &Env) -> Self {
+        FilmStill {
+            fx: super::flash2::Fx::new(a),
+            c: Common::new(a, env, "#EFE6D6", MONT_900, true),
+            side: a.s("side", "right").to_lowercase(),
+            paper: a.i("paper_border", 72).clamp(0, 300),
+            paper_color: a.s("paper_border_color", "#EEE6D3"),
+            tone: a.fl("warm_tint", 0.3).clamp(0.0, 1.0),
+            tone_color: a.s("warm_tint_color", "#6B4A2B"),
+            grain: a.fl("grain", 0.3).clamp(0.0, 1.0),
+            kicker_color: a.s("episode_text_color", "#EFE6D6"),
+        }
+    }
+}
+
+impl Card for FilmStill {
+    fn create(&self, m: &mut Magick) -> Result<(), String> {
+        let c = &self.c;
+        let right = self.side != "left";
+        let g = if right { "east" } else { "west" };
+        let mut pic = cmds![c.base()];
+        if self.tone > 0.0 {
+            pic.extend(cmds![
+                format!("-modulate 100,{}", f((100.0 - self.tone * 35.0).round())),
+                format!("-fill {}", hex_color(&self.tone_color)),
+                format!("-colorize {}%", f((self.tone * 30.0).round())),
+            ]);
+        }
+        pic.extend(self.fx.cmds(g, 0.8));
+        if self.grain > 0.0 {
+            pic.extend(cmds![format!("-attenuate {}", f(self.grain * 0.5)), "+noise Gaussian"]);
+        }
+        let b = self.paper;
+        let mut cmd: Cmds;
+        if b > 0 {
+            // the paper: its colour, a fine grain and soft blotches
+            cmd = cmds![
+                format!("-size {TITLE_CARD_SIZE}"),
+                format!("xc:{}", hex_color(&self.paper_color)),
+                "-attenuate 0.12",
+                "+noise Gaussian",
+                "(",
+                "-size 160x90",
+                "xc:",
+                "-seed 7",
+                "+noise Random",
+                "-colorspace gray",
+                "-blur 0x3",
+                format!("-resize \"{TITLE_CARD_SIZE}!\""),
+                "-level 35%,65%",
+                ")",
+                "-compose SoftLight",
+                "-composite",
+                "-compose Over",
+                "(",
+            ];
+            cmd.extend(pic);
+            cmd.extend(cmds![format!("-resize \"{}x{}!\"", 3200 - 2 * b, 1800 - 2 * b), ")", "-gravity center", "-geometry +0+0", "-composite"]);
+        } else {
+            cmd = pic;
+        }
+        // the writing: a block lined up on its own left, in the clear side of the picture
+        let tf = c.title_font(300.0, -2.0, -64);
+        let (tw, th) = c.text_box(m, &tf, &c.title);
+        let th = th.max(250.0);
+        // the block starts a little past the middle, further left if a long title needs it
+        let x = if right { (1830.0f64).min(3200.0 - b as f64 - 150.0 - tw).max(160.0 + b as f64) as i64 } else { 230 + b };
+        let ty = 40 + c.font.vertical_shift;
+        let ky = ty - (th / 2.0) as i64 - 70;
+        let light = small(c, MONT_300, 74.0, 0.0, &self.kicker_color);
+        let bold = small(c, MONT_900, 74.0, 0.0, &self.kicker_color);
+        let ep = if c.season.is_empty() || c.episode.is_empty() { c.episode.clone() } else { format!("· {}", c.episode) };
+        let se = if c.season.is_empty() { String::new() } else if c.episode.is_empty() { c.season.clone() } else { format!("{} ", c.season) };
+        let (ws, _) = c.text_box(m, &light, &se);
+        if !se.is_empty() {
+            cmd.extend(light);
+            cmd.extend(at("west", x, ky, &se));
+        }
+        if !ep.is_empty() {
+            cmd.extend(bold);
+            cmd.extend(at("west", x + ws as i64 + 12, ky, &ep));
+        }
+        if !c.title.is_empty() {
+            cmd.extend(tf);
+            cmd.push(format!("-fill {}", hex_color(&c.font.color)));
+            cmd.extend(at("west", x, ty, &c.title));
+        }
+        c.finish(m, cmd);
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------------- Bold Fade
+
+/// A dark fade from one side with a big heavy title on it, its lines close together (a long
+/// word is broken with a hyphen), and a tiny SEASON ONE · EPISODE ONE above
+pub struct BoldFade {
+    c: Common,
+    fx: super::flash2::Fx,
+    side: String,
+    hyphenate: bool,
+    kicker_color: String,
+    text_shadow: f64,
+}
+
+impl BoldFade {
+    pub fn new(a: &Args, env: &Env) -> Self {
+        BoldFade {
+            fx: super::flash2::Fx::new(a),
+            c: Common::new(a, env, "white", MONT_900, true),
+            side: a.s("side", "left").to_lowercase(),
+            hyphenate: a.b("hyphenate", true),
+            kicker_color: a.s("episode_text_color", "white"),
+            text_shadow: a.fl("text_shadow", 0.35).clamp(0.0, 1.0),
+        }
+    }
+
+    /// The title with any word longer than 9 letters broken onto two lines with a hyphen
+    /// ("DISCONNECTED" → "DISCON-" / "NECTED")
+    fn lines(&self) -> String {
+        if !self.hyphenate {
+            return self.c.title.clone();
+        }
+        let mut out: Vec<String> = Vec::new();
+        for line in self.c.title.split('\n') {
+            let words: Vec<&str> = line.split(' ').collect();
+            let mut cur = String::new();
+            for w in words {
+                let n = w.chars().count();
+                // (a word of one letter repeated is the title fitter's test title: left whole)
+                let first = w.chars().next().unwrap_or(' ');
+                if n > 9 && w.chars().all(|ch| ch.is_alphabetic()) && !w.chars().all(|ch| ch == first) {
+                    if !cur.is_empty() {
+                        out.push(std::mem::take(&mut cur));
+                    }
+                    let cut = n.div_ceil(2);
+                    let head: String = w.chars().take(cut).collect();
+                    let tail: String = w.chars().skip(cut).collect();
+                    out.push(format!("{head}-"));
+                    cur = tail;
+                } else if cur.is_empty() {
+                    cur = w.to_string();
+                } else {
+                    cur = format!("{cur} {w}");
+                }
+            }
+            if !cur.is_empty() {
+                out.push(cur);
+            }
+        }
+        out.join("\n")
+    }
+}
+
+impl Card for BoldFade {
+    fn create(&self, m: &mut Magick) -> Result<(), String> {
+        let c = &self.c;
+        let right = self.side == "right";
+        let g = if right { "east" } else { "west" };
+        let mut cmd = cmds![c.base()];
+        cmd.extend(self.fx.cmds(g, 0.85));
+        let x = 240;
+        let title = self.lines();
+        let tf = c.title_font(230.0, -1.0, -62);
+        let th = c.text_box(m, &tf, &title).1.max(180.0);
+        let ty = c.font.vertical_shift;
+        let ky = ty - (th / 2.0) as i64 - 44;
+        let index = c.index(" · ");
+        if !index.is_empty() {
+            cmd.extend(small(c, "flash5/montserrat-800.ttf", 44.0, 1.0, &self.kicker_color));
+            cmd.extend(at(g, x + 6, ky, &index));
+        }
+        if !title.is_empty() {
+            if self.text_shadow > 0.0 {
+                cmd.extend(cmds!["(", format!("-size {TITLE_CARD_SIZE}"), "xc:none"]);
+                cmd.extend(tf.clone());
+                cmd.push("-fill black".into());
+                cmd.extend(at(g, x + 4, ty + 10, &title));
+                cmd.extend(cmds!["-resize 25%", "-blur 0x4", format!("-resize \"{TITLE_CARD_SIZE}!\""), "-channel A", format!("-evaluate multiply {}", f(self.text_shadow * 1.5)), "+channel", ")", "-gravity northwest", "-compose Over", "-composite"]);
+            }
+            cmd.extend(tf);
+            cmd.push(format!("-fill {}", hex_color(&c.font.color)));
+            cmd.extend(at(g, x, ty, &title));
+        }
+        c.finish(m, cmd);
+        Ok(())
+    }
+}

@@ -32,7 +32,7 @@ fn gallery(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             heading(ui, "Card styles");
-            ui.label(RichText::new("34 styles from TitleCardMaker and 34 of our own. Click one to preview and set it up.").color(MUTED));
+            ui.label(RichText::new("34 styles from TitleCardMaker and 37 of our own. Click one to preview and set it up.").color(MUTED));
             let n = app.settings.designs.len();
             ui.horizontal(|ui| {
                 if ui
@@ -834,13 +834,13 @@ fn is_saved_default(app: &App, style: &str, opts: &CardOptions) -> bool {
 /// Options that are an effect: blur, glow, shadow, fade (and the like)
 pub fn is_effect(id: &str) -> bool {
     let id = id.to_lowercase();
-    ["blur", "glow", "shadow", "fade", "darken", "dim", "tint", "vignette"].iter().any(|w| id.contains(w)) && !id.starts_with("deep_blur")
+    ["blur", "glow", "shadow", "fade", "darken", "dim", "tint", "vignette", "outline"].iter().any(|w| id.contains(w)) && !id.starts_with("deep_blur")
 }
 
 /// The part of an effect's name its colour shares ("fade" for fade and fade_color)
 fn effect_stem(id: &str) -> String {
     let id = id.to_lowercase();
-    for w in ["glow", "shadow", "fade", "darken", "tint", "blur", "dim", "vignette"] {
+    for w in ["glow", "shadow", "fade", "darken", "tint", "blur", "dim", "vignette", "outline"] {
         if id.contains(w) {
             return w.to_string();
         }

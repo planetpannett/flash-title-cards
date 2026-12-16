@@ -541,7 +541,8 @@ pub fn build_args(req: &CardRequest, assets: &std::path::Path) -> Args {
     }
     for (k, val) in &o.values {
         // ftc_… are the style editor's own (text moves), not the style's
-        if val.trim().is_empty() || k == "font_line_split_modifier" || k.starts_with("ftc_") {
+        // (except the cut-out Sticker Cut is given)
+        if val.trim().is_empty() || k == "font_line_split_modifier" || (k.starts_with("ftc_") && !k.starts_with("ftc_cutout_")) {
             continue;
         }
         // text options may use {series_name} and friends
@@ -574,7 +575,7 @@ mod tests {
         v.insert("episode_number".to_string(), Value::from(3));
         assert_eq!(format("Episode {titlecase(to_cardinal(episode_number))}", &v), "Episode Three");
         assert_eq!(format("E{episode_number:02}", &v), "E03");
-        assert_eq!(styles().len(), 70);
-        assert_eq!(styles().iter().filter(|s| !s.hidden).count(), 68);
+        assert_eq!(styles().len(), 73);
+        assert_eq!(styles().iter().filter(|s| !s.hidden).count(), 71);
     }
 }

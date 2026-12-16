@@ -6,6 +6,7 @@ pub mod flash;
 pub mod flash2;
 pub mod flash3;
 pub mod flash4;
+pub mod flash5;
 pub mod psd;
 pub mod anime_fade;
 pub mod banner;
@@ -114,6 +115,9 @@ pub fn make(identifier: &str, a: &Args, env: &Env) -> Result<Box<dyn Card>, Stri
         "red grit" => Box::new(flash4::RedGrit::new(a, env)),
         "symbol tag" => Box::new(flash4::SymbolTag::new(a, env)),
         "soft lowercase" => Box::new(flash4::SoftLowercase::new(a, env)),
+        "sticker cut" => Box::new(flash5::StickerCut::new(a, env)),
+        "film still" => Box::new(flash5::FilmStill::new(a, env)),
+        "bold fade" => Box::new(flash5::BoldFade::new(a, env)),
         "circle window" => Box::new(flash3::CircleWindow::new(a, env)),
         "lowercase hand" => Box::new(flash3::LowercaseHand::new(a, env)),
         other => return Err(format!("unknown card style \"{other}\"")),

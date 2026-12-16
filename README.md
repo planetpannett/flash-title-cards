@@ -6,12 +6,12 @@ Makes title cards for the episodes on your Plex server and uploads them. A title
 picture Plex shows for each episode. Flash Title Cards is a Windows desktop rebuild of
 [TitleCardMaker](https://github.com/CollinHeist/TitleCardMaker), written in Rust. It has all 34
 of TitleCardMaker's card styles, and the cards come out the same because they're drawn by
-ImageMagick with the same instructions. It also has 34 styles of its own: Cinema, Split Panel,
+ImageMagick with the same instructions. It also has 37 styles of its own: Cinema, Split Panel,
 Glass Pill, Neon, VHS, Big Number, Corner Title, Logo Magazine, Spelled Out, Kicker,
 Wide Spaced, Mixed Serif, Typewriter, Field Report, Framed Strip, Speed Italic, Bracketed,
 Highlighter, Stacked, Distressed, Ember, Spaced Stack, Paper Frame, Metallic, Accent Word,
 Sticker, Worn Stamp, Slab Serif, Simple Bold, Circle Window, Lowercase Hand, Red Grit, Symbol
-Tag and Soft Lowercase – and it can make a design from a Photoshop file or bring in cards you
+Tag, Soft Lowercase, Sticker Cut, Film Still and Bold Fade – and it can make a design from a Photoshop file or bring in cards you
 already have.
 
 <p align="center">
@@ -119,11 +119,18 @@ series it's used on – and:
 
 ### Card styles
 
-All 68 styles, each with an example on its own picture so you can tell them apart. Preview a style on one of your own episodes and
+All 71 styles, each with an example on its own picture so you can tell them apart. Preview a style on one of your own episodes and
 change its font, colours, sizes, season and episode text and the style's own options. Every
 colour has a **colour picker** with a hex box. Then set it as the default, or apply it to some
 of your series.
 
+* **Sticker Cut** – the episode's characters are cut out of the picture and given a thick
+  outline and a soft shadow, over the rest of the picture blurred and darkened, with a heavy
+  title in the clearest spot beside them. Made for anime: it uses an anime cut-out model
+  (isnet-anime, about 170 MB) that runs on your PC and downloads the first time the style is
+  used. Outline (with a thickness slider and colour), shadow, darken, background blur and text
+  shadow each switch on and off; cut out the main character(s) or everyone. A frame with nobody
+  clear in it gets the darkened picture with the title in the middle.
 * **Text position** – every style has **Across: Left / Middle / Right** and **Up/down: Top /
   Middle / Bottom**, chosen separately (Right keeps the height it was), or **Style default**.
   The writing and the boxes with it are moved together; shadows and glows go with them.
@@ -253,7 +260,7 @@ Press **Move text…** on a style to open it.
   <img src="docs/screenshots/settings.png" alt="Settings for Plex, Sonarr, episode pictures, cards, automation and the image engine" width="860">
 </p>
 
-## All 68 styles
+## All 71 styles
 
 TitleCardMaker's 34 and Flash Title Cards' own 34, each on its own picture:
 
