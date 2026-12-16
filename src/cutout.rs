@@ -143,12 +143,13 @@ fn raw_mask_once(img: &image::DynamicImage, kind: Kind) -> Result<image::GrayIma
     .into();
     let out = m.lock().unwrap_or_else(|e| e.into_inner()).run(tvec!(input.into())).map_err(|e| format!("cut-out failed: {e}"))?;
     let v = out[0].to_plain_array_view::<f32>().map_err(|e| e.to_string())?;
-    let (lo, hi) = v.iter().fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
-    let span = (hi - lo).max(1e-6);
+    // the model's own certainty (0–1), not stretched: where it's unsure everywhere (a dark or
+    // tiny picture) the cut-out stays faint and is treated as nobody found
+    let (lo, span) = (0.0f32, 1.0f32);
     let mut small_mask = image::GrayImage::new(size as u32, size as u32);
     for (i, &x) in v.iter().enumerate() {
         let (y, xx) = (i / size, i % size);
-        small_mask.put_pixel(xx as u32, y as u32, image::Luma([(((x - lo) / span) * 255.0).round() as u8]));
+        small_mask.put_pixel(xx as u32, y as u32, image::Luma([(((x - lo) / span).clamp(0.0, 1.0) * 255.0).round() as u8]));
     }
     Ok(image::imageops::resize(&small_mask, img.width(), img.height(), image::imageops::FilterType::Triangle))
 }
@@ -211,6 +212,19 @@ pub fn keep_parts(raw: &image::GrayImage, everyone: bool) -> Option<(image::Gray
     // a real character covers at least 3% of the frame
     if biggest * 100 < total * 3 {
         return None;
+    }
+    // the biggest piece must be one the model is sure of
+    if let Some(big) = (1..sizes.len()).max_by_key(|&i| sizes[i].0) {
+        let (mut t, mut n) = (0u64, 0u64);
+        for (i, &l) in label.iter().enumerate() {
+            if l as usize == big {
+                t += small.as_raw()[i] as u64;
+                n += 1;
+            }
+        }
+        if n == 0 || t / n < 150 {
+            return None;
+        }
     }
     let min = if everyone { (total / 200).max(1) } else { (biggest * 15 / 100).max(total / 200).max(1) };
     let kept: Vec<bool> = sizes.iter().map(|s| s.0 >= min).collect();
@@ -330,20 +344,30 @@ pub fn clear_side(boxes: &[(f32, f32, f32, f32)]) -> &'static str {
 /// spot for a box `w`×`h` (shares of the card) with its centre between `from` and `to` across
 /// and in one of the `allowed` places (any, if none are given),
 /// and takes the one covering least of them, a little in favour of the middle height.
-pub fn clear_spot(mask: &Path, w: f32, h: f32, from: f32, to: f32, allowed: &[(&str, &str)]) -> Option<(i64, i64, f32)> {
+pub fn clear_spot(mask: &Path, boxes: &[(f32, f32, f32, f32)], w: f32, h: f32, from: f32, to: f32, allowed: &[(&str, &str)]) -> Option<(i64, i64, f32)> {
     let m = image::open(mask).ok()?.to_luma8();
     let (gw, gh) = (64u32, 36u32);
     let g = image::imageops::resize(&m, gw, gh, image::imageops::FilterType::Triangle);
+    // a face matters far more than a shoulder: the top part of each character (where the head
+    // is) counts five times
+    let head = |x: u32, y: u32| -> bool {
+        let (fx, fy) = ((x as f32 + 0.5) / gw as f32, (y as f32 + 0.5) / gh as f32);
+        boxes.iter().any(|&(x0, y0, x1, y1)| {
+            let hh = (y1 - y0) * if y1 >= 0.98 { 0.6 } else { 0.35 };
+            fx >= x0 && fx <= x1 && fy >= y0 && fy <= y0 + hh
+        })
+    };
+    let weight: Vec<f32> = (0..gh).flat_map(|y| (0..gw).map(move |x| (x, y))).map(|(x, y)| if head(x, y) { 5.0 } else { 1.0 }).collect();
     let cov = |x0: u32, y0: u32, x1: u32, y1: u32| -> f32 {
-        let mut t = 0u32;
+        let mut t = 0f32;
         let mut n = 0u32;
         for y in y0..y1 {
             for x in x0..x1 {
-                t += g.get_pixel(x, y)[0] as u32;
+                t += g.get_pixel(x, y)[0] as f32 / 255.0 * weight[(y * gw + x) as usize];
                 n += 1;
             }
         }
-        if n == 0 { 1.0 } else { t as f32 / (n as f32 * 255.0) }
+        if n == 0 { 1.0 } else { t / n as f32 }
     };
     let (bw, bh) = (((w * gw as f32) as u32).clamp(4, gw - 2), ((h * gh as f32) as u32).clamp(3, gh - 2));
     // keep clear of the card's edges (more at the top and bottom)
