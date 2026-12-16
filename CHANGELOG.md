@@ -12,6 +12,8 @@
    picture (with the Cut-out tab when the style is Sticker Cut). Opened from a card, the editor
    has Save and remake this card as well as Save.
  - Sticker Cut keeps the title one size on every card; only where it goes changes.
+ - Big PNG cards (Film Still's grain makes them several times bigger) are sent to Plex as a
+   high-quality JPEG, as Plex could answer 500 to them. The card in your folder stays PNG.
  - Sticker Cut's outline goes round the outside of the characters only (no white rings round
    holes inside them), and small holes inside a character (the inside of a cup) are filled.
  - 3 new styles (71 in all): **Sticker Cut** (the characters cut out with a thick outline and a

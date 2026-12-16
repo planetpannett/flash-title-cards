@@ -607,7 +607,7 @@ pub fn make_episode(s: &Settings, series: &Series, ep: &Episode, upload: bool) -
     render(s, &style_id, &drawn, &episode_info(series, ep), &source, logo, &card, &look)?;
     let mut uploaded = false;
     if upload && s.plex_ready() {
-        let bytes = std::fs::read(&card).map_err(|e| e.to_string())?;
+        let bytes = for_plex(std::fs::read(&card).map_err(|e| e.to_string())?);
         Plex::new(&s.plex_url, &s.plex_token).upload(&ep.key, &bytes)?;
         uploaded = true;
     }
@@ -706,10 +706,28 @@ pub fn undo_series(s: &Settings, series_key: &str, p: &Shared, cancel: &AtomicBo
     Ok(n)
 }
 
+/// What's sent to Plex: the card as it is, unless it's a big PNG (film grain and noise make PNGs
+/// many times bigger, and Plex can answer 500 to those) – then a high-quality JPEG copy. The card
+/// in the cards folder is left as it is.
+fn for_plex(bytes: Vec<u8>) -> Vec<u8> {
+    const BIG: usize = 4 * 1024 * 1024;
+    if bytes.len() <= BIG || !bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        return bytes;
+    }
+    let Ok(img) = image::load_from_memory(&bytes) else { return bytes };
+    let mut out = Vec::new();
+    let rgb = image::DynamicImage::ImageRgb8(img.to_rgb8());
+    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92);
+    match rgb.write_with_encoder(enc) {
+        Ok(()) => out,
+        Err(_) => bytes,
+    }
+}
+
 pub fn upload_episode(s: &Settings, ep_key: &str) -> Result<(), String> {
     let lib = Library::load();
     let rec = lib.cards.get(ep_key).cloned().ok_or("no card made yet")?;
-    let bytes = std::fs::read(&rec.file).map_err(|e| format!("couldn't read the card ({e})"))?;
+    let bytes = for_plex(std::fs::read(&rec.file).map_err(|e| format!("couldn't read the card ({e})"))?);
     Plex::new(&s.plex_url, &s.plex_token).upload(ep_key, &bytes)?;
     Library::update(|l| {
         if let Some(r) = l.cards.get_mut(ep_key) {
@@ -1086,6 +1104,24 @@ pub fn forget_sources(series_key: &str) -> usize {
 
 #[cfg(test)]
 mod placeholder_tests {
+    #[test]
+    fn big_png_goes_to_plex_as_jpeg() {
+        // a noisy card (like Film Still's grain) as a big PNG
+        let mut seed = 7u32;
+        let img = image::RgbImage::from_fn(1600, 1000, |_, _| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            image::Rgb([(seed >> 24) as u8, (seed >> 16) as u8, (seed >> 8) as u8])
+        });
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgb8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        assert!(png.len() > 4 * 1024 * 1024);
+        let sent = super::for_plex(png.clone());
+        assert!(sent.starts_with(&[0xFF, 0xD8]), "sent as JPEG");
+        // a small one goes as it is
+        let small = vec![0x89, b'P', b'N', b'G', 1, 2, 3];
+        assert_eq!(super::for_plex(small.clone()), small);
+    }
+
     use super::placeholder_title;
     #[test]
     fn stand_in_titles() {
