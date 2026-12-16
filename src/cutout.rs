@@ -570,3 +570,105 @@ pub fn look_in_box(img: &image::DynamicImage, kind: Kind, b: (u32, u32, u32, u32
     }
     Ok(m)
 }
+
+/// The two masks Sticker Cut draws with, made once next to `mask`:
+/// - solid: small holes inside a character filled (the inside of a mug, a gap in the hair), so
+///   they aren't left as dark patches of background
+/// - outer: every hole filled, so the outline and shadow go round the outside only, never round
+///   the inside of a hole
+pub fn layers(mask: &Path) -> Option<(PathBuf, PathBuf)> {
+    let stem = mask.file_stem()?.to_string_lossy().to_string();
+    let solid = mask.with_file_name(format!("{stem}-solid.png"));
+    let outer = mask.with_file_name(format!("{stem}-outer.png"));
+    let fresh = |p: &Path| -> bool {
+        match (std::fs::metadata(p).and_then(|m| m.modified()), std::fs::metadata(mask).and_then(|m| m.modified())) {
+            (Ok(a), Ok(b)) => a >= b,
+            _ => false,
+        }
+    };
+    if fresh(&solid) && fresh(&outer) {
+        return Some((solid, outer));
+    }
+    let m = image::open(mask).ok()?.to_luma8();
+    let (w, h) = m.dimensions();
+    let n = (w * h) as usize;
+    // background reached from the picture's edges; anything else that's background is a hole
+    let mut outside = vec![false; n];
+    let mut stack: Vec<(u32, u32)> = Vec::new();
+    for x in 0..w {
+        stack.push((x, 0));
+        stack.push((x, h - 1));
+    }
+    for y in 0..h {
+        stack.push((0, y));
+        stack.push((w - 1, y));
+    }
+    while let Some((x, y)) = stack.pop() {
+        let i = (y * w + x) as usize;
+        if outside[i] || m.get_pixel(x, y)[0] >= 128 {
+            continue;
+        }
+        outside[i] = true;
+        if x > 0 {
+            stack.push((x - 1, y));
+        }
+        if y > 0 {
+            stack.push((x, y - 1));
+        }
+        if x + 1 < w {
+            stack.push((x + 1, y));
+        }
+        if y + 1 < h {
+            stack.push((x, y + 1));
+        }
+    }
+    // each hole, and how big it is
+    let mut hole = vec![0u32; n];
+    let mut sizes = vec![0usize];
+    for y in 0..h {
+        for x in 0..w {
+            let i = (y * w + x) as usize;
+            if outside[i] || hole[i] != 0 || m.get_pixel(x, y)[0] >= 128 {
+                continue;
+            }
+            let id = sizes.len() as u32;
+            let mut count = 0usize;
+            stack.push((x, y));
+            while let Some((x, y)) = stack.pop() {
+                let j = (y * w + x) as usize;
+                if outside[j] || hole[j] != 0 || m.get_pixel(x, y)[0] >= 128 {
+                    continue;
+                }
+                hole[j] = id;
+                count += 1;
+                if x > 0 {
+                    stack.push((x - 1, y));
+                }
+                if y > 0 {
+                    stack.push((x, y - 1));
+                }
+                if x + 1 < w {
+                    stack.push((x + 1, y));
+                }
+                if y + 1 < h {
+                    stack.push((x, y + 1));
+                }
+            }
+            sizes.push(count);
+        }
+    }
+    // holes under 2% of the picture are part of the character; bigger ones (a gap between an
+    // arm and the body) stay see-through
+    let small = n / 50;
+    let solid_img = image::GrayImage::from_fn(w, h, |x, y| {
+        let i = (y * w + x) as usize;
+        if hole[i] != 0 && sizes[hole[i] as usize] < small { image::Luma([255]) } else { *m.get_pixel(x, y) }
+    });
+    let outer_img = image::GrayImage::from_fn(w, h, |x, y| {
+        let i = (y * w + x) as usize;
+        if hole[i] != 0 { image::Luma([255]) } else { *m.get_pixel(x, y) }
+    });
+    solid_img.save(&solid).ok()?;
+    outer_img.save(&outer).ok()?;
+    Some((solid, outer))
+}

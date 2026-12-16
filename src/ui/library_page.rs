@@ -1089,6 +1089,10 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
             app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::Episodes(k, vec![e]), What::Remake, p, c));
             ui.close_menu();
         }
+        if ui.button("Fix the cut-out…").on_hover_text("Sticker Cut: fix the characters cut out of this episode's picture (opens Move text on Cut-out)").clicked() {
+            super::editor_page::open_cut(app, &key, Some(&ep_key));
+            ui.close_menu();
+        }
         let ep_name = format!("{} S{:02}E{:02}", series.title, ep.season, ep.episode);
         let own_side = app.lib.config_for(&key).episode_options.get(&ep_key).and_then(|o| o.values.get("ftc_position").cloned()).unwrap_or_default();
         ui.menu_button("Redo on another side", |ui| {

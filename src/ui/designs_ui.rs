@@ -436,12 +436,6 @@ pub fn design_header(app: &mut App, ui: &mut egui::Ui, series_key: &str, ep_labe
 pub fn design_items(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, series_key: &str, ep_key: Option<&str>) {
     let cfg = app.lib.config_for(series_key);
     let (style, opts) = engine::style_and_options(&app.settings, &cfg);
-    if style == "sticker cut" {
-        if ui.button("Fix the cut-out…").on_hover_text("Fix the characters cut out of this episode's picture, in Move text").clicked() {
-            super::editor_page::open_cut(app, series_key, ep_key);
-            ui.close_menu();
-        }
-    }
     if ui.button("Copy card design…").clicked() {
         open_copy(app, ctx, series_key, ep_key);
         ui.close_menu();

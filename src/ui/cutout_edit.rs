@@ -62,6 +62,8 @@ pub struct CutEdit {
     /// changed since last saved
     unsaved: bool,
     note: Option<String>,
+    /// another episode asked for while the fix isn't saved: Save or Drop first
+    switch_to: Option<String>,
 }
 
 impl CutEdit {
@@ -84,6 +86,7 @@ impl CutEdit {
             box_from: None,
             unsaved: false,
             note: None,
+            switch_to: None,
         }
     }
 
@@ -337,6 +340,71 @@ pub fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
     // everything stays inside the space beside the side panel
     let width = ui.available_width();
     ui.set_max_width(width);
+
+    // which episode: step through the series, or pick one
+    let eps: Vec<(String, String)> = app
+        .selected
+        .as_ref()
+        .and_then(|k| app.lib.find(k))
+        .map(|s| s.episodes.iter().filter(|e| e.season > 0).map(|e| (e.key.clone(), format!("S{:02}E{:02} · {}", e.season, e.episode, e.title))).collect())
+        .unwrap_or_default();
+    let now = super::styles_page::preview_episode(app).map(|(_, e)| e.key);
+    let at = now.as_ref().and_then(|k| eps.iter().position(|(ek, _)| ek == k));
+    let mut go: Option<String> = None;
+    if !eps.is_empty() {
+        ui.horizontal(|ui| {
+            let busy = ce.busy.is_some();
+            if ui.add_enabled(!busy && at.map(|i| i > 0).unwrap_or(false), egui::Button::new("◀").fill(RAISED).rounding(7.0).min_size(vec2(32.0, 28.0))).on_hover_text("The episode before").clicked() {
+                go = at.map(|i| eps[i - 1].0.clone());
+            }
+            let shown = at.map(|i| eps[i].1.clone()).unwrap_or_else(|| "Pick an episode".into());
+            ui.add_enabled_ui(!busy, |ui| {
+                egui::ComboBox::from_id_salt("cut_episode").width(300.0).selected_text(shown).show_ui(ui, |ui| {
+                    for (k, label) in &eps {
+                        if ui.selectable_label(Some(k) == now.as_ref(), label).clicked() {
+                            go = Some(k.clone());
+                        }
+                    }
+                });
+            });
+            if ui.add_enabled(!busy && at.map(|i| i + 1 < eps.len()).unwrap_or(false), egui::Button::new("▶").fill(RAISED).rounding(7.0).min_size(vec2(32.0, 28.0))).on_hover_text("The next episode").clicked() {
+                go = at.map(|i| eps[i + 1].0.clone());
+            }
+            if let Some(k) = ce.switch_to.clone() {
+                ui.add_space(8.0);
+                ui.label(RichText::new("This fix isn't saved:").size(12.5).color(WARN));
+                if ui.button("Save and go").clicked() {
+                    if let Some(d) = &ce.data {
+                        let _ = cutout::save_hand(&d.picture, &d.mask);
+                    }
+                    ce.unsaved = false;
+                    go = Some(k);
+                } else if ui.button("Drop it and go").clicked() {
+                    ce.unsaved = false;
+                    go = Some(k);
+                } else if ui.button("Stay").clicked() {
+                    ce.switch_to = None;
+                }
+            }
+        });
+        ui.add_space(6.0);
+    }
+    if let Some(k) = go {
+        if ce.unsaved {
+            ce.switch_to = Some(k);
+        } else {
+            app.preview_ep = Some(k);
+            let (tool, brush, snap) = (ce.tool, ce.brush, ce.snap);
+            let mut fresh = CutEdit::new();
+            (fresh.tool, fresh.brush, fresh.snap) = (tool, brush, snap);
+            *ce = fresh;
+            // the card (Text) and the Card styles preview follow
+            ed.redraw_now();
+            app.preview_wanted = Some(Instant::now());
+            return;
+        }
+    }
+    let ce = ed.cut.as_mut().unwrap();
 
     // the tools
     egui::Frame::none().fill(SIDE).stroke(Stroke::new(1.0_f32, BORDER)).rounding(10.0).inner_margin(egui::Margin::symmetric(10.0, 6.0)).show(ui, |ui| {

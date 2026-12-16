@@ -451,7 +451,12 @@ pub fn render(
             None => crate::cutout::for_picture(source, everyone, kind.other()).ok().flatten(),
         };
         match found {
-            Some(cut) => {
+            Some(mut cut) => {
+                // the character with small holes filled, and the outside shape for the outline
+                if let Some((solid, outer)) = crate::cutout::layers(&cut.mask) {
+                    opts.values.insert("ftc_cutout_outer".into(), for_magick(&outer).display().to_string());
+                    cut.mask = solid;
+                }
                 opts.values.insert("ftc_cutout_mask".into(), for_magick(&cut.mask).display().to_string());
                 // the title always goes clear of the characters: the clearest spot (in the half
                 // asked for, if a side is), made smaller if that's what it takes to fit

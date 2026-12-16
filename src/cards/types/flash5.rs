@@ -17,6 +17,8 @@ const INTER: &str = "flash2/Inter-SemiBold.otf";
 pub struct StickerCut {
     c: Common,
     mask: Option<String>,
+    /// the character's outside shape (holes filled): the outline and shadow go round this
+    outer: Option<String>,
     /// which side the title goes: "left", "right", "middle", or "spot" (the clear spot found)
     side: String,
     /// the clear spot found away from the characters (offset from the middle), and the size the
@@ -76,6 +78,7 @@ impl StickerCut {
                 })
                 .unwrap_or((0.0, 1.0)),
             places: a.opt_s("ftc_cutout_places").unwrap_or_default(),
+            outer: a.opt_s("ftc_cutout_outer").filter(|m| !m.trim().is_empty() && std::path::Path::new(m).exists()),
             mask,
             side,
             outline: a.fl("outline", 28.0).clamp(0.0, 100.0),
@@ -92,7 +95,7 @@ impl StickerCut {
     }
 
     /// The cut-out mask filling the card the same way the picture does
-    fn mask(&self, path: &str) -> Cmds {
+    fn mask(&self, path: &str, name: &str) -> Cmds {
         cmds![
             "(",
             q(std::path::Path::new(path)),
@@ -102,7 +105,7 @@ impl StickerCut {
             format!("-resize \"{TITLE_CARD_SIZE}^\""),
             format!("-extent \"{TITLE_CARD_SIZE}\""),
             "-alpha off",
-            "-write mpr:mask",
+            format!("-write mpr:{name}"),
             "+delete",
             ")",
         ]
@@ -112,12 +115,12 @@ impl StickerCut {
     /// with a crisp edge
     fn grown(px: f64) -> Cmds {
         if px < 1.0 {
-            return cmds!["mpr:mask"];
+            return cmds!["mpr:outer"];
         }
         let r = (px / 4.0).max(1.0).round() as i64;
         cmds![
             "(",
-            "mpr:mask",
+            "mpr:outer",
             "-resize 25%",
             "-threshold 50%",
             format!("-morphology Dilate Disk:{r}"),
@@ -142,7 +145,8 @@ impl Card for StickerCut {
             cmd.extend(cmds![format!("-fill {}", hex_color(&self.darken_color)), format!("-colorize {}%", f((self.darken * 100.0).round()))]);
         }
         if let Some(mask) = &self.mask {
-            cmd.extend(self.mask(mask));
+            cmd.extend(self.mask(mask, "mask"));
+            cmd.extend(self.mask(self.outer.as_deref().unwrap_or(mask), "outer"));
             let solid = |color: &str, alpha: Cmds| -> Cmds {
                 let mut v = cmds!["(", format!("-size {TITLE_CARD_SIZE}"), format!("xc:{}", hex_color(color))];
                 v.extend(alpha);
@@ -183,7 +187,7 @@ impl Card for StickerCut {
                 let extra = if self.kicker && !c.index(" · ").is_empty() { 140.0 } else { 0.0 };
                 // a little room round the letters for their shadow
                 let (w, h) = (((tw + 90.0) / 3200.0) as f32, ((th + extra + 80.0) / 1800.0) as f32);
-                let found = crate::cutout::clear_spot(std::path::Path::new(mask), &self.boxes, w, h, self.range.0, self.range.1, &allowed);
+                let found = crate::cutout::clear_spot(std::path::Path::new(self.outer.as_deref().unwrap_or(mask)), &self.boxes, w, h, self.range.0, self.range.1, &allowed);
                 if std::env::var("FTC_DEBUG_SPOT").is_ok() {
                     eprintln!("spot scale {scale} box {w:.3}x{h:.3} tw {tw} th {th} places {:?} -> {found:?}", allowed);
                 }

@@ -7,8 +7,10 @@
  - Fix the cut-out by hand (Sticker Cut): in Move text, switch to **Cut-out** to paint characters
    in or out (snapping to their edges), draw a box round someone it missed so it looks again just
    there, or click a character to keep or drop them. Back to automatic and No cut-out are there
-   too. The fix is kept for that episode's picture. Also on a card's right-click menu: Design →
-   Fix the cut-out…
+   too. Step through the series' episodes with the arrows or the episode list. The fix is kept
+   for that episode's picture. Every card's right-click menu has Fix the cut-out… as well.
+ - Sticker Cut's outline goes round the outside of the characters only (no white rings round
+   holes inside them), and small holes inside a character (the inside of a cup) are filled.
  - 3 new styles (71 in all): **Sticker Cut** (the characters cut out with a thick outline and a
    soft shadow, the title in the clearest spot beside them – made for anime; its cut-out model,
    about 170 MB, downloads the first time it's used), **Film Still** (the picture in an old
