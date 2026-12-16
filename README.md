@@ -130,7 +130,9 @@ of your series.
   action: a cut-out model for each (isnet-anime and u2net_human_seg, about 170 MB each) runs on
   your PC and downloads the first time it's needed; Auto picks by the Plex library. Outline (with a thickness slider and colour), shadow, darken, background blur and text
   shadow each switch on and off; cut out the main character(s) or everyone. A frame with nobody
-  clear in it gets the darkened picture with the title in the middle.
+  clear in it gets the darkened picture with the title in the middle. The title stays one size
+  on every card and goes in the clearest of the places ticked for it, off the characters. If a
+  cut-out comes out wrong, fix it by hand in the style editor's **Cut-out** tab.
 * **Text position** – every style has **Across: Left / Middle / Right** and **Up/down: Top /
   Middle / Bottom**, chosen separately (Right keeps the height it was), or **Style default**.
   The writing and the boxes with it are moved together; shadows and glows go with them.
@@ -204,7 +206,9 @@ choose (the fonts the PSD uses are picked when they're installed). It's saved as
 
 ### Style editor
 
-Press **Move text…** on a style to open it.
+Press **Move text…** on a style to open it, or right-click a card and choose **Edit style…** to
+open that card's style on its own episode's picture (with **Save and remake this card** beside
+Save).
 
 * Each **line of the title**, the **season text** and the **episode text** are pieces of their
   own, as are the boxes, bars and lines the style draws. Drag them; drag a corner (or use the
@@ -227,6 +231,11 @@ Press **Move text…** on a style to open it.
 * **Redraw automatically** off: you see a quick preview, and the card is drawn for real when
   you press **Redraw**. Resized pieces are measured afterwards and put right if a style drew
   them a different size.
+* **Cut-out** (Sticker Cut): fix the characters cut out of an episode's picture. Paint them in
+  or out (a rough stroke snaps to their edges), drag a box round someone it missed so it looks
+  again just there, or click a character to keep or drop them; **Back to automatic** and **No
+  cut-out** too. Step through the series' episodes with the arrows. The fix is kept for that
+  episode's picture.
 * **Save changes** saves the edits with the style (every series using it gets them).
   **Reset … to its default** puts the style back to how it came.
 

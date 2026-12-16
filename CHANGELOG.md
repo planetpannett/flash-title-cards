@@ -8,8 +8,8 @@
    in or out (snapping to their edges), draw a box round someone it missed so it looks again just
    there, or click a character to keep or drop them. Back to automatic and No cut-out are there
    too. Step through the series' episodes with the arrows or the episode list. The fix is kept
-   for that episode's picture. A card's right-click menu has Edit style…, which opens its style on that episode's
-   picture (with the Cut-out tab when the style is Sticker Cut). Opened from a card, the editor
+   for that episode's picture. A card's right-click menu has Edit style…, which opens its style
+   on that episode's picture (with the Cut-out tab when the style is Sticker Cut). Opened from a card, the editor
    has Save and remake this card as well as Save.
  - Sticker Cut keeps the title one size on every card; only where it goes changes.
  - Film Still titles are the same size wherever they go: it was measured as centred, so a title
@@ -30,11 +30,10 @@
  - Sticker Cut works on live action too: a cut-out model for real people as well as the anime one.
    Cut-out Model: Auto (anime for an anime library, people for the rest), Anime or People. Each
    model downloads the first time it's needed
- - Sticker Cut finds characters better: each picture is looked at twice (as it is and mirrored),
-   small gaps are filled and fainter parts kept, and a cut-out the model isn't sure of
-   (a dark or tiny picture) is left out rather than cutting out the background. On close-ups the
-   title keeps off faces first (going over a shoulder or the chest if it must). The title is always kept off the characters it
-   cuts out, in the places ticked for Put the title in a clear spot (only made a little smaller if there's no room), starts bigger, and stays on the card
+ - Sticker Cut leaves out a cut-out the model isn't sure of (a dark or tiny picture) rather than
+   cutting out the background. On close-ups the title keeps off faces first (going over a
+   shoulder or the chest if it must). The title is kept off the characters it cuts out, in the
+   places ticked for Put the title in a clear spot, starts bigger, and stays on the card
  - A compact right-click menu for cards: 9 short rows in place of 20 tall ones, with Picture,
    Design and More side menus ("Add to queue" is in it once). The series list's menu is compact
    too
