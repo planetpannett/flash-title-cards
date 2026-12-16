@@ -23,6 +23,11 @@ pub struct StickerCut {
     /// title is drawn at to fit there
     spot: Option<(i64, i64)>,
     spot_scale: f64,
+    /// the characters' boxes, the part of the card the title may go in, and the places ticked:
+    /// with these the clear spot is found again here, with the title measured as drawn
+    boxes: Vec<(f32, f32, f32, f32)>,
+    range: (f32, f32),
+    places: String,
     outline: f64,
     outline_color: String,
     shadow: f64,
@@ -54,6 +59,23 @@ impl StickerCut {
                 _ => None,
             },
             spot_scale: a.fl("ftc_cutout_scale", 1.0).clamp(0.4, 1.0),
+            boxes: a
+                .opt_s("ftc_cutout_boxes")
+                .unwrap_or_default()
+                .split(';')
+                .filter_map(|b| {
+                    let v: Vec<f32> = b.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+                    (v.len() == 4).then(|| (v[0], v[1], v[2], v[3]))
+                })
+                .collect(),
+            range: a
+                .opt_s("ftc_cutout_range")
+                .and_then(|r| {
+                    let (x, y) = r.split_once(',')?;
+                    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+                })
+                .unwrap_or((0.0, 1.0)),
+            places: a.opt_s("ftc_cutout_places").unwrap_or_default(),
             mask,
             side,
             outline: a.fl("outline", 28.0).clamp(0.0, 100.0),
@@ -149,7 +171,37 @@ impl Card for StickerCut {
             "spot" => self.spot.unwrap_or((0, 0)),
             _ => (0, 0),
         };
-        let k = if self.side == "spot" { self.spot_scale } else { 1.0 };
+        let (mut x, mut sy, mut k) = (x, sy, if self.side == "spot" { self.spot_scale } else { 1.0 });
+        // the clear spot found again with the title measured as it will be drawn (season and
+        // episode line included), rather than the rough guess made before drawing
+        if let (Some(mask), "spot", false) = (&self.mask, self.side.as_str(), self.boxes.is_empty() || c.title.is_empty()) {
+            let allowed = if self.places.is_empty() { Vec::new() } else { crate::clearspot::places(&self.places) };
+            let mut best: Option<(i64, i64, f32, f64)> = None;
+            for scale in [1.0f64, 0.9, 0.8] {
+                let tf = c.title_font(290.0 * scale, 1.0, (-58.0 * scale) as i64);
+                let (tw, th) = c.text_box(m, &tf, &c.title);
+                let extra = if self.kicker && !c.index(" · ").is_empty() { 140.0 } else { 0.0 };
+                // a little room round the letters for their shadow
+                let (w, h) = (((tw + 90.0) / 3200.0) as f32, ((th + extra + 80.0) / 1800.0) as f32);
+                let found = crate::cutout::clear_spot(std::path::Path::new(mask), &self.boxes, w, h, self.range.0, self.range.1, &allowed);
+                if std::env::var("FTC_DEBUG_SPOT").is_ok() {
+                    eprintln!("spot scale {scale} box {w:.3}x{h:.3} tw {tw} th {th} places {:?} -> {found:?}", allowed);
+                }
+                if let Some((sx, sy2, cov)) = found {
+                    // the kicker sits above the title: the title's own middle is a little lower
+                    let sy2 = sy2 + (extra / 2.0) as i64;
+                    if best.map(|b| cov < b.2).unwrap_or(true) {
+                        best = Some((sx, sy2, cov, scale));
+                    }
+                    if cov < 0.02 {
+                        break;
+                    }
+                }
+            }
+            if let Some((bx, by, _, scale)) = best {
+                (x, sy, k) = (bx, by, scale);
+            }
+        }
         let tf = c.title_font(290.0 * k, 1.0, (-58.0 * k) as i64);
         // the whole title stays on the card, clear of its edges, however big it's drawn
         let (tw, th0) = c.text_box(m, &tf, &c.title);

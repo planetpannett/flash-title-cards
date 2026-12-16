@@ -17,6 +17,13 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// The other model, tried when this one finds nobody
+    pub fn other(self) -> Kind {
+        match self {
+            Kind::Anime => Kind::People,
+            Kind::People => Kind::Anime,
+        }
+    }
     /// "anime" or "people"; "auto" (or anything else) goes by the Plex library's name
     pub fn choose(setting: &str, library: &str) -> Kind {
         match setting.trim().to_lowercase().as_str() {
@@ -372,7 +379,21 @@ pub fn clear_side(boxes: &[(f32, f32, f32, f32)]) -> &'static str {
 pub fn clear_spot(mask: &Path, boxes: &[(f32, f32, f32, f32)], w: f32, h: f32, from: f32, to: f32, allowed: &[(&str, &str)]) -> Option<(i64, i64, f32)> {
     let m = image::open(mask).ok()?.to_luma8();
     let (gw, gh) = (64u32, 36u32);
-    let g = image::imageops::resize(&m, gw, gh, image::imageops::FilterType::Triangle);
+    let g0 = image::imageops::resize(&m, gw, gh, image::imageops::FilterType::Triangle);
+    // the white outline and shadow round each character count as the character: grown by a cell
+    // (about 50 pixels on the card) so the title doesn't sit on them
+    let g = image::GrayImage::from_fn(gw, gh, |x, y| {
+        let mut v = 0u8;
+        for dy in -1i32..=1 {
+            for dx in -1i32..=1 {
+                let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                if nx >= 0 && ny >= 0 && (nx as u32) < gw && (ny as u32) < gh {
+                    v = v.max(g0.get_pixel(nx as u32, ny as u32)[0]);
+                }
+            }
+        }
+        image::Luma([v])
+    });
     // a face matters far more than a shoulder: the top part of each character (where the head
     // is) counts five times
     let head = |x: u32, y: u32| -> bool {
@@ -395,8 +416,8 @@ pub fn clear_spot(mask: &Path, boxes: &[(f32, f32, f32, f32)], w: f32, h: f32, f
         if n == 0 { 1.0 } else { t / n as f32 }
     };
     let (bw, bh) = (((w * gw as f32) as u32).clamp(4, gw - 2), ((h * gh as f32) as u32).clamp(3, gh - 2));
-    // keep clear of the card's edges (more at the top and bottom)
-    let (mx, my) = (3u32, 3u32);
+    // keep clear of the card's edges
+    let (mx, my) = (2u32, 3u32);
     let mut best: Option<(f32, f32, u32, u32)> = None;
     for y0 in my..=(gh.saturating_sub(bh + my)).max(my) {
         for x0 in mx..=(gw.saturating_sub(bw + mx)).max(mx) {

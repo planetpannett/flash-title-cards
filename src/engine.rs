@@ -444,7 +444,13 @@ pub fn render(
     if style_id == "sticker cut" && !crate::fit::measuring() {
         let everyone = opts.values.get("cut_out").map(|v| v.eq_ignore_ascii_case("everyone")).unwrap_or(false);
         let kind = crate::cutout::Kind::choose(opts.values.get("cut_out_model").map(String::as_str).unwrap_or("auto"), &info.library);
-        match crate::cutout::for_picture(source, everyone, kind).map_err(|e| format!("Sticker Cut: {e}"))? {
+        // if the chosen model finds nobody, the other one has a look (an anime frame sent to the
+        // people model, or the other way round, would otherwise come out with no cut-out)
+        let found = match crate::cutout::for_picture(source, everyone, kind).map_err(|e| format!("Sticker Cut: {e}"))? {
+            Some(c) => Some(c),
+            None => crate::cutout::for_picture(source, everyone, kind.other()).ok().flatten(),
+        };
+        match found {
             Some(cut) => {
                 opts.values.insert("ftc_cutout_mask".into(), for_magick(&cut.mask).display().to_string());
                 // the title always goes clear of the characters: the clearest spot (in the half
@@ -475,6 +481,12 @@ pub fn render(
                         }
                     }
                 }
+                // what Sticker Cut needs to find the spot again with its title measured exactly
+                // (the sizes above are only a guess, often much wider than the real title)
+                let bx: Vec<String> = cut.boxes.iter().map(|b| format!("{:.4},{:.4},{:.4},{:.4}", b.0, b.1, b.2, b.3)).collect();
+                opts.values.insert("ftc_cutout_boxes".into(), bx.join(";"));
+                opts.values.insert("ftc_cutout_range".into(), format!("{from:.2},{to:.2}"));
+                opts.values.insert("ftc_cutout_places".into(), if allowed.is_empty() { String::new() } else { crate::clearspot::places_value(&allowed) });
                 if let Some((x, y, _, scale)) = best {
                     opts.values.insert("ftc_cutout_x".into(), x.to_string());
                     opts.values.insert("ftc_cutout_y".into(), y.to_string());
