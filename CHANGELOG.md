@@ -4,6 +4,11 @@
    the way it was made to be used (as imgutils does). If the model chosen finds nobody, the other
    one has a look. The title's clear spot is worked out from the title as it's really drawn, and
    keeps off the white outline too.
+ - Fix the cut-out by hand (Sticker Cut): in Move text, switch to **Cut-out** to paint characters
+   in or out (snapping to their edges), draw a box round someone it missed so it looks again just
+   there, or click a character to keep or drop them. Back to automatic and No cut-out are there
+   too. The fix is kept for that episode's picture. Also on a card's right-click menu: Design →
+   Fix the cut-out…
  - 3 new styles (71 in all): **Sticker Cut** (the characters cut out with a thick outline and a
    soft shadow, the title in the clearest spot beside them – made for anime; its cut-out model,
    about 170 MB, downloads the first time it's used), **Film Still** (the picture in an old

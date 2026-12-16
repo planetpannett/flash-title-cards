@@ -1,6 +1,7 @@
 //! The window: Library, Card styles, Settings and About, as in the approved mock-up.
 pub mod images;
 mod designs_ui;
+mod cutout_edit;
 mod editor_page;
 mod fonts;
 pub mod position;
@@ -57,6 +58,8 @@ pub struct App {
     pub lib: Library,
     pub page: Page,
     pub selected: Option<String>,
+    /// the episode the previews (and Move text) use, when one was picked; else the series' first
+    pub preview_ep: Option<String>,
     pub season: Option<i64>,
     pub search: String,
     pub images: images::Images,
@@ -351,6 +354,7 @@ impl App {
             lib,
             page,
             selected,
+            preview_ep: None,
             season: None,
             search: String::new(),
             images: images::Images::new(&cc.egui_ctx),

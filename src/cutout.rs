@@ -317,6 +317,20 @@ fn imageproc_dilate(m: &image::GrayImage) -> image::GrayImage {
 /// The characters cut out of `picture`, worked out once and kept (in the data folder's
 /// cutouts\ folder, named after the picture and when it last changed)
 pub fn for_picture(picture: &Path, everyone: bool, kind: Kind) -> Result<Option<Cutout>, String> {
+    // a cut-out fixed by hand (Move text → Cut-out) wins over the one found
+    if let Some((mask, none)) = hand_paths(picture) {
+        if none.exists() {
+            return Ok(None);
+        }
+        if mask.exists() {
+            let boxes = std::fs::read_to_string(mask.with_extension("json")).ok().and_then(|s| serde_json::from_str(&s).ok());
+            let boxes = match boxes {
+                Some(b) => b,
+                None => boxes_of(&image::open(&mask).map_err(|e| e.to_string())?.to_luma8()),
+            };
+            return Ok(Some(Cutout { mask, boxes }));
+        }
+    }
     let meta = std::fs::metadata(picture).map_err(|e| format!("{}: {e}", picture.display()))?;
     let stamp = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -445,4 +459,114 @@ pub fn clear_spot(mask: &Path, boxes: &[(f32, f32, f32, f32)], w: f32, h: f32, f
     let cx = (x0 as f32 + bw as f32 / 2.0) / gw as f32;
     let cy = (y0 as f32 + bh as f32 / 2.0) / gh as f32;
     Some((((cx - 0.5) * 3200.0) as i64, ((cy - 0.5) * 1800.0) as i64, c))
+}
+
+/// Where a picture's hand-fixed cut-out is kept, and the marker for "no cut-out" (named after
+/// the picture and when it last changed, so a new picture starts afresh)
+pub fn hand_paths(picture: &Path) -> Option<(PathBuf, PathBuf)> {
+    let meta = std::fs::metadata(picture).ok()?;
+    let stamp = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    std::hash::Hash::hash(&picture.to_string_lossy(), &mut hasher);
+    let dir = crate::paths::data_dir().join("cutouts");
+    let _ = std::fs::create_dir_all(&dir);
+    let base = format!("{:016x}-{stamp}-hand", std::hash::Hasher::finish(&hasher));
+    Some((dir.join(format!("{base}.png")), dir.join(format!("{base}.none"))))
+}
+
+/// The hand-fixed cut-out, if there is one (None also when it's set to no cut-out)
+pub fn hand_mask(picture: &Path) -> Option<image::GrayImage> {
+    let (mask, _) = hand_paths(picture)?;
+    image::open(mask).ok().map(|m| m.to_luma8())
+}
+
+/// Whether the picture is set to no cut-out by hand
+pub fn hand_none(picture: &Path) -> bool {
+    hand_paths(picture).map(|(_, n)| n.exists()).unwrap_or(false)
+}
+
+/// Keep a cut-out fixed by hand for this picture
+pub fn save_hand(picture: &Path, mask: &image::GrayImage) -> Result<(), String> {
+    let (path, none) = hand_paths(picture).ok_or("the picture can't be found")?;
+    let _ = std::fs::remove_file(&none);
+    mask.save(&path).map_err(|e| e.to_string())?;
+    let _ = std::fs::write(path.with_extension("json"), serde_json::to_string(&boxes_of(mask)).unwrap_or_default());
+    Ok(())
+}
+
+/// Draw this picture's card with no cut-out
+pub fn save_hand_none(picture: &Path) {
+    if let Some((path, none)) = hand_paths(picture) {
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("json"));
+        let _ = std::fs::write(none, "");
+    }
+}
+
+/// Go back to the cut-out that's found automatically
+pub fn clear_hand(picture: &Path) {
+    if let Some((path, none)) = hand_paths(picture) {
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("json"));
+        let _ = std::fs::remove_file(none);
+    }
+}
+
+/// The boxes round each character in a mask (shares of the picture); one box round everything
+/// when the pieces are too small to count as characters
+pub fn boxes_of(mask: &image::GrayImage) -> Vec<(f32, f32, f32, f32)> {
+    if let Some((_, b)) = keep_parts(mask, true) {
+        return b;
+    }
+    let (w, h) = mask.dimensions();
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0u32, 0u32);
+    for (x, y, p) in mask.enumerate_pixels() {
+        if p[0] >= 128 {
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x);
+            y1 = y1.max(y);
+        }
+    }
+    if x1 < x0 {
+        return Vec::new();
+    }
+    vec![(x0 as f32 / w as f32, y0 as f32 / h as f32, (x1 + 1) as f32 / w as f32, (y1 + 1) as f32 / h as f32)]
+}
+
+/// How sure the model is, per pixel, that each part of the picture is a character (kept, so
+/// it's only worked out once a picture)
+pub fn raw_for(picture: &Path, kind: Kind) -> Result<image::GrayImage, String> {
+    let meta = std::fs::metadata(picture).map_err(|e| format!("{}: {e}", picture.display()))?;
+    let stamp = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    std::hash::Hash::hash(&picture.to_string_lossy(), &mut hasher);
+    let dir = crate::paths::data_dir().join("cutouts");
+    let _ = std::fs::create_dir_all(&dir);
+    let raw_path = dir.join(format!("{:016x}-{stamp}-{}-v2-raw.png", std::hash::Hasher::finish(&hasher), kind.name()));
+    if let Ok(r) = image::open(&raw_path) {
+        return Ok(r.to_luma8());
+    }
+    let img = image::open(picture).map_err(|e| format!("{}: {e}", picture.display()))?;
+    let r = raw_mask(&img, kind)?;
+    let _ = r.save(&raw_path);
+    Ok(r)
+}
+
+/// Look again just inside a box (x0, y0, x1, y1 in the picture's pixels), zoomed in: for a
+/// character too small or faint to be found in the whole picture. Gives the box's cut-out
+/// (the box's size); if the model asked for finds nobody, the other one looks.
+pub fn look_in_box(img: &image::DynamicImage, kind: Kind, b: (u32, u32, u32, u32)) -> Result<image::GrayImage, String> {
+    let (x0, y0, x1, y1) = b;
+    let (w, h) = (x1.saturating_sub(x0).max(8), y1.saturating_sub(y0).max(8));
+    let crop = img.crop_imm(x0, y0, w, h);
+    let m = raw_mask(&crop, kind)?;
+    let found = m.pixels().filter(|p| p[0] >= 128).count();
+    if found * 50 < (w * h) as usize {
+        let o = raw_mask(&crop, kind.other())?;
+        if o.pixels().filter(|p| p[0] >= 128).count() > found {
+            return Ok(o);
+        }
+    }
+    Ok(m)
 }

@@ -642,7 +642,8 @@ fn preview_source_name(app: &App) -> String {
 
 pub fn preview_episode(app: &App) -> Option<(crate::library::Series, crate::library::Episode)> {
     let s = app.selected.as_ref().and_then(|k| app.lib.find(k))?;
-    let e = s.episodes.iter().find(|e| e.season > 0).or(s.episodes.first())?;
+    let picked = app.preview_ep.as_ref().and_then(|k| s.episodes.iter().find(|e| &e.key == k));
+    let e = picked.or_else(|| s.episodes.iter().find(|e| e.season > 0)).or(s.episodes.first())?;
     Some((s.clone(), e.clone()))
 }
 

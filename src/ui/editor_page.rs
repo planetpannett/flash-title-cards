@@ -141,6 +141,9 @@ pub struct Editor {
     busy_map: Option<crate::clearspot::BusyMap>,
     show_spots: bool,
     hpos: usize,
+    /// Sticker Cut: fixing the cut-out instead of moving text
+    pub cut_mode: bool,
+    pub cut: Option<super::cutout_edit::CutEdit>,
 }
 
 pub fn kind_of(r: Option<Rect>) -> &'static str {
@@ -189,6 +192,8 @@ impl Editor {
             note: None,
             busy_map: None,
             show_spots: false,
+            cut_mode: false,
+            cut: None,
         }
     }
 
@@ -475,7 +480,7 @@ impl Editor {
         (d, on_x, on_y)
     }
 
-    fn redraw_now(&mut self) {
+    pub fn redraw_now(&mut self) {
         self.wanted = Some(Instant::now() - Duration::from_secs(5));
     }
 
@@ -532,6 +537,16 @@ impl Editor {
 }
 
 /// Open the editor for a style with the options being worked on
+/// Move text opened on Cut-out, for one episode's picture (from the library's right-click menu)
+pub fn open_cut(app: &mut App, series: &str, ep: Option<&str>) {
+    app.selected = Some(series.to_string());
+    app.preview_ep = ep.map(str::to_string);
+    open(app, "sticker cut");
+    if let Some(ed) = app.editor.as_mut() {
+        ed.cut_mode = true;
+    }
+}
+
 pub fn open(app: &mut App, style: &str) {
     let opts = app.style_opts.get(style).cloned().unwrap_or_else(|| app.settings.options_for_style(style));
     let mut ed = Editor::new(style, opts);
@@ -552,7 +567,15 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             let z = i.modifiers.command && i.key_pressed(egui::Key::Z);
             (z && !i.modifiers.shift, (z && i.modifiers.shift) || (i.modifiers.command && i.key_pressed(egui::Key::Y)))
         });
-        if undo {
+        if ed.cut_mode {
+            if let Some(c) = ed.cut.as_mut() {
+                if undo {
+                    c.undo();
+                } else if redo {
+                    c.redo();
+                }
+            }
+        } else if undo {
             ed.undo();
         } else if redo {
             ed.redo();
@@ -590,6 +613,31 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
     let style = pipeline::style(&ed.style).unwrap().clone();
     let saved = app.settings.options_for_style(&ed.style);
     let busy = ed.render.lock().unwrap().busy;
+    // Sticker Cut: moving the text, or fixing the cut-out, in the same window
+    if ed.style == "sticker cut" {
+        ui.horizontal(|ui| {
+            for (cut, label, tip) in [(false, "Text", "Move the text round the card"), (true, "Cut-out", "Fix the characters cut out of this episode's picture")] {
+                let on = ed.cut_mode == cut;
+                let b = egui::Button::new(RichText::new(label).font(bold(13.5)).color(if on { ON_ACCENT } else { TEXT })).fill(if on { ACCENT } else { RAISED }).rounding(8.0);
+                if ui.add_sized(vec2(96.0, 30.0), b).on_hover_text(tip).clicked() && !on {
+                    ed.cut_mode = cut;
+                    if !cut {
+                        // back to the text: the card drawn with the cut-out as it now is
+                        ed.redraw_now();
+                    }
+                }
+            }
+            if ed.cut_mode {
+                ui.add_space(8.0);
+                heading(ui, "Fix the cut-out");
+            }
+        });
+        ui.add_space(8.0);
+        if ed.cut_mode {
+            super::cutout_edit::canvas(app, ed, ui);
+            return;
+        }
+    }
     // title row: name, Undo / Redo, Redraw
     ui.horizontal(|ui| {
         ui.label(RichText::new("Card styles").color(MUTED));
@@ -1027,6 +1075,10 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
 }
 
 fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool) {
+    if ed.cut_mode && ed.style == "sticker cut" {
+        super::cutout_edit::panel(app, ed, ui, leave);
+        return;
+    }
     let style = pipeline::style(&ed.style).unwrap().clone();
     let busy = ed.render.lock().unwrap().busy;
     let room = (ui.available_height() - 196.0).max(120.0);
