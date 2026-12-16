@@ -123,35 +123,62 @@ fn model(kind: Kind) -> Result<&'static Mutex<Model>, String> {
 }
 
 /// How sure the model is, per pixel, that it's part of a character (0–255), at the picture's
-/// size. The picture is looked at twice, as it is and mirrored, and the two put together: a
-/// part missed one way is often found the other.
+/// size. Live action is looked at twice, as it is and mirrored, and the two averaged: steadier
+/// than either alone.
 pub fn raw_mask(img: &image::DynamicImage, kind: Kind) -> Result<image::GrayImage, String> {
     let a = raw_mask_once(img, kind)?;
+    // the anime model is used just as imgutils uses it: one look
+    if kind == Kind::Anime {
+        return Ok(a);
+    }
     let b = image::imageops::flip_horizontal(&raw_mask_once(&img.fliph(), kind)?);
-    Ok(image::GrayImage::from_fn(a.width(), a.height(), |x, y| image::Luma([a.get_pixel(x, y)[0].max(b.get_pixel(x, y)[0])])))
+    Ok(image::GrayImage::from_fn(a.width(), a.height(), |x, y| image::Luma([((a.get_pixel(x, y)[0] as u16 + b.get_pixel(x, y)[0] as u16) / 2) as u8])))
 }
 
+/// One look. The picture is fed in the way each model was made to be used:
+/// - anime (isnetis): as imgutils and the model's author do – scaled to fit 1024 with its shape
+///   kept, padded with black to a square, plain 0–1 values
+/// - people (U²-Net): stretched to 320×320, scaled by its brightest value, less ImageNet's mean,
+///   over its spread
 fn raw_mask_once(img: &image::DynamicImage, kind: Kind) -> Result<image::GrayImage, String> {
     let m = model(kind)?;
-    let size = kind.size();
-    let small = img.resize_exact(size as u32, size as u32, image::imageops::FilterType::Triangle).to_rgb8();
-    let max = small.as_raw().iter().copied().max().unwrap_or(255).max(1) as f32;
-    let (mean, std) = ([0.485f32, 0.456, 0.406], kind.std());
-    let input: Tensor = tract_ndarray::Array4::from_shape_fn((1, 3, size, size), |(_, c, y, x)| {
-        (small.get_pixel(x as u32, y as u32)[c] as f32 / max - mean[c]) / std[c]
-    })
-    .into();
+    let size = kind.size() as u32;
+    let (w0, h0) = (img.width().max(1), img.height().max(1));
+    // where the picture sits in the model's square
+    let (w, h, px, py) = match kind {
+        Kind::Anime => {
+            let (w, h) = if h0 > w0 { ((size as u64 * w0 as u64 / h0 as u64) as u32, size) } else { (size, (size as u64 * h0 as u64 / w0 as u64) as u32) };
+            (w.max(1), h.max(1), (size - w.max(1)) / 2, (size - h.max(1)) / 2)
+        }
+        Kind::People => (size, size, 0, 0),
+    };
+    let small = img.resize_exact(w, h, image::imageops::FilterType::Triangle).to_rgb8();
+    let input: Tensor = match kind {
+        Kind::Anime => tract_ndarray::Array4::from_shape_fn((1, 3, size as usize, size as usize), |(_, c, y, x)| {
+            let (x, y) = (x as u32, y as u32);
+            if x < px || y < py || x >= px + w || y >= py + h {
+                0.0
+            } else {
+                small.get_pixel(x - px, y - py)[c] as f32 / 255.0
+            }
+        })
+        .into(),
+        Kind::People => {
+            let max = small.as_raw().iter().copied().max().unwrap_or(255).max(1) as f32;
+            let (mean, std) = ([0.485f32, 0.456, 0.406], kind.std());
+            tract_ndarray::Array4::from_shape_fn((1, 3, size as usize, size as usize), |(_, c, y, x)| (small.get_pixel(x as u32, y as u32)[c] as f32 / max - mean[c]) / std[c]).into()
+        }
+    };
     let out = m.lock().unwrap_or_else(|e| e.into_inner()).run(tvec!(input.into())).map_err(|e| format!("cut-out failed: {e}"))?;
     let v = out[0].to_plain_array_view::<f32>().map_err(|e| e.to_string())?;
-    // the model's own certainty (0–1), not stretched: where it's unsure everywhere (a dark or
-    // tiny picture) the cut-out stays faint and is treated as nobody found
-    let (lo, span) = (0.0f32, 1.0f32);
-    let mut small_mask = image::GrayImage::new(size as u32, size as u32);
-    for (i, &x) in v.iter().enumerate() {
-        let (y, xx) = (i / size, i % size);
-        small_mask.put_pixel(xx as u32, y as u32, image::Luma([(((x - lo) / span).clamp(0.0, 1.0) * 255.0).round() as u8]));
-    }
-    Ok(image::imageops::resize(&small_mask, img.width(), img.height(), image::imageops::FilterType::Triangle))
+    let n = size as usize;
+    // the model's own certainty (0–1), not stretched: where it's unsure everywhere the cut-out
+    // stays faint and is treated as nobody found
+    let crop = image::GrayImage::from_fn(w, h, |x, y| {
+        let i = (y + py) as usize * n + (x + px) as usize;
+        image::Luma([(v.as_slice().map(|s| s[i]).unwrap_or(0.0).clamp(0.0, 1.0) * 255.0).round() as u8])
+    });
+    Ok(image::imageops::resize(&crop, w0, h0, image::imageops::FilterType::Triangle))
 }
 
 /// A picture's characters: the mask to cut them out with (white = character), and where they
@@ -242,9 +269,7 @@ pub fn keep_parts(raw: &image::GrayImage, everyone: bool) -> Option<(image::Gray
     let grown = image::imageops::resize(&imageproc_dilate(&keep_small), w, h, image::imageops::FilterType::Triangle);
     let mask = image::GrayImage::from_fn(w, h, |x, y| {
         let k = grown.get_pixel(x, y)[0] as u32;
-        // lift fainter parts of a kept character so they aren't see-through
         let r = raw.get_pixel(x, y)[0] as u32;
-        let r = if r >= 90 { 255.min(r * 2) } else { r };
         image::Luma([((r * k) / 255) as u8])
     });
     Some((mask, boxes))
