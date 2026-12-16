@@ -279,6 +279,59 @@ pub fn apply_line_spacing(
         let lines: Vec<String> = text.split('\n').map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect();
         lines.len() > 1 && lines.iter().any(|l| wanted.iter().any(|w| w == l || w.contains(l.as_str()) || l.contains(w.as_str())))
     };
+    // where each piece of text is: (index of its -annotate, vertical anchor, y, is the title)
+    let geo = regex::Regex::new(r"^([^+-]*)([+-][0-9.]+)([+-][0-9.]+)$").unwrap();
+    let vertical = |g: &str| -> i8 {
+        if g.starts_with("north") {
+            -1
+        } else if g.starts_with("south") {
+            1
+        } else {
+            0
+        }
+    };
+    let mut texts: Vec<(usize, i8, f64, bool)> = Vec::new();
+    {
+        let mut g = String::from("northwest");
+        let mut k = 0;
+        while k < args.len() {
+            match args[k].as_str() {
+                "-gravity" if k + 1 < args.len() => g = args[k + 1].to_lowercase(),
+                "+gravity" => g = "northwest".into(),
+                "-annotate" if k + 2 < args.len() => {
+                    if let Some(c) = geo.captures(&args[k + 1]) {
+                        if !args[k + 2].trim().is_empty() {
+                            texts.push((k, vertical(&g), c[3].parse().unwrap_or(0.0), is_title(&args[k + 2])));
+                        }
+                    }
+                }
+                _ => {}
+            }
+            k += 1;
+        }
+    }
+    // How far the title's anchor moves so its edge next to other text stays put (that text is
+    // above: keep its top; below: keep its bottom; none found: keep the edge the style anchors
+    // it on – e.g. a bottom-anchored title has its season text drawn under it). `h` is how much
+    // taller the title got.
+    let anchor_move = |k: usize, h: f64| -> f64 {
+        let Some(&(_, v, y, _)) = texts.iter().find(|t| t.0 == k) else { return 0.0 };
+        // nearest other text anchored the same way; "above" in card terms
+        let other = texts.iter().filter(|t| !t.3 && t.1 == v).min_by(|a, b| (a.2 - y).abs().total_cmp(&(b.2 - y).abs()));
+        let above = other.map(|o| if v == 1 { o.2 > y } else { o.2 < y });
+        // y grows downward for north/centre anchors, upward for south ones
+        match (v, above) {
+            (1, Some(true)) => -h,
+            (1, Some(false)) => 0.0,
+            (1, None) => 0.0,
+            (-1, Some(true)) => 0.0,
+            (-1, Some(false)) => -h,
+            (-1, None) => 0.0,
+            (_, Some(true)) => h / 2.0,
+            (_, Some(false)) => -h / 2.0,
+            (_, None) => 0.0,
+        }
+    };
     let mut cache: std::collections::HashMap<(String, String, Option<String>), Option<(f64, f64)>> = std::collections::HashMap::new();
     let (mut pointsize, mut font, mut density, mut interline) = (None::<f64>, String::new(), None::<String>, 0.0_f64);
     let mut out = Vec::with_capacity(args.len() + 8);
@@ -303,7 +356,18 @@ pub fn apply_line_spacing(
                     // includes a little room between lines)
                     let spaced = ((interline + (m - 1.0) * line * 0.5) * 100.0).round() / 100.0;
                     out.extend(["-interline-spacing".to_string(), format!("{spaced}")]);
-                    out.extend(args[k..k + 3].iter().cloned());
+                    let gaps = (args[k + 2].split('\n').count().max(1) - 1) as f64;
+                    let dy = anchor_move(k, (spaced - interline) * gaps);
+                    out.push(args[k].clone());
+                    out.push(match geo.captures(&args[k + 1]) {
+                        Some(c) if dy.abs() > 0.01 => {
+                            let y: f64 = c[3].parse().unwrap_or(0.0) + dy;
+                            let y = (y * 100.0).round() / 100.0;
+                            format!("{}{}{}", &c[1], &c[2], if y < 0.0 { format!("{y}") } else { format!("+{y}") })
+                        }
+                        _ => args[k + 1].clone(),
+                    });
+                    out.push(args[k + 2].clone());
                     out.extend(["-interline-spacing".to_string(), format!("{interline}")]);
                     k += 3;
                     continue;

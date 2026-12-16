@@ -10,8 +10,9 @@
    get a fresh picture from online each time. The selection bar's Make again offers both
  - Letter spacing works on every style (most of our own styles ignored it)
  - Line spacing works like Font size and Letter spacing: 1.0 is the style's own, lower brings
-   the title's lines closer (0.6 = snug), higher spreads them out (1.5 = a clear gap). It used
-   to be in pixels, so small numbers did nothing you could see
+   the title's lines closer (0.6 = snug), higher spreads them out (1.5 = a clear gap). The title's
+   edge next to the season and episode text stays where it is, so that gap doesn't change. It
+   used to be in pixels, so small numbers did nothing you could see
  - A series keeps the style and settings (font, size, spacing, colours…) its cards were made
    with, so Continue makes new episodes' cards to match, even if the default style changes.
    Changes you save to that style still reach it
