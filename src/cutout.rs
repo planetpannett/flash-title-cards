@@ -314,7 +314,7 @@ pub fn for_picture(picture: &Path, everyone: bool, kind: Kind) -> Result<Option<
     let stamp = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     std::hash::Hash::hash(&picture.to_string_lossy(), &mut hasher);
-    let key = format!("{:016x}-{stamp}-{}-{}", std::hash::Hasher::finish(&hasher), kind.name(), if everyone { "all" } else { "main" });
+    let key = format!("{:016x}-{stamp}-{}-v2-{}", std::hash::Hasher::finish(&hasher), kind.name(), if everyone { "all" } else { "main" });
     let dir = crate::paths::data_dir().join("cutouts");
     let _ = std::fs::create_dir_all(&dir);
     let mask_path = dir.join(format!("{key}.png"));
@@ -330,7 +330,7 @@ pub fn for_picture(picture: &Path, everyone: bool, kind: Kind) -> Result<Option<
     }
     let img = image::open(picture).map_err(|e| format!("{}: {e}", picture.display()))?;
     // the raw cut-out is shared by "main" and "everyone"
-    let raw_path = dir.join(format!("{:016x}-{stamp}-{}-raw.png", std::hash::Hasher::finish(&hasher), kind.name()));
+    let raw_path = dir.join(format!("{:016x}-{stamp}-{}-v2-raw.png", std::hash::Hasher::finish(&hasher), kind.name()));
     let raw = match image::open(&raw_path) {
         Ok(r) => r.to_luma8(),
         Err(_) => {
