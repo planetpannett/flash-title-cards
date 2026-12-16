@@ -11,6 +11,8 @@ pub enum Job {
     /// make cards: `season` None = the whole series; `episodes` empty = all of them
     Make { series: String, season: Option<i64>, episodes: Vec<String>, remake: bool },
     Upload { series: String },
+    /// make these cards again on fresh pictures (downloaded again)
+    MakeFresh { series: String, episodes: Vec<String> },
     /// remake one card with its writing on a side
     Redo { series: String, episode: String, side: String },
     /// take a series' cards off (and put Plex's pictures back)
@@ -108,6 +110,11 @@ pub fn run(s: &Settings, job: &Job, p: &Shared, cancel: &AtomicBool) {
                 Scope::Series(series.clone())
             };
             engine::run_batch(s, scope, if *remake { What::Remake } else { What::Missing }, p, cancel);
+        }
+        Job::MakeFresh { series, episodes } => {
+            let mut s = s.clone();
+            s.fresh_pictures = true;
+            engine::run_batch(&s, Scope::Episodes(series.clone(), episodes.clone()), What::Remake, p, cancel);
         }
         Job::Upload { series } => engine::run_batch(s, Scope::Series(series.clone()), What::Upload, p, cancel),
         Job::UploadEpisodes { series, episodes } => engine::run_batch(s, Scope::Episodes(series.clone(), episodes.clone()), What::Upload, p, cancel),

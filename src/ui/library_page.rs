@@ -76,8 +76,8 @@ fn style_menu(app: &mut App, ui: &mut egui::Ui, series_key: &str) {
         }
     }
     ui.separator();
-    ui.menu_button("Add to queue", |ui| {
-        ui.set_min_width(230.0);
+    ui.menu_button("Queue the whole series", |ui| {
+        super::compact_menu(ui, 230.0);
         let k = series_key.to_string();
         if ui.button("Make missing cards").clicked() {
             app.queue_job(&ctx, &title, "Make missing cards", crate::queue::Job::Make { series: k.clone(), season: None, episodes: vec![], remake: false });
@@ -119,7 +119,7 @@ fn style_menu(app: &mut App, ui: &mut egui::Ui, series_key: &str) {
         ui.close_menu();
     }
     ui.menu_button("Copy and paste the whole style", |ui| {
-        ui.set_min_width(240.0);
+        super::compact_menu(ui, 240.0);
         style_clip_menu(app, ui, series_key);
     });
     let _ = ctx;
@@ -436,7 +436,7 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
                         app.season = None;
                     }
                     resp.context_menu(|ui| {
-                        ui.set_min_width(280.0);
+                        super::compact_menu(ui, 260.0);
                         let ctx = ui.ctx().clone();
                         super::designs_ui::design_menu(app, ui, &ctx, &key, None);
                         ui.separator();
@@ -813,9 +813,17 @@ fn selection_bar(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: 
                 ui.label(RichText::new(format!("{n} selected")).font(bold(14.0)).color(ACCENT));
                 ui.add_space(2.0);
                 let what = |w: &str| format!("{w} ({n} card{})", if n == 1 { "" } else { "s" });
-                if small_button(ui, "Make again").clicked() {
-                    app.queue_job(ctx, &title, &what("Make again"), crate::queue::Job::Make { series: key.clone(), season: None, episodes: sel.clone(), remake: true });
-                }
+                ui.menu_button(RichText::new("Make again ▾").size(13.0), |ui| {
+                    super::compact_menu(ui, 220.0);
+                    if ui.button("On the same pictures").clicked() {
+                        app.queue_job(ctx, &title, &what("Make again"), crate::queue::Job::Make { series: key.clone(), season: None, episodes: sel.clone(), remake: true });
+                        ui.close_menu();
+                    }
+                    if ui.button("On fresh pictures").on_hover_text("Downloads each episode's picture again first").clicked() {
+                        app.queue_job(ctx, &title, &what("Make again on fresh pictures"), crate::queue::Job::MakeFresh { series: key.clone(), episodes: sel.clone() });
+                        ui.close_menu();
+                    }
+                });
                 if small_button(ui, if narrow { "Style…" } else { "Apply a style…" }).clicked() {
                     app.pick_for = Some((key.clone(), sel.clone(), false));
                 }
@@ -1044,7 +1052,7 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
     let ep_key = ep.key.clone();
     let busy = app.busy();
     resp.on_hover_text("Right-click for options, double-click to open the card, Ctrl+click or the tick to pick several").context_menu(|ui| {
-        ui.set_min_width(280.0);
+        super::compact_menu(ui, 236.0);
         // a ticked card: the same choices for all the ticked ones
         let many = app.ep_sel.len();
         if many > 1 && app.ep_sel.contains(&ep_key) {
@@ -1053,6 +1061,10 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
             let title = series.title.clone();
             if ui.button(format!("Make all {many} again")).clicked() {
                 app.queue_job(ctx, &title, &format!("Make again ({many} cards)"), crate::queue::Job::Make { series: key.clone(), season: None, episodes: sel.clone(), remake: true });
+                ui.close_menu();
+            }
+            if ui.add_enabled(!busy, egui::Button::new(format!("Make all {many} again on fresh pictures"))).clicked() {
+                app.queue_job(ctx, &title, &format!("Make again on fresh pictures ({many} cards)"), crate::queue::Job::MakeFresh { series: key.clone(), episodes: sel.clone() });
                 ui.close_menu();
             }
             if ui.button(format!("Apply a style to all {many}…")).clicked() {
@@ -1069,7 +1081,8 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
             }
             ui.separator();
         }
-        super::designs_ui::design_menu(app, ui, ctx, &key, Some(&ep_key));
+        let ep_label = format!("S{:02}E{:02}", ep.season, ep.episode);
+        super::designs_ui::design_header(app, ui, &key, &ep_label);
         ui.separator();
         if ui.add_enabled(!busy, egui::Button::new("Make this card again")).clicked() {
             let (k, e) = (key.clone(), ep_key.clone());
@@ -1079,7 +1092,7 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
         let ep_name = format!("{} S{:02}E{:02}", series.title, ep.season, ep.episode);
         let own_side = app.lib.config_for(&key).episode_options.get(&ep_key).and_then(|o| o.values.get("ftc_position").cloned()).unwrap_or_default();
         ui.menu_button("Redo on another side", |ui| {
-            ui.set_min_width(240.0);
+            super::compact_menu(ui, 240.0);
             let mut pick: Option<String> = None;
             if ui.add(egui::SelectableLabel::new(own_side.is_empty(), "As the series has it")).clicked() {
                 pick = Some(String::new());
@@ -1109,11 +1122,84 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
                 ui.close_menu();
             }
         });
-        if ui.button("Add to queue").on_hover_text("Make this card again when the queue gets to it").clicked() {
-            app.queue_job(ctx, &ep_name, "Make this card again", crate::queue::Job::Make { series: key.clone(), season: None, episodes: vec![ep_key.clone()], remake: true });
+        ui.menu_button("Picture", |ui| {
+            super::compact_menu(ui, 268.0);
+            // (source priority: None = as Settings has it)
+            let mut go: Option<(bool, Option<&str>)> = None;
+            if ui.add_enabled(!busy, egui::Button::new("Make again on the same picture")).clicked() {
+                go = Some((false, None));
+            }
+            if ui.add_enabled(!busy, egui::Button::new("Make again on a fresh picture")).clicked() {
+                go = Some((true, None));
+            }
+            ui.separator();
+            if ui.add_enabled(!busy && app.settings.plex_ready(), egui::Button::new("Fresh picture from Plex")).clicked() {
+                go = Some((true, Some("plex")));
+            }
+            let tmdb = !app.settings.tmdb_key.trim().is_empty();
+            if ui
+                .add_enabled(!busy && tmdb, egui::Button::new("Fresh still from TMDB"))
+                .on_disabled_hover_text("Add a TMDB key in Settings → Episode pictures")
+                .clicked()
+            {
+                go = Some((true, Some("tmdb")));
+            }
+            ui.separator();
+            ui.label(RichText::new("\"Fresh\" downloads the episode's picture again, in place of the one saved when its card was first made.").size(11.0).color(MUTED));
+            if let Some((fresh, from)) = go {
+                let (k, e) = (key.clone(), ep_key.clone());
+                let from = from.map(str::to_string);
+                app.start(ctx, move |s, p, c| {
+                    let mut s = s.clone();
+                    s.fresh_pictures = fresh;
+                    if let Some(f) = from {
+                        s.source_priority = f;
+                    }
+                    engine::run_batch(&s, Scope::Episodes(k, vec![e]), What::Remake, p, c)
+                });
+                ui.close_menu();
+            }
+        });
+        if ui
+            .add_enabled(!busy && file.is_some() && app.settings.plex_ready(), egui::Button::new("Upload to Plex"))
+            .clicked()
+        {
+            let e = ep_key.clone();
+            app.start(ctx, move |s, p, _c| {
+                let line = match engine::upload_episode(s, &e) {
+                    Ok(()) => "Uploaded 1 card".to_string(),
+                    Err(err) => format!("Upload failed: {err}"),
+                };
+                if let Ok(mut g) = p.lock() {
+                    g.log.push_front(line);
+                    g.generation += 1;
+                }
+            });
             ui.close_menu();
         }
-        let has_card = app.lib.cards.contains_key(&ep_key);
+        ui.separator();
+        ui.menu_button("Design", |ui| {
+            super::compact_menu(ui, 240.0);
+            super::designs_ui::design_items(app, ui, ctx, &key, Some(&ep_key));
+        });
+        if ui.add_enabled(file.is_some(), egui::Button::new("Open the card")).clicked() {
+            if let Some(f) = &file {
+                crate::win::open(&f.display().to_string());
+            }
+            ui.close_menu();
+        }
+        if ui.add_enabled(file.is_some(), egui::Button::new("Show in folder")).clicked() {
+            if let Some(f) = &file {
+                show_in_folder(f);
+            }
+            ui.close_menu();
+        }
+        ui.menu_button("More", |ui| {
+            super::compact_menu(ui, 260.0);
+            if ui.button("Add to queue").on_hover_text("Make this card again when the queue gets to it").clicked() {
+                app.queue_job(ctx, &ep_name, "Make this card again", crate::queue::Job::Make { series: key.clone(), season: None, episodes: vec![ep_key.clone()], remake: true });
+                ui.close_menu();
+            }
         if ui
             .add_enabled(!busy && app.settings.plex_ready(), egui::Button::new("Reset this card"))
             .on_hover_text("Gets the title from Plex again and makes the card again with the series' style – for a card made while the title was TBA")
@@ -1132,6 +1218,16 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
             });
             ui.close_menu();
         }
+        if ui.add_enabled(!busy, egui::Button::new(format!("Make every card in Season {}", ep.season))).clicked() {
+            let (k, s_no) = (key.clone(), ep.season);
+            app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::Season(k, s_no), What::Remake, p, c));
+            ui.close_menu();
+        }
+            ui.separator();
+            style_menu(app, ui, &key);
+        });
+        ui.separator();
+        let has_card = app.lib.cards.contains_key(&ep_key);
         if ui
             .add_enabled(!busy && has_card, egui::Button::new(RichText::new("Undo this card").color(if has_card { BAD } else { MUTED })))
             .on_hover_text("Deletes the card and puts back the picture Plex had before")
@@ -1150,42 +1246,6 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
             });
             ui.close_menu();
         }
-        if ui
-            .add_enabled(!busy && file.is_some() && app.settings.plex_ready(), egui::Button::new("Upload to Plex"))
-            .clicked()
-        {
-            let e = ep_key.clone();
-            app.start(ctx, move |s, p, _c| {
-                let line = match engine::upload_episode(s, &e) {
-                    Ok(()) => "Uploaded 1 card".to_string(),
-                    Err(err) => format!("Upload failed: {err}"),
-                };
-                if let Ok(mut g) = p.lock() {
-                    g.log.push_front(line);
-                    g.generation += 1;
-                }
-            });
-            ui.close_menu();
-        }
-        if ui.add_enabled(file.is_some(), egui::Button::new("Open the card")).clicked() {
-            if let Some(f) = &file {
-                crate::win::open(&f.display().to_string());
-            }
-            ui.close_menu();
-        }
-        if ui.add_enabled(file.is_some(), egui::Button::new("Show in folder")).clicked() {
-            if let Some(f) = &file {
-                show_in_folder(f);
-            }
-            ui.close_menu();
-        }
-        if ui.add_enabled(!busy, egui::Button::new(format!("Make every card in Season {}", ep.season))).clicked() {
-            let (k, s_no) = (key.clone(), ep.season);
-            app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::Season(k, s_no), What::Remake, p, c));
-            ui.close_menu();
-        }
-        ui.separator();
-        style_menu(app, ui, &key);
     });
 }
 

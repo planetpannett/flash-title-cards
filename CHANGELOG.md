@@ -1,3 +1,20 @@
+## Flash Title Cards 1.6.1
+
+ - A compact right-click menu for cards: 9 short rows in place of 20 tall ones, with Picture,
+   Design and More side menus ("Add to queue" is in it once). The series list's menu is compact
+   too
+ - Picture: make a card again on the picture it already has, or on a fresh one downloaded again
+   (from Plex or as a TMDB still). If no fresh picture can be had, the old one is used and the
+   log says so
+ - Settings → Episode pictures: "When a card is made again" – use the picture it already has, or
+   get a fresh picture from online each time. The selection bar's Make again offers both
+ - Letter spacing works on every style (most of our own styles ignored it), and Bracketed uses
+   Line spacing
+ - Changes saved to a style now reach series given their own copy of it (Apply to series),
+   except settings a series has changed for itself
+ - No pause the first time Card styles opens: the style pictures load in the background when
+   the app starts. Card pictures are checked on disk less often
+
 ## Flash Title Cards 1.6.0
 
  - 3 new styles: Red Grit, Symbol Tag (with 17 symbols to choose from) and Soft Lowercase

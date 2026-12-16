@@ -207,6 +207,18 @@ fn artwork(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                 ui.selectable_value(&mut app.draft.source_priority, "tmdb".into(), "TMDB still, then Plex episode frame");
             });
         });
+        field(ui, "When a card is made again", |ui| {
+            ui.vertical(|ui| {
+                ui.radio_value(&mut app.draft.fresh_pictures, false, "Use the picture it already has");
+                ui.radio_value(&mut app.draft.fresh_pictures, true, "Get a fresh picture from online each time");
+                ui.label(
+                    RichText::new("The first is quicker and keeps cards the same. A fresh picture is asked for again from Plex or TMDB (whichever is first above), so you get any newer artwork; if none can be had, the old one is used.")
+                        .size(12.0)
+                        .color(MUTED),
+                );
+            })
+            .response
+        });
         ui.horizontal(|ui| {
             if !app.draft.tmdb_key.trim().is_empty() && small_button(ui, "Test TMDB key").clicked() {
                 let key = app.draft.tmdb_key.clone();

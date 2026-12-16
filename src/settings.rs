@@ -22,6 +22,9 @@ pub struct Settings {
     pub tmdb_key: String,
     /// "plex" = Plex's episode frame first, "tmdb" = TMDB still first
     pub source_priority: String,
+    /// When a card is made again: false = on the picture it already has, true = on a fresh one
+    /// downloaded again
+    pub fresh_pictures: bool,
 
     // Cards
     pub output_dir: String,
@@ -89,6 +92,7 @@ impl Default for Settings {
             sonarr_monitored_only: false,
             tmdb_key: String::new(),
             source_priority: "plex".into(),
+            fresh_pictures: false,
             output_dir: default_output_dir(),
             default_style: "standard".into(),
             default_options: CardOptions::default(),

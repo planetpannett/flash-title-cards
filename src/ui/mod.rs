@@ -25,6 +25,22 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use theme::*;
 
+/// Short rows and smaller text for a right-click menu (or one of its side menus)
+pub fn compact_menu(ui: &mut egui::Ui, width: f32) {
+    let st = ui.style_mut();
+    st.spacing.item_spacing.y = 0.0;
+    st.spacing.button_padding = vec2(10.0, 3.0);
+    st.spacing.interact_size.y = 24.0;
+    st.spacing.menu_margin = egui::Margin::same(4.0);
+    for (ts, size) in [(egui::TextStyle::Button, 13.0), (egui::TextStyle::Body, 13.0)] {
+        if let Some(f) = st.text_styles.get_mut(&ts) {
+            f.size = size;
+        }
+    }
+    ui.set_min_width(width);
+    ui.set_max_width(width + 40.0);
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
     Library,

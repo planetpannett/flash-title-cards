@@ -773,6 +773,7 @@ pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &At
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     crate::magick::THREADS_EACH.store((cores / workers).max(1), Ordering::Relaxed);
     let upload_only = matches!(what, What::Upload);
+    let remake = matches!(what, What::Remake);
     let upload_after = !upload_only && s.upload_straight_away && s.plex_ready();
     let (up_tx, up_rx) = std::sync::mpsc::channel::<(String, String)>();
     std::thread::scope(|sc| {
@@ -809,6 +810,13 @@ pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &At
                 let result = if upload_only {
                     upload_episode(s, &ep.key).map(|_| true)
                 } else {
+                    // made again on a fresh picture: download it again first (the old one is
+                    // used if that fails)
+                    if remake && s.fresh_pictures {
+                        if let Err(e) = refresh_source(s, &series, &ep) {
+                            log(p, format!("{name}: no fresh picture ({e}) – used the one it had"));
+                        }
+                    }
                     make_episode(s, &series, &ep, false)
                 };
                 match result {
@@ -957,6 +965,27 @@ pub fn continue_count(s: &Settings, lib: &Library, series: &Series) -> usize {
 
 /// Forget a series' downloaded episode pictures, so they're fetched again (Plex's own frames,
 /// not older title cards). Returns how many were removed.
+/// Download an episode's picture again (for a card made on a fresh picture). The old one is
+/// kept if the new one can't be had.
+pub fn refresh_source(s: &Settings, series: &Series, ep: &Episode) -> Result<PathBuf, String> {
+    let path = source_path(series, ep);
+    let old = path.with_extension("old");
+    let had = path.exists() && std::fs::rename(&path, &old).is_ok();
+    let uploaded = Library::load().cards.get(&ep.key).map(|c| c.uploaded).unwrap_or(false);
+    match ensure_source(s, series, ep, uploaded) {
+        Ok(p) => {
+            let _ = std::fs::remove_file(&old);
+            Ok(p)
+        }
+        Err(e) => {
+            if had {
+                let _ = std::fs::rename(&old, &path);
+            }
+            Err(e)
+        }
+    }
+}
+
 pub fn forget_sources(series_key: &str) -> usize {
     let dir = crate::paths::sources_dir().join(series_key);
     let n = std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0);

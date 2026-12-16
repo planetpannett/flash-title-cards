@@ -405,6 +405,37 @@ pub fn design_menu(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, series
             });
     });
     ui.add_space(4.0);
+    design_items(app, ui, ctx, series_key, ep_key);
+}
+
+/// The two-line top of a card's compact right-click menu: the episode, its design, and how
+/// many series use that design
+pub fn design_header(app: &mut App, ui: &mut egui::Ui, series_key: &str, ep_label: &str) {
+    let cfg = app.lib.config_for(series_key);
+    let (style, opts) = engine::style_and_options(&app.settings, &cfg);
+    let name = match &cfg.design {
+        Some(k) if !k.name.is_empty() => k.name.clone(),
+        _ => pipeline::style(&style).map(|s| s.name.clone()).unwrap_or(style.clone()),
+    };
+    let what = designs::describe(&style, &opts);
+    let extra = what.strip_prefix(&name).map(|r| r.trim_start_matches([' ', '·']).to_string()).unwrap_or(what.clone());
+    egui::Frame::none().inner_margin(egui::Margin { left: 8.0, right: 8.0, top: 4.0, bottom: 2.0 }).show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.label(RichText::new(format!("{ep_label} · {name}")).size(12.0).strong().color(ACCENT_HOVER));
+            if !extra.is_empty() {
+                ui.label(RichText::new(format!(" · {extra}")).size(12.0).color(MUTED));
+            }
+        });
+        let n = used_on(app, series_key).len();
+        ui.label(RichText::new(format!("Design used on {n} series")).size(11.5).color(MUTED));
+    });
+}
+
+/// Copy, save, paste, use a saved design and put back – the Design side menu
+pub fn design_items(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, series_key: &str, ep_key: Option<&str>) {
+    let cfg = app.lib.config_for(series_key);
+    let (style, opts) = engine::style_and_options(&app.settings, &cfg);
     if ui.button("Copy card design…").clicked() {
         open_copy(app, ctx, series_key, ep_key);
         ui.close_menu();
@@ -434,7 +465,7 @@ pub fn design_menu(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, series
     let saved = app.settings.designs.clone();
     ui.add_enabled_ui(!saved.is_empty(), |ui| {
         ui.menu_button(if saved.is_empty() { "Use a saved design (none yet)" } else { "Use a saved design" }, |ui| {
-            ui.set_min_width(240.0);
+            super::compact_menu(ui, 240.0);
             for d in &saved {
                 let info = format!("{} · {}", designs::parts_text(&d.parts), pipeline::style(&d.style).map(|s| s.name.clone()).unwrap_or_default());
                 if ui.add(egui::Button::new(RichText::new(&d.name).strong())).on_hover_text(info).clicked() {
