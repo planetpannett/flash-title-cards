@@ -461,9 +461,11 @@ pub fn render(
                 // about 11 letters a line; each line about a ninth of the card's height
                 let lines = (len / 11.0).ceil().clamp(1.0, 4.0);
                 let h = (0.06 + lines * 0.115).min(0.56);
+                // with Put the title in a clear spot on, only the places ticked for it
+                let allowed = crate::ui::position::picked_places(s, style_id, &opts).unwrap_or_default();
                 let mut best: Option<(i64, i64, f32, f32)> = None;
                 for scale in [1.0f32, 0.9, 0.8] {
-                    if let Some((x, y, c)) = crate::cutout::clear_spot(&cut.mask, w * scale, h * scale, from, to) {
+                    if let Some((x, y, c)) = crate::cutout::clear_spot(&cut.mask, w * scale, h * scale, from, to, &allowed) {
                         if best.map(|b| c < b.2).unwrap_or(true) {
                             best = Some((x, y, c, scale));
                         }

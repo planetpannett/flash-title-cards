@@ -154,6 +154,17 @@ pub fn apply(style: &str, mut base: CardOptions, group: &Group, side: &str, fade
 
 /// Whether a card should find a clear spot: on for the style or series ("ftc_auto_spot" = 1),
 /// or on in Settings and not switched off for it (= 0)
+/// The places ticked for Put the title in a clear spot (None when it's off): the style's own
+/// (Card styles) win over the series' copy, then Settings
+pub fn picked_places(s: &Settings, style: &str, opts: &CardOptions) -> Option<Vec<(&'static str, &'static str)>> {
+    if !auto_on(s, style, opts) {
+        return None;
+    }
+    let style_opts = s.options_for_style(style);
+    let which = style_opts.values.get("ftc_auto_places").or_else(|| opts.values.get("ftc_auto_places")).cloned().unwrap_or_else(|| s.auto_spot_places.clone());
+    Some(crate::clearspot::places(&which))
+}
+
 pub fn auto_on(s: &Settings, style: &str, opts: &CardOptions) -> bool {
     // the style's own switch (Card styles) wins over the copy a series keeps
     let style_opts = s.options_for_style(style);

@@ -327,9 +327,10 @@ pub fn clear_side(boxes: &[(f32, f32, f32, f32)]) -> &'static str {
 
 /// Where the title goes clear of the characters: the centre of the title's box as an offset
 /// from the middle of a 3200×1800 card, and how much of the box is on them (0–1). Looks at every
-/// spot for a box `w`×`h` (shares of the card) with its centre between `from` and `to` across,
+/// spot for a box `w`×`h` (shares of the card) with its centre between `from` and `to` across
+/// and in one of the `allowed` places (any, if none are given),
 /// and takes the one covering least of them, a little in favour of the middle height.
-pub fn clear_spot(mask: &Path, w: f32, h: f32, from: f32, to: f32) -> Option<(i64, i64, f32)> {
+pub fn clear_spot(mask: &Path, w: f32, h: f32, from: f32, to: f32, allowed: &[(&str, &str)]) -> Option<(i64, i64, f32)> {
     let m = image::open(mask).ok()?.to_luma8();
     let (gw, gh) = (64u32, 36u32);
     let g = image::imageops::resize(&m, gw, gh, image::imageops::FilterType::Triangle);
@@ -354,8 +355,16 @@ pub fn clear_spot(mask: &Path, w: f32, h: f32, from: f32, to: f32) -> Option<(i6
             if cx < from || cx > to {
                 continue;
             }
-            let c = cov(x0, y0, x0 + bw, y0 + bh);
             let cy = (y0 as f32 + bh as f32 / 2.0) / gh as f32;
+            // only in the places ticked (the 9-box picker), when any are
+            if !allowed.is_empty() {
+                let col = if cx < 1.0 / 3.0 { "left" } else if cx < 2.0 / 3.0 { "middle" } else { "right" };
+                let row = if cy < 1.0 / 3.0 { "top" } else if cy < 2.0 / 3.0 { "middle" } else { "bottom" };
+                if !allowed.contains(&(col, row)) {
+                    continue;
+                }
+            }
+            let c = cov(x0, y0, x0 + bw, y0 + bh);
             let cost = c + (cy - 0.5).abs() * 0.04;
             if best.map(|b| cost < b.0).unwrap_or(true) {
                 best = Some((cost, c, x0, y0));
