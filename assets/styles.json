@@ -7760,7 +7760,7 @@
   "font_case": "upper",
   "font_replacements": {},
   "title_max_line_width": 11,
-  "title_max_line_count": 3,
+  "title_max_line_count": 4,
   "title_split_style": "top",
   "episode_text_format": "EPISODE {to_cardinal(episode_number)}",
   "season_text_format": "SEASON {to_cardinal(season_number)}",

@@ -12,6 +12,9 @@
    picture (with the Cut-out tab when the style is Sticker Cut). Opened from a card, the editor
    has Save and remake this card as well as Save.
  - Sticker Cut keeps the title one size on every card; only where it goes changes.
+ - Film Still titles are the same size wherever they go: it was measured as centred, so a title
+   put on the left was given almost no room and drawn far smaller. Long titles wrap onto up to 4
+   lines instead of shrinking.
  - Big PNG cards (Film Still's grain makes them several times bigger) are sent to Plex as a
    high-quality JPEG, as Plex could answer 500 to them. The card in your folder stays PNG.
  - Sticker Cut's outline goes round the outside of the characters only (no white rings round

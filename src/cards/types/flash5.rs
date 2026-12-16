@@ -323,8 +323,11 @@ impl Card for FilmStill {
         let tf = c.title_font(300.0, -2.0, -64);
         let (tw, th) = c.text_box(m, &tf, &c.title);
         let th = th.max(250.0);
-        // the block starts a little past the middle, further left if a long title needs it
-        let x = if right { (1830.0f64).min(3200.0 - b as f64 - 150.0 - tw).max(160.0 + b as f64) as i64 } else { 230 + b };
+        // the block always starts in the same place (a little past the middle, or near the left
+        // edge): a long title is wrapped onto more lines to fit, not moved, so it's measured as
+        // lined up on its left and keeps its size wherever it's put
+        let _ = tw;
+        let x = if right { 1830 } else { 230 + b };
         let ty = 40 + c.font.vertical_shift;
         let ky = ty - (th / 2.0) as i64 - 70;
         let light = small(c, MONT_300, 74.0, 0.0, &self.kicker_color);

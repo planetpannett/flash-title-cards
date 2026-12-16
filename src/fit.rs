@@ -197,7 +197,12 @@ pub fn calibrate(s: &Settings, style: &StyleInfo, opts: &CardOptions) -> Option<
     // wherever the app is installed (the app comes with every style measured)
     let assets = crate::paths::assets_dir();
     let font_name = font.strip_prefix(&assets).map(|p| format!("assets/{}", p.display().to_string().replace('\\', "/"))).unwrap_or_else(|_| font.display().to_string());
-    let key = format!("3|{}|{}|{}", style.identifier, serde_json::to_string(&shape).unwrap_or_default(), font_name);
+    // a style whose lining up changed is measured again (its old measurements are left behind)
+    let style_id = match style.identifier.as_str() {
+        "film still" => "film still#2".to_string(),
+        other => other.to_string(),
+    };
+    let key = format!("3|{}|{}|{}", style_id, serde_json::to_string(&shape).unwrap_or_default(), font_name);
     let slot = MEM.get_or_init(Default::default).lock().unwrap().entry(key.clone()).or_default().clone();
     let mut got = slot.lock().unwrap();
     if let Some(c) = *got {
@@ -216,28 +221,35 @@ pub fn calibrate(s: &Settings, style: &StyleInfo, opts: &CardOptions) -> Option<
     let found = (|| {
         let widths = font_widths(&font)?;
         let case = if base.font_case.is_empty() { style.font_case.as_str() } else { base.font_case.as_str() };
-        let (short, long) = ("HHHH", "HHHHHHHHHH");
         let tag = format!("{:x}", key.bytes().fold(0u64, |h, b| h.wrapping_mul(131).wrapping_add(b as u64)));
-        MEASURING.with(|m| m.set(true));
         let dir = crate::paths::temp_dir();
         let mut hidden = base.clone();
         hidden.values.insert("ftc_title_hide".into(), "1".into());
-        let none = draw(s, &style.identifier, &hidden, long, &dir.join(format!("fit-{tag}-n.png")));
-        let with_short = draw(s, &style.identifier, &base, short, &dir.join(format!("fit-{tag}-s.png")));
-        let with_long = draw(s, &style.identifier, &base, long, &dir.join(format!("fit-{tag}-l.png")));
-        let (a, b) = match (&none, &with_short, &with_long) {
-            (Some(n), Some(sh), Some(lo)) => (title_box(sh, n), title_box(lo, n)),
-            _ => (None, None),
-        };
-        MEASURING.with(|m| m.set(false));
-        if std::env::var_os("FTC_FIT_DEBUG").is_some() {
-            eprintln!("fit {}: short {a:?} long {b:?}", style.identifier);
+        let off = |a: &(f64, f64, f64, f64), b: &(f64, f64, f64, f64)| a.0 < 0.003 || b.0 < 0.003 || a.1 > 0.997 || b.1 > 0.997;
+        // two test titles; if the longer runs off the card (a style that starts its title past
+        // the middle), shorter ones
+        let mut got_ab = None;
+        for (short, long) in [("HHHH", "HHHHHHHHHH"), ("HH", "HHHHH")] {
+            MEASURING.with(|m| m.set(true));
+            let none = draw(s, &style.identifier, &hidden, long, &dir.join(format!("fit-{tag}-n.png")));
+            let with_short = draw(s, &style.identifier, &base, short, &dir.join(format!("fit-{tag}-s.png")));
+            let with_long = draw(s, &style.identifier, &base, long, &dir.join(format!("fit-{tag}-l.png")));
+            let (a, b) = match (&none, &with_short, &with_long) {
+                (Some(n), Some(sh), Some(lo)) => (title_box(sh, n), title_box(lo, n)),
+                _ => (None, None),
+            };
+            MEASURING.with(|m| m.set(false));
+            if std::env::var_os("FTC_FIT_DEBUG").is_some() {
+                eprintln!("fit {}: {short}/{long}: short {a:?} long {b:?}", style.identifier);
+            }
+            let (a, b) = (a?, b?);
+            if !off(&a, &b) {
+                got_ab = Some((short, long, a, b));
+                break;
+            }
         }
-        let (a, b) = (a?, b?);
         // a test title running off the card can't be measured
-        if a.0 < 0.003 || b.0 < 0.003 || a.1 > 0.997 || b.1 > 0.997 {
-            return None;
-        }
+        let (short, long, a, b) = got_ab?;
         let (ea, eb) = (ems(&widths, &pipeline::apply_case(case, short)), ems(&widths, &pipeline::apply_case(case, long)));
         let (wa, wb) = (a.1 - a.0, b.1 - b.0);
         let per_em = (wb - wa) / (eb - ea);
