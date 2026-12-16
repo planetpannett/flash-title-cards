@@ -8,8 +8,13 @@
    log says so
  - Settings → Episode pictures: "When a card is made again" – use the picture it already has, or
    get a fresh picture from online each time. The selection bar's Make again offers both
- - Letter spacing works on every style (most of our own styles ignored it), and Bracketed uses
-   Line spacing
+ - Letter spacing works on every style (most of our own styles ignored it)
+ - Line spacing works like Font size and Letter spacing: 1.0 is the style's own, lower brings
+   the title's lines closer (0.6 = snug), higher spreads them out (1.5 = a clear gap). It used
+   to be in pixels, so small numbers did nothing you could see
+ - A series keeps the style and settings (font, size, spacing, colours…) its cards were made
+   with, so Continue makes new episodes' cards to match, even if the default style changes.
+   Changes you save to that style still reach it
  - Changes saved to a style now reach series given their own copy of it (Apply to series),
    except settings a series has changed for itself
  - No pause the first time Card styles opens: the style pictures load in the background when

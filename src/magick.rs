@@ -39,6 +39,9 @@ pub struct Magick {
     pub shapes: Vec<ShapeEdit>,
     /// how many shapes have been drawn so far (the shapes' numbers)
     pub drawn: usize,
+    /// Line spacing as a multiple of the title font's own line height (1.0 = as the style
+    /// draws it), with the title's lines it's for
+    pub line_spacing: Option<(f64, Vec<String>)>,
 }
 
 /// Which piece of a card's text a change is for
@@ -261,6 +264,58 @@ pub type Measure<'a> = dyn FnMut(&str, f64, Option<&str>) -> Option<(f64, f64)> 
 ///  - shapes (`-draw` boxes, lines, panels) are moved, resized, recoloured or left out.
 /// With east gravity ImageMagick counts x from the right, and with south gravity y from the
 /// bottom, so those offsets go the other way. `drawn` counts the shapes across a card's commands.
+/// Line spacing as a multiple: each `-annotate` of the title that has more than one line gets
+/// its lines closer (below 1) or further apart (above 1): the gap changes by half a line
+/// for each 1.0 (0.6 = snug, 1.5 = a quarter of a line more),
+/// on top of the style's own spacing. Anything else is left alone.
+pub fn apply_line_spacing(
+    args: Vec<String>,
+    m: f64,
+    title_lines: &[String],
+    measure: &mut dyn FnMut(&str, f64, Option<&str>) -> Option<(f64, f64)>,
+) -> Vec<String> {
+    let wanted: Vec<String> = title_lines.iter().map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect();
+    let is_title = |text: &str| {
+        let lines: Vec<String> = text.split('\n').map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect();
+        lines.len() > 1 && lines.iter().any(|l| wanted.iter().any(|w| w == l || w.contains(l.as_str()) || l.contains(w.as_str())))
+    };
+    let mut cache: std::collections::HashMap<(String, String, Option<String>), Option<(f64, f64)>> = std::collections::HashMap::new();
+    let (mut pointsize, mut font, mut density, mut interline) = (None::<f64>, String::new(), None::<String>, 0.0_f64);
+    let mut out = Vec::with_capacity(args.len() + 8);
+    let n = args.len();
+    let mut k = 0;
+    while k < n {
+        let a = &args[k];
+        match a.as_str() {
+            "-pointsize" if k + 1 < n => pointsize = args[k + 1].parse().ok(),
+            "-font" if k + 1 < n => font = args[k + 1].clone(),
+            "-density" if k + 1 < n => density = Some(args[k + 1].clone()),
+            "-interline-spacing" if k + 1 < n => interline = args[k + 1].parse().unwrap_or(0.0),
+            _ => {}
+        }
+        if a == "-annotate" && k + 2 < n && is_title(&args[k + 2]) {
+            if let Some(p) = pointsize {
+                let key = (font.clone(), format!("{p}"), density.clone());
+                let metrics = *cache.entry(key).or_insert_with(|| measure(&font, p, density.as_deref()));
+                if let Some((asc, desc)) = metrics {
+                    let line = asc - desc;
+                    // half strength: 0.6 = snug, 1.5 = a clear gap (the font's line height already
+                    // includes a little room between lines)
+                    let spaced = ((interline + (m - 1.0) * line * 0.5) * 100.0).round() / 100.0;
+                    out.extend(["-interline-spacing".to_string(), format!("{spaced}")]);
+                    out.extend(args[k..k + 3].iter().cloned());
+                    out.extend(["-interline-spacing".to_string(), format!("{interline}")]);
+                    k += 3;
+                    continue;
+                }
+            }
+        }
+        out.push(a.clone());
+        k += 1;
+    }
+    out
+}
+
 pub fn apply_edits(
     args: Vec<String>,
     moves: &[TextMove],
@@ -668,7 +723,7 @@ fn re(pattern: &str) -> regex::Regex {
 
 impl Magick {
     pub fn new(executable: Option<PathBuf>) -> Self {
-        Magick { executable, timeout: Duration::from_secs(60), history: Vec::new(), filter: None, workdir: None, moves: Vec::new(), shapes: Vec::new(), drawn: 0 }
+        Magick { executable, timeout: Duration::from_secs(60), history: Vec::new(), filter: None, workdir: None, moves: Vec::new(), shapes: Vec::new(), drawn: 0, line_spacing: None }
     }
 
     /// Run the command; returns (stdout, stderr).
@@ -734,6 +789,10 @@ impl Magick {
                 err[i..].trim_start().split(|c: char| c == ';' || c.is_whitespace()).next()?.parse().ok()
             };
             Some((num("ascent:")?, num("descent:")?))
+        };
+        let args = match &self.line_spacing {
+            Some((m, lines)) if (m - 1.0).abs() > 0.001 => apply_line_spacing(args, *m, lines, &mut measure),
+            _ => args,
         };
         let args = apply_edits(args, &self.moves, &self.shapes, &mut drawn, &mut measure);
         self.drawn = drawn;

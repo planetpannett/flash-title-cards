@@ -215,13 +215,14 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             for (key, label, hint) in [
                 ("font_size", "Font size", "1.0"),
                 ("font_kerning", "Letter spacing", "1.0"),
-                ("font_interline_spacing", "Line spacing", "0"),
+                ("ftc_line_spacing", "Line spacing", "1.0"),
                 ("font_interword_spacing", "Word spacing", "0"),
                 ("font_vertical_shift", "Move text up/down", "0"),
                 ("font_stroke_width", "Outline width", "1.0"),
             ]
             .iter()
-            .filter(|(k, _, _)| style.has_field(k))
+            // Line spacing (a multiple) is offered wherever the style has its own line spacing
+            .filter(|(k, _, _)| style.has_field(if *k == "ftc_line_spacing" { "font_interline_spacing" } else { k }))
             .collect::<Vec<_>>()
             .chunks(2)
             .flat_map(|c| c.iter().copied().chain(std::iter::once(&("", "", ""))))

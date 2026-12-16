@@ -477,6 +477,12 @@ pub fn render(
     let title_lines = args.s("title_text", "").split('\n').filter(|l| !l.trim().is_empty()).count();
     m.moves = moves;
     m.shapes = shapes;
+    // Line spacing (a multiple, 1.0 = the style's own)
+    let line_spacing: f64 = opts.values.get("ftc_line_spacing").and_then(|v| v.trim().parse().ok()).unwrap_or(1.0);
+    if (line_spacing - 1.0).abs() > 0.001 {
+        let lines: Vec<String> = args.s("title_text", "").split('\n').map(str::to_string).collect();
+        m.line_spacing = Some((line_spacing.clamp(0.1, 5.0), lines));
+    }
     let _ = std::fs::remove_file(card_file);
     cards::make(style_id, &args, &env)?.create(&mut m)?;
     if !card_file.exists() {
@@ -748,6 +754,24 @@ pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &At
             if wanted {
                 work.push((series.clone(), ep.clone()));
             }
+        }
+    }
+    // a series that follows a style keeps its own copy of the style and settings its cards are
+    // made with, so Continue (and later new episodes) match them even if the default style or
+    // its settings change. Changes saved to that style still reach it (carry_style_change).
+    if !matches!(what, What::Upload) {
+        let keys: std::collections::BTreeSet<String> = work.iter().map(|(se, _)| se.key.clone()).collect();
+        let pin: Vec<String> = keys.into_iter().filter(|k| lib.config_for(k).options.is_none()).collect();
+        if !pin.is_empty() {
+            let _ = Library::update(|l| {
+                for k in &pin {
+                    let cfg = l.config_for(k);
+                    let (style, opts) = style_and_options(s, &cfg);
+                    let c = l.config.entry(k.clone()).or_default();
+                    c.style.get_or_insert(style);
+                    c.options = Some(opts);
+                }
+            });
         }
     }
     let label = match what {
