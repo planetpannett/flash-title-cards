@@ -9,7 +9,9 @@
    there, or click a character to keep or drop them. Back to automatic and No cut-out are there
    too. Step through the series' episodes with the arrows or the episode list. The fix is kept
    for that episode's picture. A card's right-click menu has Edit style…, which opens its style on that episode's
-   picture (with the Cut-out tab when the style is Sticker Cut).
+   picture (with the Cut-out tab when the style is Sticker Cut). Opened from a card, the editor
+   has Save and remake this card as well as Save.
+ - Sticker Cut keeps the title one size on every card; only where it goes changes.
  - Sticker Cut's outline goes round the outside of the characters only (no white rings round
    holes inside them), and small holes inside a character (the inside of a cup) are filled.
  - 3 new styles (71 in all): **Sticker Cut** (the characters cut out with a thick outline and a

@@ -655,21 +655,46 @@ pub fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool
             *leave = true;
         }
         ui.add_space(6.0);
+        let card = ed.from_card.clone();
+        let mut remake = false;
+        if let Some(card) = &card {
+            ui.add_enabled_ui(!busy && ce.data.is_some(), |ui| {
+                let b = egui::Button::new(RichText::new("Save and remake this card").font(bold(14.0)).color(ACCENT_HOVER)).fill(ACCENT_DIM).stroke(Stroke::new(1.0_f32, ACCENT)).rounding(8.0);
+                if ui.add_sized(vec2(full, 38.0), b).on_hover_text(format!("Keep this fix and make {} again", card.2)).clicked() {
+                    remake = true;
+                }
+            });
+            ui.add_space(6.0);
+        }
         ui.add_enabled_ui(ce.unsaved && !busy, |ui| {
-            let b = egui::Button::new(RichText::new("Save and redraw").font(bold(14.0)).color(ON_ACCENT)).fill(ACCENT).rounding(8.0);
-            if ui.add_sized(vec2(full, 38.0), b).clicked() {
+            let b = egui::Button::new(RichText::new("Save").font(bold(14.0)).color(ON_ACCENT)).fill(ACCENT).rounding(8.0);
+            if ui.add_sized(vec2(full, 38.0), b).on_hover_text("Keep this fix for the episode's picture (its card uses it the next time it's made)").clicked() {
                 if let Some(d) = &ce.data {
                     match cutout::save_hand(&d.picture, &d.mask) {
                         Ok(()) => {
                             ce.unsaved = false;
                             redraw = true;
-                            app.toast(format!("Cut-out fixed for {} – remake its card to use it", d.name), true);
+                            app.toast(format!("Cut-out fixed for {}", d.name), true);
                         }
                         Err(e) => ce.error = Some(e),
                     }
                 }
             }
         });
+        if remake {
+            if let (Some(d), Some(card)) = (&ce.data, &card) {
+                let saved = if ce.unsaved { cutout::save_hand(&d.picture, &d.mask) } else { Ok(()) };
+                match saved {
+                    Ok(()) => {
+                        ce.unsaved = false;
+                        redraw = true;
+                        super::editor_page::remake_card(app, ui.ctx(), card);
+                        app.toast(format!("Saved – making {} again", card.2), true);
+                    }
+                    Err(e) => ce.error = Some(e),
+                }
+            }
+        }
     });
     if redraw {
         ed.redraw_now();

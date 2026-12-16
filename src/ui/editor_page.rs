@@ -144,6 +144,8 @@ pub struct Editor {
     /// Sticker Cut: fixing the cut-out instead of moving text
     pub cut_mode: bool,
     pub cut: Option<super::cutout_edit::CutEdit>,
+    /// opened from a card (Edit style): its series, episode and name, for Save and remake
+    pub from_card: Option<(String, String, String)>,
 }
 
 pub fn kind_of(r: Option<Rect>) -> &'static str {
@@ -194,6 +196,7 @@ impl Editor {
             show_spots: false,
             cut_mode: false,
             cut: None,
+            from_card: None,
         }
     }
 
@@ -545,7 +548,20 @@ pub fn open_for_card(app: &mut App, series: &str, ep: Option<&str>) {
     app.selected = Some(series.to_string());
     app.preview_ep = ep.map(str::to_string);
     app.style_sel = style.clone();
+    let name = match (app.lib.find(series), ep) {
+        (Some(s), Some(k)) => s.episodes.iter().find(|e| e.key == k).map(|e| format!("{} S{:02}E{:02}", s.title, e.season, e.episode)),
+        _ => None,
+    };
     open(app, &style);
+    if let (Some(ed), Some(k), Some(n)) = (app.editor.as_mut(), ep, name) {
+        ed.from_card = Some((series.to_string(), k.to_string(), n));
+    }
+}
+
+/// Make the card the editor was opened from again (queued if something's already running)
+pub fn remake_card(app: &mut App, ctx: &egui::Context, card: &(String, String, String)) {
+    let job = crate::queue::Job::Make { series: card.0.clone(), season: None, episodes: vec![card.1.clone()], remake: true };
+    app.queue_job(ctx, &card.2, "Make this card again", job);
 }
 
 pub fn open(app: &mut App, style: &str) {
@@ -1349,6 +1365,18 @@ fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool) {
                 app.toast(format!("{} saved – series using it will get the new look on the next run", style.name), true);
             }
         });
+        // opened from a card: save (if there's anything to) and make that card again
+        if let Some(card) = ed.from_card.clone() {
+            ui.add_space(6.0);
+            let b = egui::Button::new(RichText::new("Save and remake this card").font(bold(14.0)).color(ACCENT_HOVER)).fill(ACCENT_DIM).stroke(Stroke::new(1.0_f32, ACCENT)).rounding(8.0);
+            if ui.add_sized(vec2(full, 38.0), b).on_hover_text(format!("Save the style and make {} again", card.2)).clicked() {
+                if ed.opts != saved {
+                    app.save_style_options(&ed.style, ed.opts.clone());
+                }
+                remake_card(app, ui.ctx(), &card);
+                app.toast(format!("Saved – making {} again", card.2), true);
+            }
+        }
         ui.add_space(6.0);
         let edited = app.settings.style_options.contains_key(&ed.style) || ed.opts != CardOptions::default();
         ui.add_enabled_ui(edited, |ui| {

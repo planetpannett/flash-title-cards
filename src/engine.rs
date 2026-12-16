@@ -475,7 +475,8 @@ pub fn render(
                 // with Put the title in a clear spot on, only the places ticked for it
                 let allowed = crate::ui::position::picked_places(s, style_id, &opts).unwrap_or_default();
                 let mut best: Option<(i64, i64, f32, f32)> = None;
-                for scale in [1.0f32, 0.9, 0.8] {
+                // the title keeps one size on every card: only where it goes changes
+                for scale in [1.0f32] {
                     if let Some((x, y, c)) = crate::cutout::clear_spot(&cut.mask, &cut.boxes, w * scale, h * scale, from, to, &allowed) {
                         if best.map(|b| c < b.2).unwrap_or(true) {
                             best = Some((x, y, c, scale));

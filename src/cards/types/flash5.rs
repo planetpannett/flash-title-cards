@@ -181,7 +181,9 @@ impl Card for StickerCut {
         if let (Some(mask), "spot", false) = (&self.mask, self.side.as_str(), self.boxes.is_empty() || c.title.is_empty()) {
             let allowed = if self.places.is_empty() { Vec::new() } else { crate::clearspot::places(&self.places) };
             let mut best: Option<(i64, i64, f32, f64)> = None;
-            for scale in [1.0f64, 0.9, 0.8] {
+            // one size on every card (a title made smaller to squeeze into a gap looked
+            // different from card to card): only where it goes changes
+            for scale in [1.0f64] {
                 let tf = c.title_font(290.0 * scale, 1.0, (-58.0 * scale) as i64);
                 let (tw, th) = c.text_box(m, &tf, &c.title);
                 let extra = if self.kicker && !c.index(" · ").is_empty() { 140.0 } else { 0.0 };
