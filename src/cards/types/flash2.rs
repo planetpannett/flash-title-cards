@@ -606,8 +606,10 @@ impl Card for Bracketed {
             if b.is_empty() {
                 cmd.extend(at("west", 200, ty + 40, &wrap(&a)));
             } else {
-                cmd.extend(at("west", 200, ty - 33, &wrap(&a)));
-                cmd.extend(at("west", 200 + self.indent, ty + 183, &wrap(&b)));
+                // Line spacing pushes the two lines apart (or together) about their middle
+                let gap = c.font.interline_spacing;
+                cmd.extend(at("west", 200, ty - 33 - gap / 2, &wrap(&a)));
+                cmd.extend(at("west", 200 + self.indent, ty + 183 + gap - gap / 2, &wrap(&b)));
             }
         }
         c.finish(m, cmd);

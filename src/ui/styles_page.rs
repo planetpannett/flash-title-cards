@@ -74,12 +74,7 @@ fn gallery(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                     let selected = app.style_sel == s.identifier;
                     ui.painter().rect_filled(rect, Rounding::same(10.0), PANEL);
                     let img = egui::Rect::from_min_size(rect.min, vec2(w, h));
-                    if !app.examples.contains_key(&s.example) {
-                        if let Some(t) = super::images::load_example(ctx, &s.example) {
-                            app.examples.insert(s.example.clone(), t);
-                        }
-                    }
-                    if let Some(t) = app.examples.get(&s.example) {
+                    if let Some(t) = app.example(&s.example) {
                         ui.painter().image(t.id(), img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                     }
                     ui.painter().text(
@@ -154,12 +149,7 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     let tex = match &preview_file {
         Some(f) => app.images.get(f, 1280),
         None => {
-            if !app.examples.contains_key(&style.example) {
-                if let Some(t) = super::images::load_example(ctx, &style.example) {
-                    app.examples.insert(style.example.clone(), t);
-                }
-            }
-            app.examples.get(&style.example).cloned()
+            app.example(&style.example)
         }
     };
     if let Some(t) = tex {

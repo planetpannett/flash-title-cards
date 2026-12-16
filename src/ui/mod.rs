@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use theme::*;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
     Library,
     Styles,
@@ -46,6 +46,8 @@ pub struct App {
     pub images: images::Images,
     pub plex_thumbs: plex_thumbs::PlexThumbs,
     pub examples: HashMap<String, egui::TextureHandle>,
+    /// Style examples still being decoded in the background
+    example_rx: Option<std::sync::mpsc::Receiver<(String, egui::ColorImage)>>,
     pub icon: Option<egui::TextureHandle>,
     pub progress: Shared,
     pub cancel: Arc<AtomicBool>,
@@ -338,6 +340,7 @@ impl App {
             images: images::Images::new(&cc.egui_ctx),
             plex_thumbs: plex_thumbs::PlexThumbs::new(&cc.egui_ctx),
             examples: HashMap::new(),
+            example_rx: Some(images::decode_examples(&cc.egui_ctx)),
             icon,
             progress: Arc::new(Mutex::new(Progress::default())),
             cancel: Arc::new(AtomicBool::new(false)),
@@ -518,12 +521,63 @@ impl App {
 
     /// Save edits to a style (in the settings being edited on the Settings page too)
     pub fn save_style_options(&mut self, style: &str, opts: CardOptions) {
+        // series given their own copy of this style's settings (Apply to series) get the change
+        // too, except for settings a series has changed for itself
+        let before = self.settings.options_for_style(style);
+        if before != opts {
+            let default_style = self.settings.default_style.clone();
+            let mut moved = 0;
+            let r = crate::library::Library::update(|l| {
+                for c in l.config.values_mut() {
+                    let uses = c.style.clone().unwrap_or_else(|| default_style.clone()) == style;
+                    if let (true, Some(own)) = (uses, c.options.as_mut()) {
+                        let next = engine::carry_style_change(&before, &opts, own);
+                        if next != *own {
+                            *own = next;
+                            moved += 1;
+                        }
+                    }
+                }
+            });
+            if let Ok(lib) = r {
+                if moved > 0 {
+                    self.set_lib(lib);
+                }
+            }
+        }
         self.settings.set_style_options(style, opts.clone());
         self.draft.set_style_options(style, opts.clone());
         self.style_opts.insert(style.to_string(), opts);
         if let Err(e) = self.settings.save() {
             self.toast(e, false);
         }
+    }
+
+    /// A style's example picture, once decoded (None until then: the card shows its panel)
+    pub fn example(&self, example: &str) -> Option<egui::TextureHandle> {
+        self.examples.get(&example.replace(' ', "_")).cloned()
+    }
+
+    /// Put decoded style examples on the graphics card, a few at a time
+    fn take_examples(&mut self, ctx: &egui::Context) {
+        let Some(rx) = &self.example_rx else { return };
+        for _ in 0..12 {
+            match rx.try_recv() {
+                Ok((name, img)) => {
+                    let tex = ctx.load_texture(name.clone(), img, egui::TextureOptions::LINEAR);
+                    self.examples.insert(name, tex);
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(Duration::from_millis(30));
+                    return;
+                }
+                Err(_) => {
+                    self.example_rx = None;
+                    return;
+                }
+            }
+        }
+        ctx.request_repaint();
     }
 
     pub fn toast(&mut self, text: impl Into<String>, ok: bool) {
@@ -953,11 +1007,29 @@ impl eframe::App for App {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // FTC_SLOW=40 logs each part of a frame that takes longer than 40 ms (finding freezes)
+        let slow: Option<u128> = std::env::var("FTC_SLOW").ok().and_then(|v| v.parse().ok());
+        let mut t = Instant::now();
+        let mut lap = |what: &str| {
+            if let Some(ms) = slow {
+                let took = t.elapsed().as_millis();
+                if took >= ms {
+                    eprintln!("slow frame part: {what} {took} ms");
+                }
+                t = Instant::now();
+            }
+        };
         self.poll(ctx);
+        self.take_examples(ctx);
+        lap("poll");
         self.run_queue(ctx);
+        lap("run_queue");
         self.refresh_cache();
+        lap("refresh_cache");
         self.title_bar(ctx);
         self.nav(ctx);
+        lap("nav");
+        let page = format!("{:?}", self.page);
         match self.page {
             Page::Library => library_page::show(self, ctx),
             Page::Styles => styles_page::show(self, ctx),
@@ -969,6 +1041,7 @@ impl eframe::App for App {
                     .show(ctx, |ui| self.about(ctx, ui));
             }
         }
+        lap(&page);
         self.toasts(ctx);
         // window border (no Windows frame)
         let rect = ctx.screen_rect();

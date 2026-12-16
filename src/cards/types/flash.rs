@@ -67,10 +67,18 @@ impl Common {
         cmds![
             format!("-font \"{}\"", fo.file),
             format!("-pointsize {}", f(size * fo.size)),
-            format!("-kerning {}", f(kerning * fo.kerning)),
+            format!("-kerning {}", f(self.kern(size, kerning))),
             format!("-interline-spacing {}", interline + fo.interline_spacing),
             format!("-interword-spacing {}", fo.interword_spacing),
         ]
+    }
+
+    /// The style's letter spacing `kerning` at `size` points, with Letter spacing applied:
+    /// 1.0 leaves it alone; above or below 1.0 spreads or tightens the letters, even for a
+    /// style that draws them with no spacing of its own
+    pub(super) fn kern(&self, size: f64, kerning: f64) -> f64 {
+        let k = self.font.kerning;
+        kerning * k + (k - 1.0) * size * self.font.size * 0.06
     }
 
     /// Width and height of `text` as -annotate lays it out with `font` (lines, ascent, descent

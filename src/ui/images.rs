@@ -14,6 +14,8 @@ pub struct Images {
     tx: Sender<(Key, Option<ColorImage>)>,
     rx: Receiver<(Key, Option<ColorImage>)>,
     jobs: Sender<(Key, u32)>,
+    /// When each loaded picture's file was last looked at
+    checked: HashMap<PathBuf, std::time::Instant>,
 }
 
 fn decode(path: &Path, max_w: u32) -> Option<ColorImage> {
@@ -39,7 +41,7 @@ impl Images {
                 ctx.request_repaint();
             });
         }
-        Images { textures: HashMap::new(), pending: HashSet::new(), failed: HashSet::new(), tx, rx, jobs }
+        Images { textures: HashMap::new(), pending: HashSet::new(), failed: HashSet::new(), tx, rx, jobs, checked: HashMap::new() }
     }
 
     /// Collect finished loads (call once a frame)
@@ -62,7 +64,14 @@ impl Images {
     /// The texture for a file, if loaded; starts loading it otherwise. Reloads when the file
     /// changes.
     pub fn get(&mut self, path: &Path, max_w: u32) -> Option<TextureHandle> {
+        // a loaded picture's file is looked at again at most every 2 seconds, not every frame
+        if let (Some((_, tex)), Some(at)) = (self.textures.get(path), self.checked.get(path)) {
+            if at.elapsed() < std::time::Duration::from_secs(2) {
+                return Some(tex.clone());
+            }
+        }
         let mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+        self.checked.insert(path.to_path_buf(), std::time::Instant::now());
         mtime?;
         let key = (path.to_path_buf(), mtime);
         if let Some((t, tex)) = self.textures.get(path) {
@@ -80,6 +89,7 @@ impl Images {
 
     pub fn forget(&mut self, path: &Path) {
         self.textures.remove(path);
+        self.checked.remove(path);
     }
 }
 
@@ -168,10 +178,22 @@ examples!(
     "worn_stamp.webp",
 );
 
-pub fn load_example(ctx: &egui::Context, example: &str) -> Option<TextureHandle> {
-    let name = example.replace(' ', "_");
-    let bytes = style_example(&name)?;
-    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
-    let size = [img.width() as usize, img.height() as usize];
-    Some(ctx.load_texture(name, ColorImage::from_rgba_unmultiplied(size, img.as_raw()), TextureOptions::LINEAR))
+/// Decodes every built-in style example on a thread of its own (started with the app), so
+/// opening Card styles never waits for them; each arrives as (file name, picture)
+pub fn decode_examples(ctx: &egui::Context) -> Receiver<(String, ColorImage)> {
+    let (tx, rx) = channel();
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        for (name, bytes) in STYLE_EXAMPLES {
+            if let Ok(img) = image::load_from_memory(bytes) {
+                let img = img.to_rgba8();
+                let size = [img.width() as usize, img.height() as usize];
+                if tx.send((name.to_string(), ColorImage::from_rgba_unmultiplied(size, img.as_raw()))).is_err() {
+                    return;
+                }
+            }
+        }
+        ctx.request_repaint();
+    });
+    rx
 }

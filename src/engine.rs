@@ -201,6 +201,36 @@ pub fn style_and_options(s: &Settings, cfg: &SeriesConfig) -> (String, CardOptio
     (style, opts)
 }
 
+/// A style's saved settings changed from `old` to `new`: carry each change into a series'
+/// own copy of them, unless that series had its own value for it (one that differed from
+/// `old`), which it keeps
+pub fn carry_style_change(old: &CardOptions, new: &CardOptions, series: &CardOptions) -> CardOptions {
+    let mut out = series.clone();
+    let keys: std::collections::BTreeSet<&String> = old.values.keys().chain(new.values.keys()).collect();
+    for k in keys {
+        let (o, n) = (old.values.get(k), new.values.get(k));
+        if o != n && series.values.get(k) == o {
+            match n {
+                Some(v) => {
+                    out.values.insert(k.clone(), v.clone());
+                }
+                None => {
+                    out.values.remove(k);
+                }
+            }
+        }
+    }
+    macro_rules! carry {
+        ($($f:ident),*) => {$(
+            if old.$f != new.$f && series.$f == old.$f {
+                out.$f = new.$f.clone();
+            }
+        )*};
+    }
+    carry!(font_file, hide_season_text, hide_episode_text, season_text_format, episode_text_format, font_case);
+    out
+}
+
 /// Snapshot was taken out of the styles: series that used it (and the default, if it was)
 /// move to Corner Title. Returns the names of the series moved.
 pub fn retire_snapshot(s: &mut Settings) -> Vec<String> {
@@ -946,5 +976,27 @@ mod placeholder_tests {
         for t in ["The Long Road Home", "Episode Four of Many", "One", "TBA Returns", "Pilot"] {
             assert!(!placeholder_title(t), "{t}");
         }
+    }
+}
+
+#[cfg(test)]
+mod carry_tests {
+    use super::*;
+    #[test]
+    fn style_changes_reach_series_copies() {
+        let mut old = CardOptions::default();
+        old.values.insert("font_interline_spacing".into(), "0".into());
+        old.values.insert("font_color".into(), "#FFFFFF".into());
+        let mut new = old.clone();
+        new.values.insert("font_interline_spacing".into(), "40".into());
+        new.values.insert("font_kerning".into(), "1.5".into());
+        new.values.insert("font_color".into(), "#FF0000".into());
+        // a series that changed the colour itself keeps its colour but gets the spacing
+        let mut series = old.clone();
+        series.values.insert("font_color".into(), "#00FF00".into());
+        let out = carry_style_change(&old, &new, &series);
+        assert_eq!(out.values["font_interline_spacing"], "40");
+        assert_eq!(out.values["font_kerning"], "1.5");
+        assert_eq!(out.values["font_color"], "#00FF00");
     }
 }
