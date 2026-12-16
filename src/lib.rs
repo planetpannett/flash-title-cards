@@ -15,6 +15,7 @@ pub mod clients;
 pub mod engine;
 pub mod clearspot;
 pub mod fit;
+pub mod gradient;
 pub mod import;
 pub mod symbols;
 pub mod people;

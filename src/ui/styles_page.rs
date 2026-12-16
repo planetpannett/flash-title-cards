@@ -209,7 +209,7 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                 });
             }
             if style.has_field("font_color") {
-                colour_field(ui, "Font colour", &mut opts, "font_color", &style.font_color);
+                font_colour_field(ui, &mut opts, &style.font_color);
             }
             ui.end_row();
             for (key, label, hint) in [
@@ -424,17 +424,95 @@ fn reset_confirm_row(app: &mut App, ui: &mut egui::Ui, id: &str, name: &str, opt
     });
 }
 
-fn colour_field(ui: &mut egui::Ui, label: &str, opts: &mut CardOptions, key: &str, default: &str) {
+/// Font colour: Solid (one colour, as before) or Gradient (a second colour and a direction; the
+/// blend runs across the title itself)
+fn font_colour_field(ui: &mut egui::Ui, opts: &mut CardOptions, default: &str) {
     let used = used_colours(opts);
-    field(ui, label, |ui| {
-        ui.horizontal(|ui| {
-            let mut v = opts.values.get(key).cloned().unwrap_or_default();
-            colour_swatch(ui, key, &mut v, default, &used);
-            text_field(ui, &mut v, default, false, 140.0);
-            if v.is_empty() {
-                opts.values.remove(key);
+    field(ui, "Font colour", |ui| {
+        ui.vertical(|ui| {
+            let mut gradient = opts.values.contains_key("ftc_title_gradient");
+            ui.horizontal(|ui| {
+                for (on, label, tip) in [(false, "Solid", "One colour"), (true, "Gradient", "Two colours blending into each other, across the title")] {
+                    let picked = gradient == on;
+                    let b = egui::Button::new(RichText::new(label).size(12.5).color(if picked { ON_ACCENT } else { TEXT })).fill(if picked { ACCENT } else { RAISED }).rounding(7.0).min_size(vec2(0.0, 26.0));
+                    if ui.add(b).on_hover_text(tip).clicked() && !picked {
+                        gradient = on;
+                        if on {
+                            opts.values.insert("ftc_title_gradient".into(), "#FF3D7F".into());
+                        } else {
+                            // back to Solid: the first colour stays
+                            opts.values.remove("ftc_title_gradient");
+                            opts.values.remove("ftc_title_gradient_dir");
+                        }
+                    }
+                }
+            });
+            let mut from = opts.values.get("font_color").cloned().unwrap_or_default();
+            if !gradient {
+                ui.horizontal(|ui| {
+                    colour_swatch(ui, "font_color", &mut from, default, &used);
+                    text_field(ui, &mut from, default, false, 140.0);
+                });
             } else {
-                opts.values.insert(key.to_string(), v);
+                let mut to = opts.values.get("ftc_title_gradient").cloned().unwrap_or_default();
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("From").size(12.0).color(MUTED));
+                    colour_swatch(ui, "font_color", &mut from, default, &used);
+                    text_field(ui, &mut from, default, false, 84.0);
+                });
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("To    ").size(12.0).color(MUTED));
+                    colour_swatch(ui, "ftc_title_gradient", &mut to, "#FF3D7F", &used);
+                    text_field(ui, &mut to, "#FF3D7F", false, 84.0);
+                });
+                let dir = opts.values.get("ftc_title_gradient_dir").cloned().unwrap_or_else(|| "down".into());
+                ui.horizontal_wrapped(|ui| {
+                    ui.set_max_width(170.0);
+                    for (d, label, tip) in [("down", "Down", "Top to bottom"), ("right", "Across", "Left to right"), ("diagonal", "Diagonal", "From the top left to the bottom right")] {
+                        let picked = dir == d;
+                        let b = egui::Button::new(RichText::new(label).size(12.0).color(if picked { ON_ACCENT } else { TEXT })).fill(if picked { ACCENT } else { RAISED }).rounding(7.0).min_size(vec2(0.0, 26.0));
+                        if ui.add(b).on_hover_text(tip).clicked() {
+                            if d == "down" {
+                                opts.values.remove("ftc_title_gradient_dir");
+                            } else {
+                                opts.values.insert("ftc_title_gradient_dir".into(), d.into());
+                            }
+                        }
+                    }
+                    if ui.add(egui::Button::new(RichText::new("Swap").size(12.0)).fill(RAISED).rounding(7.0).min_size(vec2(0.0, 26.0))).on_hover_text("Swap the two colours").clicked() {
+                        let a = if from.trim().is_empty() { default.to_string() } else { from.clone() };
+                        from = if to.trim().is_empty() { "#FF3D7F".into() } else { to.clone() };
+                        to = a;
+                    }
+                });
+                // how the blend looks
+                let (a, b) = (
+                    parse_colour(if from.trim().is_empty() { default } else { &from }).unwrap_or(Color32::WHITE),
+                    parse_colour(if to.trim().is_empty() { "#FF3D7F" } else { &to }).unwrap_or(Color32::WHITE),
+                );
+                let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(150.0).max(60.0), 10.0), Sense::hover());
+                let steps = 40;
+                for i in 0..steps {
+                    let t = i as f32 / (steps - 1) as f32;
+                    let c = Color32::from_rgb(
+                        (a.r() as f32 + (b.r() as f32 - a.r() as f32) * t) as u8,
+                        (a.g() as f32 + (b.g() as f32 - a.g() as f32) * t) as u8,
+                        (a.b() as f32 + (b.b() as f32 - a.b() as f32) * t) as u8,
+                    );
+                    let x0 = rect.left() + rect.width() * i as f32 / steps as f32;
+                    let r = egui::Rect::from_min_max(egui::pos2(x0, rect.top()), egui::pos2(x0 + rect.width() / steps as f32 + 0.5, rect.bottom()));
+                    ui.painter().rect_filled(r, 0.0, c);
+                }
+                if to.trim().is_empty() {
+                    opts.values.insert("ftc_title_gradient".into(), "#FF3D7F".into());
+                } else {
+                    opts.values.insert("ftc_title_gradient".into(), to);
+                }
+            }
+            if from.trim().is_empty() {
+                opts.values.remove("font_color");
+            } else {
+                opts.values.insert("font_color".into(), from);
             }
         });
     });
@@ -445,7 +523,7 @@ pub fn is_colour_option(identifier: &str) -> bool {
     let i = identifier.to_lowercase();
     i.contains("color")
         || i.contains("colour")
-        || matches!(i.as_str(), "gradient_top" | "gradient_bottom" | "metal_top" | "metal_bottom")
+        || matches!(i.as_str(), "gradient_top" | "gradient_bottom" | "metal_top" | "metal_bottom" | "ftc_title_gradient")
 }
 
 /// The colours already used on this card, to pick again

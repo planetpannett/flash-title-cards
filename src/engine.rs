@@ -436,6 +436,44 @@ pub fn render(
     if let Some(d) = card_file.parent() {
         std::fs::create_dir_all(d).map_err(|e| format!("couldn't create {} ({e})", d.display()))?;
     }
+    // a gradient title: drawn with the title in white and in black, then the letters filled with
+    // the gradient (see gradient.rs)
+    if let Some((to, dir)) = crate::gradient::wanted(opts) {
+        if !crate::fit::measuring() {
+            let mut solid = opts.clone();
+            solid.values.remove("ftc_title_gradient");
+            solid.values.remove("ftc_title_gradient_dir");
+            let from = solid
+                .values
+                .get("ftc_title_fill")
+                .or_else(|| solid.values.get("font_color"))
+                .and_then(|c| crate::gradient::parse_rgb(c))
+                .or_else(|| crate::gradient::parse_rgb(&style.font_color))
+                .unwrap_or([255, 255, 255]);
+            let to = crate::gradient::parse_rgb(&to).unwrap_or(from);
+            let tag = format!("{}-{:x}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+            let dir_tmp = crate::paths::temp_dir();
+            let (wf, bf) = (dir_tmp.join(format!("grad-{tag}-w.png")), dir_tmp.join(format!("grad-{tag}-b.png")));
+            let mut white = solid.clone();
+            white.values.insert("ftc_title_fill".into(), "#FFFFFF".into());
+            let mut black = solid.clone();
+            black.values.insert("ftc_title_fill".into(), "#000000".into());
+            let done = (|| -> Result<Option<RenderInfo>, String> {
+                render(s, style_id, &white, info, source, logo.clone(), &wf, look)?;
+                let r = render(s, style_id, &black, info, source, logo.clone(), &bf, look)?;
+                let _ = std::fs::remove_file(card_file);
+                let q = s.quality.clamp(1, 100) as u8;
+                Ok(crate::gradient::apply(&wf, &bf, from, to, &dir, card_file, q)?.then_some(r))
+            })();
+            let _ = std::fs::remove_file(&wf);
+            let _ = std::fs::remove_file(&bf);
+            match done {
+                Ok(Some(r)) => return Ok(r),
+                // no title to colour (or the style draws it its own way): the card in solid colour
+                _ => return render(s, style_id, &solid, info, source, logo, card_file, look),
+            }
+        }
+    }
     use crate::paths::for_magick;
     let mut opts = opts.clone();
     opts.font_file = opts.font_file.as_ref().map(|f| for_magick(Path::new(f)).display().to_string());

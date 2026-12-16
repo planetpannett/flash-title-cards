@@ -11,6 +11,7 @@ fn main() {
     let mut s = Settings::default();
     s.card_size = "1280x720".into();
     s.auto_spot = true;
+    s.long_words_past_area = std::env::var("FTC_LONG").is_ok();
     s.auto_spot_places = a[3].clone();
     let pic = PathBuf::from(&a[4]);
     let mut series = Series { key: "1".into(), title: "A Will Eternal".into(), ..Default::default() };

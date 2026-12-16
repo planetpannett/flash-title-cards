@@ -73,6 +73,9 @@ pub struct Settings {
     pub text_area: f64,
     /// fit titles to the text area: next line, then smaller (and short titles a little bigger)
     pub fit_text: bool,
+    /// a word too long for the text area may go past it (up to the card's edge) rather than the
+    /// whole title being made smaller
+    pub long_words_past_area: bool,
     /// put the title where the picture is quietest
     pub auto_spot: bool,
     /// "all", "sides" (left and right) or "bottom"
@@ -117,6 +120,7 @@ impl Default for Settings {
             check_updates_on_launch: true,
             text_area: 35.0,
             fit_text: true,
+            long_words_past_area: false,
             auto_spot: false,
             auto_spot_places: "all".into(),
             auto_spot_fade: true,

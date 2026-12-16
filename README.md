@@ -121,7 +121,9 @@ series it's used on – and:
 
 All 71 styles, each with an example on its own picture so you can tell them apart. Preview a style on one of your own episodes and
 change its font, colours, sizes, season and episode text and the style's own options. Every
-colour has a **colour picker** with a hex box. Then set it as the default, or apply it to some
+colour has a **colour picker** with a hex box, and the title's **Font colour** can be a
+**gradient**: a second colour and a direction (down, across or diagonal), blending across the
+title itself on any style. Then set it as the default, or apply it to some
 of your series.
 
 * **Sticker Cut** – the episode's characters are cut out of the picture and given a thick

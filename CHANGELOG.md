@@ -1,3 +1,11 @@
+## Flash Title Cards 1.6.2
+
+ - Gradient title colour: on Card styles, Font colour is Solid or Gradient. Gradient adds a second
+   colour and a direction (Down, Across or Diagonal), with Swap. The blend runs across the title
+   itself, so a short title shows both colours, and it works on every style: the title is drawn
+   as usual, then its letters filled with the gradient. The season and episode text keep their
+   own colour
+
 ## Flash Title Cards 1.6.1
 
  - Sticker Cut finds anime characters far better: the picture goes into the anime cut-out model

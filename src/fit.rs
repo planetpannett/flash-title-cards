@@ -353,6 +353,11 @@ pub fn decide(s: &Settings, style: &StyleInfo, opts: &CardOptions, info: &Episod
     c.at += pipeline::move_value(opts, "ftc_title_x") as f64 / 3200.0;
     let (area, edge) = room(s, opts, &c);
     let room = area.min(edge).max(0.08);
+    // with Long words may go past the text area on, the text area decides where a title wraps
+    // and it only gets smaller when it would otherwise run off the card (a long word wider than
+    // the text area isn't shrunk for it); a box width set in the editor is always kept to
+    let user_box = opts.values.get("ftc_title_w").and_then(|v| v.trim().parse::<f64>().ok()).map(|v| v > 1.0).unwrap_or(false);
+    let hard = if user_box || !s.long_words_past_area { room } else { edge.max(room) };
     let max_h = 0.5; // the title block: at most half the card's height
     let pitch = c.cap * 1.35 * user;
     let fits_height = |n: usize, f: f64| n as f64 * pitch * f <= max_h;
@@ -375,7 +380,7 @@ pub fn decide(s: &Settings, style: &StyleInfo, opts: &CardOptions, info: &Episod
     // a style that keeps its title on one line only gets it smaller
     // (Banner lays its lines out across the card in its own way: it only gets smaller too)
     if m == "shrink" || words.len() <= 1 || style.title_max_line_count <= 1 || style.identifier == "banner" {
-        let f = (room / own_w).min(1.0);
+        let f = (if m == "shrink" { room } else { hard } / own_w).min(1.0);
         let f = if fits_height(own.len(), f) { f } else { f.min(max_h / (own.len() as f64 * pitch)) };
         return Some(Fitted { lines: None, scale: f });
     }
@@ -389,10 +394,11 @@ pub fn decide(s: &Settings, style: &StyleInfo, opts: &CardOptions, info: &Episod
             return Some(Fitted { lines: Some(lines.join("\n")), scale: 1.0 });
         }
     }
-    // still too wide on the most lines: smaller
+    // still too wide for the text area on the most lines: as it is if it stays on the card,
+    // else smaller
     let lines = split_even(&words, max_lines, &|l: &str| width(l));
     let w = widest(&lines);
-    let mut f = (room / w).min(1.0);
+    let mut f = (hard / w).min(1.0);
     if !fits_height(max_lines, f) {
         f = f.min(max_h / (max_lines as f64 * pitch));
     }
