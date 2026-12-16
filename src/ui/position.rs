@@ -191,16 +191,13 @@ pub fn auto_place(s: &Settings, style: &str, opts: &CardOptions, series: &Series
     if own_place || !auto_on(s, style, opts) {
         return opts.clone();
     }
-    let Some(mut map) = crate::clearspot::BusyMap::of_file(picture) else {
+    let Some(map) = crate::clearspot::BusyMap::of_file(picture) else {
         eprintln!("clear spot: can't read {}", picture.display());
         return opts.clone();
     };
-    // Sticker Cut: the characters it cuts out are kept clear too
+    // Sticker Cut places its own title clear of the characters it cuts out
     if style == "sticker cut" {
-        let everyone = opts.values.get("cut_out").map(|v| v.eq_ignore_ascii_case("everyone")).unwrap_or(false);
-        if let Ok(Some(cut)) = crate::cutout::for_picture(picture, everyone) {
-            map.people.extend(cut.boxes.iter().copied());
-        }
+        return opts.clone();
     }
     let base = base_of(opts);
     let group = match group_for(s, style, &base, (series, ep)) {

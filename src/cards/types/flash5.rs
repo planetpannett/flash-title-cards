@@ -19,8 +19,10 @@ pub struct StickerCut {
     mask: Option<String>,
     /// which side the title goes: "left", "right", "middle", or "spot" (the clear spot found)
     side: String,
-    /// the clear spot found away from the characters (offset from the middle)
+    /// the clear spot found away from the characters (offset from the middle), and the size the
+    /// title is drawn at to fit there
     spot: Option<(i64, i64)>,
+    spot_scale: f64,
     outline: f64,
     outline_color: String,
     shadow: f64,
@@ -38,9 +40,11 @@ impl StickerCut {
         let mask = a.opt_s("ftc_cutout_mask").filter(|m| !m.trim().is_empty() && std::path::Path::new(m).exists());
         // Side: Auto (the side away from the characters, worked out from the cut-out) or set
         let chosen = a.s("side", "auto").to_lowercase();
+        // with characters cut out, the title always goes in the clear spot found (within the side
+        // asked for); without, on the side asked for
         let side = match chosen.as_str() {
-            "left" | "right" | "middle" => chosen,
             _ if mask.is_some() => "spot".into(),
+            "left" | "right" | "middle" => chosen,
             _ => "middle".into(),
         };
         StickerCut {
@@ -49,6 +53,7 @@ impl StickerCut {
                 (Some(x), Some(y)) => Some((x, y)),
                 _ => None,
             },
+            spot_scale: a.fl("ftc_cutout_scale", 1.0).clamp(0.4, 1.0),
             mask,
             side,
             outline: a.fl("outline", 28.0).clamp(0.0, 100.0),
@@ -144,8 +149,13 @@ impl Card for StickerCut {
             "spot" => self.spot.unwrap_or((0, 0)),
             _ => (0, 0),
         };
-        let tf = c.title_font(200.0, 1.0, -40);
-        let ty = sy + c.font.vertical_shift;
+        let k = if self.side == "spot" { self.spot_scale } else { 1.0 };
+        let tf = c.title_font(290.0 * k, 1.0, (-58.0 * k) as i64);
+        // the whole title stays on the card, clear of its edges, however big it's drawn
+        let (tw, th0) = c.text_box(m, &tf, &c.title);
+        let (hx, hy) = ((1600.0 - tw / 2.0 - 110.0).max(0.0) as i64, (900.0 - th0 / 2.0 - 90.0).max(0.0) as i64);
+        let x = x.clamp(-hx, hx);
+        let ty = (sy + c.font.vertical_shift).clamp(-hy, hy);
         let index = c.index(" · ");
         if self.kicker && !index.is_empty() {
             let th = c.title_height(m, &tf).max(170.0);

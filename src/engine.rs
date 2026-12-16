@@ -408,6 +408,7 @@ pub fn episode_info(series: &Series, ep: &Episode) -> EpisodeInfo {
         title: ep.title.clone(),
         season_episode_max: series.season_max(ep.season),
         watched: ep.watched,
+        library: series.library.clone(),
     }
 }
 
@@ -442,16 +443,40 @@ pub fn render(
     // downloads the first time)
     if style_id == "sticker cut" && !crate::fit::measuring() {
         let everyone = opts.values.get("cut_out").map(|v| v.eq_ignore_ascii_case("everyone")).unwrap_or(false);
-        match crate::cutout::for_picture(source, everyone).map_err(|e| format!("Sticker Cut: {e}"))? {
+        let kind = crate::cutout::Kind::choose(opts.values.get("cut_out_model").map(String::as_str).unwrap_or("auto"), &info.library);
+        match crate::cutout::for_picture(source, everyone, kind).map_err(|e| format!("Sticker Cut: {e}"))? {
             Some(cut) => {
                 opts.values.insert("ftc_cutout_mask".into(), for_magick(&cut.mask).display().to_string());
-                opts.values.insert("ftc_cutout_side".into(), crate::cutout::clear_side(&cut.boxes).into());
-                // a title box about the size Sticker Cut draws (wider for longer titles)
+                // the title always goes clear of the characters: the clearest spot (in the half
+                // asked for, if a side is), made smaller if that's what it takes to fit
+                let (from, to) = match opts.values.get("side").map(|v| v.to_lowercase()).as_deref() {
+                    Some("left") => (0.0, 0.5),
+                    Some("right") => (0.5, 1.0),
+                    _ => (0.0, 1.0),
+                };
                 let len = info.title.chars().count() as f32;
-                let w = (0.22 + len * 0.006).clamp(0.26, 0.42);
-                if let Some((x, y)) = crate::cutout::clear_spot(&cut.mask, w, 0.30) {
+                // (the title's box at full size, about what Sticker Cut draws; it's only made a
+                // little smaller when there's no clear room)
+                let w = (0.26 + len * 0.008).clamp(0.30, 0.48);
+                // about 11 letters a line; each line about a ninth of the card's height
+                let lines = (len / 11.0).ceil().clamp(1.0, 4.0);
+                let h = (0.06 + lines * 0.115).min(0.56);
+                let mut best: Option<(i64, i64, f32, f32)> = None;
+                for scale in [1.0f32, 0.9, 0.8] {
+                    if let Some((x, y, c)) = crate::cutout::clear_spot(&cut.mask, w * scale, h * scale, from, to) {
+                        if best.map(|b| c < b.2).unwrap_or(true) {
+                            best = Some((x, y, c, scale));
+                        }
+                        if c < 0.04 {
+                            best = Some((x, y, c, scale));
+                            break;
+                        }
+                    }
+                }
+                if let Some((x, y, _, scale)) = best {
                     opts.values.insert("ftc_cutout_x".into(), x.to_string());
                     opts.values.insert("ftc_cutout_y".into(), y.to_string());
+                    opts.values.insert("ftc_cutout_scale".into(), format!("{scale:.2}"));
                 }
             }
             None => {

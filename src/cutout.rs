@@ -1,37 +1,79 @@
-//! Cutting the characters out of an episode picture, for Sticker Cut. Uses the anime
-//! segmentation model isnet-anime (SkyTNT's anime-segmentation, Apache 2.0), run with tract.
-//! The model is large (about 170 MB), so it's downloaded the first time it's needed, into the
-//! app's data folder, rather than coming with the installer. Each picture is cut out once:
-//! the result is kept next to the app's other data and used again.
+//! Cutting the characters out of an episode picture, for Sticker Cut, with one of two models run
+//! with tract: for anime, isnet-anime (SkyTNT's anime-segmentation, Apache 2.0); for real
+//! people, u2net_human_seg (U²-Net, Apache 2.0). Each is about 170 MB, so it's downloaded the
+//! first time it's needed, into the app's data folder, rather than coming with the installer.
+//! Each picture is cut out once: the result is kept and used again.
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use tract_onnx::prelude::*;
 
 type Model = std::sync::Arc<TypedRunnableModel>;
 
-const SIZE: usize = 1024;
-pub const MODEL_URL: &str = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-anime.onnx";
-/// the download is about 176 MB; anything much smaller is a failed download
+/// Which cut-out model: drawn characters or real people
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Anime,
+    People,
+}
+
+impl Kind {
+    /// "anime" or "people"; "auto" (or anything else) goes by the Plex library's name
+    pub fn choose(setting: &str, library: &str) -> Kind {
+        match setting.trim().to_lowercase().as_str() {
+            "anime" => Kind::Anime,
+            "people" | "real people" => Kind::People,
+            _ if library.to_lowercase().contains("anime") => Kind::Anime,
+            _ => Kind::People,
+        }
+    }
+    fn file(self) -> &'static str {
+        match self {
+            Kind::Anime => "isnet-anime.onnx",
+            Kind::People => "u2net_human_seg.onnx",
+        }
+    }
+    fn url(self) -> String {
+        format!("https://github.com/danielgatis/rembg/releases/download/v0.0.0/{}", self.file())
+    }
+    fn size(self) -> usize {
+        match self {
+            Kind::Anime => 1024,
+            Kind::People => 320,
+        }
+    }
+    fn std(self) -> [f32; 3] {
+        match self {
+            Kind::Anime => [1.0, 1.0, 1.0],
+            Kind::People => [0.229, 0.224, 0.225],
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Anime => "anime",
+            Kind::People => "people",
+        }
+    }
+}
+
+/// each download is about 170 MB; anything much smaller is a failed download
 const MODEL_MIN_BYTES: u64 = 150_000_000;
 
-/// Where the model is kept (FTC_CUTOUT_MODEL points elsewhere, for tests)
-pub fn model_path() -> PathBuf {
-    if let Some(p) = std::env::var_os("FTC_CUTOUT_MODEL") {
-        return PathBuf::from(p);
-    }
-    crate::paths::data_dir().join("models").join("isnet-anime.onnx")
+/// Where a model is kept (FTC_MODELS_DIR points elsewhere, for tests)
+pub fn model_path(kind: Kind) -> PathBuf {
+    let dir = std::env::var_os("FTC_MODELS_DIR").map(PathBuf::from).unwrap_or_else(|| crate::paths::data_dir().join("models"));
+    dir.join(kind.file())
 }
 
-pub fn model_ready() -> bool {
-    std::fs::metadata(model_path()).map(|m| m.len() >= MODEL_MIN_BYTES).unwrap_or(false)
+pub fn model_ready(kind: Kind) -> bool {
+    std::fs::metadata(model_path(kind)).map(|m| m.len() >= MODEL_MIN_BYTES).unwrap_or(false)
 }
 
-/// Download the model if it isn't there yet (one at a time, however many cards ask)
-pub fn ensure_model() -> Result<PathBuf, String> {
+/// Download a model if it isn't there yet (one at a time, however many cards ask)
+pub fn ensure_model(kind: Kind) -> Result<PathBuf, String> {
     static DOWNLOADING: Mutex<()> = Mutex::new(());
-    let path = model_path();
+    let path = model_path(kind);
     let _one = DOWNLOADING.lock().unwrap_or_else(|e| e.into_inner());
-    if model_ready() {
+    if model_ready(kind) {
         return Ok(path);
     }
     if let Some(dir) = path.parent() {
@@ -43,9 +85,9 @@ pub fn ensure_model() -> Result<PathBuf, String> {
         .timeout(std::time::Duration::from_secs(1800))
         .user_agent(&format!("FlashTitleCards/{}", env!("CARGO_PKG_VERSION")))
         .build()
-        .get(MODEL_URL)
+        .get(&kind.url())
         .call()
-        .map_err(|e| format!("couldn't download the cut-out model (about 170 MB, needed once) – are you online? ({e})"))?;
+        .map_err(|e| format!("couldn't download the {} cut-out model (about 170 MB, needed once) – are you online? ({e})", kind.name()))?;
     let mut file = std::fs::File::create(&part).map_err(|e| e.to_string())?;
     std::io::copy(&mut resp.into_reader(), &mut file).map_err(|e| format!("download stopped: {e}"))?;
     drop(file);
@@ -58,42 +100,57 @@ pub fn ensure_model() -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn model() -> Result<&'static Mutex<Model>, String> {
-    static MODEL: OnceLock<Mutex<Model>> = OnceLock::new();
-    if let Some(m) = MODEL.get() {
+fn model(kind: Kind) -> Result<&'static Mutex<Model>, String> {
+    static ANIME: OnceLock<Mutex<Model>> = OnceLock::new();
+    static PEOPLE: OnceLock<Mutex<Model>> = OnceLock::new();
+    let cell = match kind {
+        Kind::Anime => &ANIME,
+        Kind::People => &PEOPLE,
+    };
+    if let Some(m) = cell.get() {
         return Ok(m);
     }
-    let path = ensure_model()?;
+    let path = ensure_model(kind)?;
+    let size = kind.size();
     let m = tract_onnx::onnx()
         .model_for_path(&path)
-        .and_then(|m| m.with_input_fact(0, f32::fact([1, 3, SIZE, SIZE]).into()))
+        .and_then(|m| m.with_input_fact(0, f32::fact([1, 3, size, size]).into()))
         .and_then(|m| m.into_optimized())
         .and_then(|m| m.into_runnable())
         .map_err(|e| format!("couldn't load the cut-out model: {e}"))?;
-    let _ = MODEL.set(Mutex::new(m));
-    Ok(MODEL.get().unwrap())
+    let _ = cell.set(Mutex::new(m));
+    Ok(cell.get().unwrap())
 }
 
-/// How sure the model is, per pixel, that it's part of a character (0–255), at the picture's size
-pub fn raw_mask(img: &image::DynamicImage) -> Result<image::GrayImage, String> {
-    let m = model()?;
-    let small = img.resize_exact(SIZE as u32, SIZE as u32, image::imageops::FilterType::Triangle).to_rgb8();
+/// How sure the model is, per pixel, that it's part of a character (0–255), at the picture's
+/// size. The picture is looked at twice, as it is and mirrored, and the two put together: a
+/// part missed one way is often found the other.
+pub fn raw_mask(img: &image::DynamicImage, kind: Kind) -> Result<image::GrayImage, String> {
+    let a = raw_mask_once(img, kind)?;
+    let b = image::imageops::flip_horizontal(&raw_mask_once(&img.fliph(), kind)?);
+    Ok(image::GrayImage::from_fn(a.width(), a.height(), |x, y| image::Luma([a.get_pixel(x, y)[0].max(b.get_pixel(x, y)[0])])))
+}
+
+fn raw_mask_once(img: &image::DynamicImage, kind: Kind) -> Result<image::GrayImage, String> {
+    let m = model(kind)?;
+    let size = kind.size();
+    let small = img.resize_exact(size as u32, size as u32, image::imageops::FilterType::Triangle).to_rgb8();
     let max = small.as_raw().iter().copied().max().unwrap_or(255).max(1) as f32;
-    let mean = [0.485f32, 0.456, 0.406];
-    let input: Tensor = tract_ndarray::Array4::from_shape_fn((1, 3, SIZE, SIZE), |(_, c, y, x)| {
-        small.get_pixel(x as u32, y as u32)[c] as f32 / max - mean[c]
+    let (mean, std) = ([0.485f32, 0.456, 0.406], kind.std());
+    let input: Tensor = tract_ndarray::Array4::from_shape_fn((1, 3, size, size), |(_, c, y, x)| {
+        (small.get_pixel(x as u32, y as u32)[c] as f32 / max - mean[c]) / std[c]
     })
     .into();
     let out = m.lock().unwrap_or_else(|e| e.into_inner()).run(tvec!(input.into())).map_err(|e| format!("cut-out failed: {e}"))?;
     let v = out[0].to_plain_array_view::<f32>().map_err(|e| e.to_string())?;
     let (lo, hi) = v.iter().fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
     let span = (hi - lo).max(1e-6);
-    let mut m1024 = image::GrayImage::new(SIZE as u32, SIZE as u32);
+    let mut small_mask = image::GrayImage::new(size as u32, size as u32);
     for (i, &x) in v.iter().enumerate() {
-        let (y, xx) = (i / SIZE, i % SIZE);
-        m1024.put_pixel(xx as u32, y as u32, image::Luma([(((x - lo) / span) * 255.0).round() as u8]));
+        let (y, xx) = (i / size, i % size);
+        small_mask.put_pixel(xx as u32, y as u32, image::Luma([(((x - lo) / span) * 255.0).round() as u8]));
     }
-    Ok(image::imageops::resize(&m1024, img.width(), img.height(), image::imageops::FilterType::Triangle))
+    Ok(image::imageops::resize(&small_mask, img.width(), img.height(), image::imageops::FilterType::Triangle))
 }
 
 /// A picture's characters: the mask to cut them out with (white = character), and where they
@@ -111,7 +168,10 @@ pub fn keep_parts(raw: &image::GrayImage, everyone: bool) -> Option<(image::Gray
     // find the pieces on a small copy
     let (sw, sh) = (320u32, ((320 * h) / w.max(1)).max(1));
     let small = image::imageops::resize(raw, sw, sh, image::imageops::FilterType::Triangle);
-    let on: Vec<bool> = small.pixels().map(|p| p[0] >= 128).collect();
+    // fainter parts count too, and small holes and gaps are filled (grow, then shrink back)
+    let firm = image::GrayImage::from_fn(sw, sh, |x, y| image::Luma([if small.get_pixel(x, y)[0] >= 90 { 255 } else { 0 }]));
+    let closed = shrink(&grow(&grow(&grow(&firm))), 3);
+    let on: Vec<bool> = closed.pixels().map(|p| p[0] >= 128).collect();
     let mut label = vec![0u32; on.len()];
     let mut sizes: Vec<(usize, u32, u32, u32, u32)> = vec![(0, 0, 0, 0, 0)]; // (area, x0, y0, x1, y1)
     for start in 0..on.len() {
@@ -152,7 +212,7 @@ pub fn keep_parts(raw: &image::GrayImage, everyone: bool) -> Option<(image::Gray
     if biggest * 100 < total * 3 {
         return None;
     }
-    let min = if everyone { (total / 200).max(1) } else { (biggest / 4).max(total / 200).max(1) };
+    let min = if everyone { (total / 200).max(1) } else { (biggest * 15 / 100).max(total / 200).max(1) };
     let kept: Vec<bool> = sizes.iter().map(|s| s.0 >= min).collect();
     let mut boxes = Vec::new();
     for (i, s) in sizes.iter().enumerate().skip(1) {
@@ -168,9 +228,27 @@ pub fn keep_parts(raw: &image::GrayImage, everyone: bool) -> Option<(image::Gray
     let grown = image::imageops::resize(&imageproc_dilate(&keep_small), w, h, image::imageops::FilterType::Triangle);
     let mask = image::GrayImage::from_fn(w, h, |x, y| {
         let k = grown.get_pixel(x, y)[0] as u32;
-        image::Luma([((raw.get_pixel(x, y)[0] as u32 * k) / 255) as u8])
+        // lift fainter parts of a kept character so they aren't see-through
+        let r = raw.get_pixel(x, y)[0] as u32;
+        let r = if r >= 90 { 255.min(r * 2) } else { r };
+        image::Luma([((r * k) / 255) as u8])
     });
     Some((mask, boxes))
+}
+
+fn grow(m: &image::GrayImage) -> image::GrayImage {
+    imageproc_dilate(m)
+}
+
+/// `n` 1-pixel shrinks of a small black-and-white picture
+fn shrink(m: &image::GrayImage, n: usize) -> image::GrayImage {
+    let mut out = m.clone();
+    for _ in 0..n {
+        let inv = image::GrayImage::from_fn(out.width(), out.height(), |x, y| image::Luma([255 - out.get_pixel(x, y)[0]]));
+        let g = imageproc_dilate(&inv);
+        out = image::GrayImage::from_fn(g.width(), g.height(), |x, y| image::Luma([255 - g.get_pixel(x, y)[0]]));
+    }
+    out
 }
 
 /// A 1-pixel grow of a small black-and-white picture
@@ -192,12 +270,12 @@ fn imageproc_dilate(m: &image::GrayImage) -> image::GrayImage {
 
 /// The characters cut out of `picture`, worked out once and kept (in the data folder's
 /// cutouts\ folder, named after the picture and when it last changed)
-pub fn for_picture(picture: &Path, everyone: bool) -> Result<Option<Cutout>, String> {
+pub fn for_picture(picture: &Path, everyone: bool, kind: Kind) -> Result<Option<Cutout>, String> {
     let meta = std::fs::metadata(picture).map_err(|e| format!("{}: {e}", picture.display()))?;
     let stamp = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     std::hash::Hash::hash(&picture.to_string_lossy(), &mut hasher);
-    let key = format!("{:016x}-{stamp}-{}", std::hash::Hasher::finish(&hasher), if everyone { "all" } else { "main" });
+    let key = format!("{:016x}-{stamp}-{}-{}", std::hash::Hasher::finish(&hasher), kind.name(), if everyone { "all" } else { "main" });
     let dir = crate::paths::data_dir().join("cutouts");
     let _ = std::fs::create_dir_all(&dir);
     let mask_path = dir.join(format!("{key}.png"));
@@ -213,11 +291,11 @@ pub fn for_picture(picture: &Path, everyone: bool) -> Result<Option<Cutout>, Str
     }
     let img = image::open(picture).map_err(|e| format!("{}: {e}", picture.display()))?;
     // the raw cut-out is shared by "main" and "everyone"
-    let raw_path = dir.join(format!("{:016x}-{stamp}-raw.png", std::hash::Hasher::finish(&hasher)));
+    let raw_path = dir.join(format!("{:016x}-{stamp}-{}-raw.png", std::hash::Hasher::finish(&hasher), kind.name()));
     let raw = match image::open(&raw_path) {
         Ok(r) => r.to_luma8(),
         Err(_) => {
-            let r = raw_mask(&img)?;
+            let r = raw_mask(&img, kind)?;
             let _ = r.save(&raw_path);
             r
         }
@@ -248,9 +326,10 @@ pub fn clear_side(boxes: &[(f32, f32, f32, f32)]) -> &'static str {
 }
 
 /// Where the title goes clear of the characters: the centre of the title's box as an offset
-/// from the middle of a 3200×1800 card. Looks at every spot for a box `w`×`h` (shares of the
-/// card) and takes the one covering least of them, a little in favour of the middle height.
-pub fn clear_spot(mask: &Path, w: f32, h: f32) -> Option<(i64, i64)> {
+/// from the middle of a 3200×1800 card, and how much of the box is on them (0–1). Looks at every
+/// spot for a box `w`×`h` (shares of the card) with its centre between `from` and `to` across,
+/// and takes the one covering least of them, a little in favour of the middle height.
+pub fn clear_spot(mask: &Path, w: f32, h: f32, from: f32, to: f32) -> Option<(i64, i64, f32)> {
     let m = image::open(mask).ok()?.to_luma8();
     let (gw, gh) = (64u32, 36u32);
     let g = image::imageops::resize(&m, gw, gh, image::imageops::FilterType::Triangle);
@@ -266,20 +345,25 @@ pub fn clear_spot(mask: &Path, w: f32, h: f32) -> Option<(i64, i64)> {
         if n == 0 { 1.0 } else { t as f32 / (n as f32 * 255.0) }
     };
     let (bw, bh) = (((w * gw as f32) as u32).clamp(4, gw - 2), ((h * gh as f32) as u32).clamp(3, gh - 2));
-    let margin = 3u32;
-    let mut best: Option<(f32, u32, u32)> = None;
-    for y0 in margin..=(gh - bh - margin).max(margin) {
-        for x0 in margin..=(gw - bw - margin).max(margin) {
+    // keep clear of the card's edges (more at the top and bottom)
+    let (mx, my) = (3u32, 3u32);
+    let mut best: Option<(f32, f32, u32, u32)> = None;
+    for y0 in my..=(gh.saturating_sub(bh + my)).max(my) {
+        for x0 in mx..=(gw.saturating_sub(bw + mx)).max(mx) {
+            let cx = (x0 as f32 + bw as f32 / 2.0) / gw as f32;
+            if cx < from || cx > to {
+                continue;
+            }
             let c = cov(x0, y0, x0 + bw, y0 + bh);
             let cy = (y0 as f32 + bh as f32 / 2.0) / gh as f32;
-            let cost = c + (cy - 0.5).abs() * 0.08;
+            let cost = c + (cy - 0.5).abs() * 0.04;
             if best.map(|b| cost < b.0).unwrap_or(true) {
-                best = Some((cost, x0, y0));
+                best = Some((cost, c, x0, y0));
             }
         }
     }
-    let (_, x0, y0) = best?;
+    let (_, c, x0, y0) = best?;
     let cx = (x0 as f32 + bw as f32 / 2.0) / gw as f32;
     let cy = (y0 as f32 + bh as f32 / 2.0) / gh as f32;
-    Some((((cx - 0.5) * 3200.0) as i64, ((cy - 0.5) * 1800.0) as i64))
+    Some((((cx - 0.5) * 3200.0) as i64, ((cy - 0.5) * 1800.0) as i64, c))
 }

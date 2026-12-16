@@ -7588,7 +7588,7 @@
   ],
   "supports_custom_fonts": true,
   "supports_custom_seasons": true,
-  "description": "The episode's characters cut out with a thick white outline and a soft shadow, over the rest of the picture blurred and darkened, with a heavy title beside them. Made for anime; the cut-out model downloads the first time it's used.",
+  "description": "The episode's characters cut out with a thick white outline and a soft shadow, over the rest of the picture blurred and darkened, with a heavy title beside them, always kept off them. Works on anime and live action (a cut-out model for each downloads the first time it's needed).",
   "font_file": "flash2/ArchivoBlack-Regular.ttf",
   "font_color": "white",
   "font_case": "upper",
@@ -7628,13 +7628,14 @@
    "darken_color",
    "background_blur",
    "text_shadow",
-   "season_episode_text"
+   "season_episode_text",
+   "cut_out_model"
   ],
   "extras": [
    {
     "name": "Side",
     "identifier": "side",
-    "description": "Which side the title goes: Auto puts it away from the characters",
+    "description": "Which side the title goes: Auto finds the clearest spot away from the characters; Left or Right look for one on that side",
     "tooltip": "Default is auto.",
     "default": "auto",
     "allowed_values": [
@@ -7653,6 +7654,18 @@
     "allowed_values": [
      "main",
      "everyone"
+    ]
+   },
+   {
+    "name": "Cut-out Model",
+    "identifier": "cut_out_model",
+    "description": "Which cut-out model: Auto uses the anime one for an anime library and the people one for everything else",
+    "tooltip": "Default is auto.",
+    "default": "auto",
+    "allowed_values": [
+     "auto",
+     "anime",
+     "people"
     ]
    },
    {

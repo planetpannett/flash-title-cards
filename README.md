@@ -126,9 +126,9 @@ of your series.
 
 * **Sticker Cut** – the episode's characters are cut out of the picture and given a thick
   outline and a soft shadow, over the rest of the picture blurred and darkened, with a heavy
-  title in the clearest spot beside them. Made for anime: it uses an anime cut-out model
-  (isnet-anime, about 170 MB) that runs on your PC and downloads the first time the style is
-  used. Outline (with a thickness slider and colour), shadow, darken, background blur and text
+  title in the clearest spot beside them, always kept off them. It works on anime and live
+  action: a cut-out model for each (isnet-anime and u2net_human_seg, about 170 MB each) runs on
+  your PC and downloads the first time it's needed; Auto picks by the Plex library. Outline (with a thickness slider and colour), shadow, darken, background blur and text
   shadow each switch on and off; cut out the main character(s) or everyone. A frame with nobody
   clear in it gets the darkened picture with the title in the middle.
 * **Text position** – every style has **Across: Left / Middle / Right** and **Up/down: Top /

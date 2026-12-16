@@ -8,6 +8,12 @@
    hyphen, and a tiny SEASON ONE · EPISODE ONE above)
  - Sticker Cut's outline, shadow, darken, background blur and text shadow each have an on/off
    switch and a slider; the outline has a thickness slider and its own colour
+ - Sticker Cut works on live action too: a cut-out model for real people as well as the anime one.
+   Cut-out Model: Auto (anime for an anime library, people for the rest), Anime or People. Each
+   model downloads the first time it's needed
+ - Sticker Cut finds characters better: each picture is looked at twice (as it is and mirrored),
+   small gaps are filled and fainter parts kept. The title is always kept off the characters it
+   cuts out (only made a little smaller if there's no room), starts bigger, and stays on the card
  - A compact right-click menu for cards: 9 short rows in place of 20 tall ones, with Picture,
    Design and More side menus ("Add to queue" is in it once). The series list's menu is compact
    too

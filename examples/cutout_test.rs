@@ -6,7 +6,8 @@ fn main() {
     for (i, p) in a[2..].iter().enumerate() {
         let img = image::open(p).unwrap();
         let t = std::time::Instant::now();
-        match ftc::cutout::raw_mask(&img) {
+        let kind = if std::env::var("FTC_KIND").as_deref() == Ok("anime") { ftc::cutout::Kind::Anime } else { ftc::cutout::Kind::People };
+        match ftc::cutout::raw_mask(&img, kind) {
             Ok(m) => {
                 println!("{p}: {:.2}s", t.elapsed().as_secs_f32());
                 m.save(out.join(format!("{i}.png"))).unwrap();

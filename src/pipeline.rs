@@ -278,6 +278,8 @@ pub struct EpisodeInfo {
     pub title: String,
     pub season_episode_max: i64,
     pub watched: bool,
+    /// the Plex library the series is in (Sticker Cut picks its cut-out model by it)
+    pub library: String,
 }
 
 /// The user's choices for one series (or the defaults).
