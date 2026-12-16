@@ -537,14 +537,15 @@ impl Editor {
 }
 
 /// Open the editor for a style with the options being worked on
-/// Move text opened on Cut-out, for one episode's picture (from the library's right-click menu)
-pub fn open_cut(app: &mut App, series: &str, ep: Option<&str>) {
+/// Edit style, from a card's right-click menu: the card's own style in Move text, on that
+/// episode's picture (Sticker Cut also gets its Cut-out tab there)
+pub fn open_for_card(app: &mut App, series: &str, ep: Option<&str>) {
+    let cfg = app.lib.config_for(series);
+    let (style, _) = engine::style_and_options(&app.settings, &cfg);
     app.selected = Some(series.to_string());
     app.preview_ep = ep.map(str::to_string);
-    open(app, "sticker cut");
-    if let Some(ed) = app.editor.as_mut() {
-        ed.cut_mode = true;
-    }
+    app.style_sel = style.clone();
+    open(app, &style);
 }
 
 pub fn open(app: &mut App, style: &str) {

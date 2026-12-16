@@ -8,7 +8,8 @@
    in or out (snapping to their edges), draw a box round someone it missed so it looks again just
    there, or click a character to keep or drop them. Back to automatic and No cut-out are there
    too. Step through the series' episodes with the arrows or the episode list. The fix is kept
-   for that episode's picture. Every card's right-click menu has Fix the cut-out… as well.
+   for that episode's picture. A card's right-click menu has Edit style…, which opens its style on that episode's
+   picture (with the Cut-out tab when the style is Sticker Cut).
  - Sticker Cut's outline goes round the outside of the characters only (no white rings round
    holes inside them), and small holes inside a character (the inside of a cup) are filled.
  - 3 new styles (71 in all): **Sticker Cut** (the characters cut out with a thick outline and a

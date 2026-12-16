@@ -1089,8 +1089,8 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
             app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::Episodes(k, vec![e]), What::Remake, p, c));
             ui.close_menu();
         }
-        if ui.button("Fix the cut-out…").on_hover_text("Sticker Cut: fix the characters cut out of this episode's picture (opens Move text on Cut-out)").clicked() {
-            super::editor_page::open_cut(app, &key, Some(&ep_key));
+        if ui.button("Edit style…").on_hover_text("Open this card's style on this episode's picture: move the text, and fix the cut-out when the style has one").clicked() {
+            super::editor_page::open_for_card(app, &key, Some(&ep_key));
             ui.close_menu();
         }
         let ep_name = format!("{} S{:02}E{:02}", series.title, ep.season, ep.episode);
