@@ -319,6 +319,8 @@ fn text_section(app: &mut App, ui: &mut egui::Ui) {
                 ui.spacing_mut().slider_width = (ui.available_width() - 90.0).max(120.0);
                 ui.add(egui::Slider::new(&mut app.draft.text_area, 30.0..=40.0).step_by(1.0).suffix("%").max_decimals(0));
             });
+            switch(ui, &mut app.draft.long_words_past_area, "Long words may go past the text area")
+                .on_hover_text("A word wider than the text area runs past it, up to the card's edge, instead of the whole title getting smaller. A box width set in the style editor is always kept to.");
         }
         ui.add_space(4.0);
         switch(ui, &mut app.draft.auto_spot, "Put the title in a clear spot")

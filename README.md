@@ -140,7 +140,8 @@ of your series.
   The writing and the boxes with it are moved together; shadows and glows go with them.
 * **Titles that fit** – a title takes at most the **text area** (Settings → Text, 30–40% of the
   card's width, 35% to start). Too wide, its last words drop onto the next line, and only then
-  does it get smaller; it never goes off the card. Short titles grow a little. Each style is
+  does it get smaller; it never goes off the card. With **Long words may go past the text area** on, a word wider
+  than the text area runs past it (up to the card's edge) instead of the title getting smaller. Short titles grow a little. Each style is
   measured once for this (the app comes with all of them measured).
 * **Put the title in a clear spot** – each card looks at its own picture and puts the writing
   in the quietest of the places you've ticked on a 9-box card, keeping off people first, and the fade

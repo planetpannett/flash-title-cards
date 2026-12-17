@@ -5,6 +5,9 @@
    itself, so a short title shows both colours, and it works on every style: the title is drawn
    as usual, then its letters filled with the gradient. The season and episode text keep their
    own colour
+ - Settings → Text: Long words may go past the text area. Off (as before), a word wider than the
+   text area makes the whole title smaller. On, the text area still decides where titles wrap,
+   but a long word may run past it, up to the card's edge, so the title keeps its size
 
 ## Flash Title Cards 1.6.1
 
