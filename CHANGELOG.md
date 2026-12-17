@@ -37,6 +37,9 @@
  - Bold Fade: with Put the title in a clear spot (or a moved title), the title stayed where it was
    while the season text moved – a title with a long word broken by a hyphen wasn't recognised.
    Bold Fade's titles are also measured with their hyphens now, so they keep their size
+ - Automatic runs (the hourly check for new episodes and the nightly run) only make cards for
+   shows you've made cards for. A show you've never started – a new one on Plex included – is
+   left alone until you make its cards; before, it got cards in the default style
  - The series header's buttons wrap onto a second line in a narrow window instead of pushing the
    page sideways
 

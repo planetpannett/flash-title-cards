@@ -1036,10 +1036,11 @@ pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &At
     let lib = Library::load();
     let mut work: Vec<(Series, Episode)> = Vec::new();
     for series in &lib.series {
-        if lib.config_for(&series.key).disabled {
-            if !matches!(scope, Scope::Series(_) | Scope::Season(..) | Scope::Episodes(..) | Scope::SeriesList(_)) {
-                continue;
-            }
+        // automatic runs (the nightly run, the hourly check, everything at once) only carry on
+        // series that cards have been made for; one never started is left until you start it
+        let automatic = matches!(scope, Scope::All | Scope::New(_));
+        if automatic && (lib.config_for(&series.key).disabled || !started(&lib, series)) {
+            continue;
         }
         let in_scope = |ep: &Episode| match &scope {
             Scope::All => true,
@@ -1289,12 +1290,16 @@ pub fn preview_at(
     render(&small, style, opts, &info, &source, logo, out, "normal")
 }
 
+/// Whether cards have been started for a series: it has a style remembered for it or a card made
+/// (or imported). Automatic runs only make cards for these.
+pub fn started(lib: &Library, series: &Series) -> bool {
+    lib.config_for(&series.key).style.is_some() || series.episodes.iter().any(|e| lib.cards.contains_key(&e.key))
+}
+
 /// Episodes of a series with no card yet, when the series has a style remembered for it (or has
 /// had cards made before): what its Continue button makes.
 pub fn continue_count(s: &Settings, lib: &Library, series: &Series) -> usize {
-    let cfg = lib.config_for(&series.key);
-    let started = cfg.style.is_some() || series.episodes.iter().any(|e| lib.cards.contains_key(&e.key));
-    if !started {
+    if !started(lib, series) {
         return 0;
     }
     series.episodes.iter().filter(|e| status(s, lib, series, e) == Status::Missing).count()
