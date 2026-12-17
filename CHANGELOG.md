@@ -1,3 +1,13 @@
+## Flash Title Cards 1.6.3
+
+ - Gradient titles: with Put the title in a clear spot (or text moved in the style editor), the
+   season and episode text stayed where the style draws it while the title moved. Styles that
+   draw the season and the episode text side by side (Standard and others) now move them with
+   the title, each keeping its colour
+ - A short title that's also a word of the season or episode text ("One" with "Season One", "Two"
+   with "Episode Two") was moved twice with Put the title in a clear spot or a moved title, so it
+   could end up off the card (seen on Film Still)
+
 ## Flash Title Cards 1.6.2
 
  - Gradient title colour: on Card styles, Font colour is Solid or Gradient. Gradient adds a second

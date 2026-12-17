@@ -411,7 +411,13 @@ pub fn apply_edits(
     if any_text {
         for (i, slot) in layer_of.iter_mut().enumerate() {
             if let Some(d) = drawn_text(i) {
-                let set: Vec<usize> = (0..moves.len()).filter(|&m| moves[m].active() && moves[m].matches(d)).collect();
+                let mut set: Vec<usize> = (0..moves.len()).filter(|&m| moves[m].active() && moves[m].matches(d)).collect();
+                // text that is the title itself is only the title, even when the title is a word
+                // of the season or episode text (a title "Two" with "Episode Two")
+                let title_text = moves.iter().find(|m| matches!(m.kind, PieceKind::Title)).and_then(|m| m.texts.first()).map(|t| plain(t));
+                if title_text.as_deref() == Some(plain(d).as_str()) {
+                    set.retain(|&m| !matches!(moves[m].kind, PieceKind::Index | PieceKind::Season | PieceKind::Episode));
+                }
                 // the lines of a title on several lines, each with changes of its own
                 let lined = d.contains('\n') && d.split('\n').any(|line| line_set(moves, line).is_some());
                 if !set.is_empty() || lined {
@@ -463,8 +469,13 @@ pub fn apply_edits(
             // a layer the size of the whole card (a shadow drawn on a see-through card) isn't
             // resized whole – that would move it; its text is changed where it's drawn
             let card_layer = (i..c).any(|k| args[k] == "-size" && k + 1 < n && args[k + 1].starts_with("3200x1800") || args[k].starts_with("-size 3200x1800"));
-            if sets.len() == 1 && !(i..c).any(reads_file) && !(card_layer && sets[0].iter().any(|&m| (moves[m].scale - 1.0).abs() > 0.001)) {
-                let e = effect(moves, sets[0]);
+            // texts that move the same way (the season text and the episode text with colours of
+            // their own, as a gradient gives them) still move as one group; each keeps its colour
+            let effs: Vec<Effect> = sets.iter().map(|s| effect(moves, s)).collect();
+            let same_motion = !effs.is_empty()
+                && effs.windows(2).all(|w| w[0].dx == w[1].dx && w[0].dy == w[1].dy && (w[0].scale - w[1].scale).abs() < 1e-9 && w[0].hide == w[1].hide);
+            if same_motion && !(i..c).any(reads_file) && !(card_layer && (effs[0].scale - 1.0).abs() > 0.001) {
+                let e = Effect { fill: None, font: None, ..effs[0].clone() };
                 if e.moves() {
                     whole.push((i, c, e));
                 }

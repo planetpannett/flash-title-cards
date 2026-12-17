@@ -1,6 +1,6 @@
 [package]
 name = "flash-title-cards"
-version = "1.6.2"
+version = "1.6.3"
 edition = "2021"
 description = "Flash Title Cards – makes episode title cards for Plex"
 authors = ["Anthony Pannett"]

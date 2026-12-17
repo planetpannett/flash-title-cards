@@ -9,7 +9,7 @@ fn main() {
     let out = PathBuf::from(&a[1]);
     let _ = std::fs::create_dir_all(&out);
     let mut s = Settings::default();
-    s.card_size = "1280x720".into();
+    s.card_size = std::env::var("FTC_SIZE").unwrap_or_else(|_| "1280x720".into());
     s.auto_spot = true;
     s.long_words_past_area = std::env::var("FTC_LONG").is_ok();
     s.auto_spot_places = a[3].clone();

@@ -15,7 +15,26 @@ Tag, Soft Lowercase, Sticker Cut, Film Still and Bold Fade – and it can make a
 already have.
 
 <p align="center">
-  <img src="docs/screenshots/library.png" alt="Flash Title Cards library with the library filter and a Continue banner for new episodes" width="860">
+  <img src="docs/screenshots/library.png" alt="Flash Title Cards library: a series with gradient titles and a Continue banner for its new episode" width="860">
+</p>
+
+## Core features
+
+* **71 card styles** – all of TitleCardMaker's, drawn the same way, plus 37 of its own,
+  including **Sticker Cut** (the characters cut out of the frame, run on your graphics card).
+* **Your whole Plex library** – see every series and episode with its card's status, make the
+  missing cards, make them again, upload them, or undo them and get Plex's own pictures back.
+* **Cards that look right on every episode** – titles fit the card, can be the **same size
+  across a series**, and go in the **clearest spot** of each picture, off people's faces.
+* **Make it yours** – fonts, colours and **gradient** titles, and a **style editor** to drag
+  each piece of text where you want it, for the whole style or **just one card**.
+* **Bring your own** – import cards you already have, or **pictures to put a style on**, or a
+  card already on Plex, and make a design from a **Photoshop file**.
+* **Hands-off** – a tray app checks Plex for new episodes and makes their cards for the shows
+  you've started, and every remake can be undone.
+
+<p align="center">
+  <img src="docs/screenshots/example-cards.jpg" alt="Example cards: Sticker Cut, a gradient title in the clearest spot, Bold Fade and Film Still" width="860">
 </p>
 
 ## What it does
@@ -47,11 +66,13 @@ Episodes with no card yet show the picture Plex has now.
 * **Import cards** – right-click a series → **Import cards from a folder…** or **a .zip…** (or
   drop one on the window). Each picture goes to its episode by its name – S01E02, s1e2, 1x02,
   "Season 1 / Episode 2", or "Episode 02" in a "Season 01" folder – and you see what matched
-  before anything changes. They can go up to Plex straight away, and be kept so made cards
-  never replace them; they show an **Imported** tag.
+  before anything changes. **These are: Finished cards** brings them in as cards – they can go
+  up to Plex straight away, and be kept so made cards never replace them, and show an
+  **Imported** tag. **Pictures to put a style on** keeps each one as its episode's picture and
+  makes the card on it, in the series' style or one you pick.
 
 <p align="center">
-  <img src="docs/screenshots/import.png" alt="Import cards: each file matched to its episode by its name" width="860">
+  <img src="docs/screenshots/import.png" alt="Import: each file matched to its episode by its name, brought in as pictures to put the series' style on" width="860">
 </p>
 * **Continue** – a series remembers the style you gave it. When Plex has new episodes, the
   series shows how many, and **Continue** makes just their cards. **Continue all** does every
@@ -75,7 +96,7 @@ hold card-making up.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/menu.png" alt="Right-click menu on a card: the design it uses and the series it's used on, copy and paste the design, saved designs" width="860">
+  <img src="docs/screenshots/menu.png" alt="Right-click a card: its design, and the Design menu to copy, save or use a saved design" width="860">
 </p>
 
 **Right-click a card or a series** to make a card again, upload it, open it or show it in
@@ -117,11 +138,15 @@ series it's used on – and:
   share.
 
 <p align="center">
-  <img src="docs/screenshots/card-menu.png" alt="Right-click a card: Redo on another side, Add to queue, Save this design" width="860">
+  <img src="docs/screenshots/card-menu.png" alt="Right-click a card: Make this card again, Edit style, Redo on another side, Picture, Upload, Design" width="860">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/series-menu.png" alt="Right-click a series: Add to queue and Undo this series" width="860">
+  <img src="docs/screenshots/picture-menu.png" alt="The Picture menu: make again on the same or a fresh picture, use the imported picture or the picture on Plex now" width="860">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/series-menu.png" alt="Right-click a series: its design, import cards, queue the whole series and Undo this series" width="860">
 </p>
 
 <p align="center">
@@ -171,10 +196,6 @@ of your series.
   <img src="docs/screenshots/position.png" alt="Text position in two rows, and Put the title in a clear spot, on the Card styles page" width="860">
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/clear-spots.png" alt="Cards made with Put the title in a clear spot: each title where its picture is quietest" width="860">
-</p>
-
 * **Fonts** – a drop-down of every font installed in Windows, each shown in its own lettering,
   with a search box; it opens about 14 rows tall. **Choose a file…** is there for fonts that aren't installed. The style
   editor uses the same list.
@@ -201,6 +222,10 @@ of your series.
 
 <p align="center">
   <img src="docs/screenshots/styles.png" alt="Card styles page with the colour picker open" width="860">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/gradient.png" alt="A gradient title: From and To colours, the direction, presets, and the season and episode text the same as the title" width="860">
 </p>
 
 **Apply to series…** picks series (filtered by library), can **remember the style for new
@@ -264,6 +289,18 @@ Save).
   <img src="docs/screenshots/editor.png" alt="Style editor: the title and the season and episode text picked together with a box drawn round them" width="860">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/card-only.png" alt="Edit style on one card: changes go to This card only, with the episode arrows and Save and remake this card" width="860">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/cutout-edit.png" alt="The Cut-out tab: the characters cut out of the picture, with Add, Remove, Box round a character and Keep or drop" width="860">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/check-cutouts.png" alt="Check cut-outs: every episode's cut-out in a grid, with the ones where nobody was found flagged" width="860">
+</p>
+
 ### Settings and automation
 
 * Plex (choose which libraries), plus Sonarr if you only want the series it's monitoring
@@ -276,21 +313,30 @@ Save).
   cards – only for shows that already have title cards made with a card style, so a new show
   is left alone until you start it. It can upload them to Plex once created and start in the
   system tray when you log in
-* **Text**: fit titles to the card and the text area (30–40%), and Put the title in a clear
-  spot for everything
+* **Plex uploads**: send cards as saved or always as JPEG, and if Plex turns a card down, try
+  again as a smaller JPEG
+* **Cards**: keep the previous card when remaking, so **Put the old card back** can undo it
+* **Text**: fit titles to the card and the text area (30–40%), let long words go past it, and
+  Put the title in a clear spot for everything
+* **Image engine**: how many cards are made at once, and whether Sticker Cut's cut-outs run on
+  the **graphics card** or the **processor**
 * ImageMagick comes with the app, so there's nothing else to install
 
 <p align="center">
-  <img src="docs/screenshots/settings-text.png" alt="Settings: the Text section with the text area and Put the title in a clear spot" width="860">
+  <img src="docs/screenshots/settings-text.png" alt="Settings: Automation and the Text section with the text area and Put the title in a clear spot" width="860">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/settings.png" alt="Settings for Plex, Sonarr, episode pictures, cards, automation and the image engine" width="860">
+  <img src="docs/screenshots/settings-automation.png" alt="Settings: Automation, and the image engine with cut-outs on the graphics card or the processor" width="860">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/settings.png" alt="Settings for Plex, Sonarr, episode pictures and cards" width="860">
 </p>
 
 ## All 71 styles
 
-TitleCardMaker's 34 and Flash Title Cards' own 34, each on its own picture:
+TitleCardMaker's 34 and Flash Title Cards' own 37, each on its own picture:
 
 <p align="center">
   <img src="docs/screenshots/styles-grid.jpg" alt="Every card style" width="900">
