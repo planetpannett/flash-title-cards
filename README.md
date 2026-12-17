@@ -34,7 +34,7 @@ already have.
   you've started, and every remake can be undone.
 
 <p align="center">
-  <img src="docs/screenshots/example-cards.jpg" alt="Example cards: Sticker Cut, a gradient title in the clearest spot, Bold Fade and Film Still" width="860">
+  <img src="docs/screenshots/example-cards.jpg" alt="Example cards: Sticker Cut on anime and live action, gradient titles in the clearest spot, Bold Fade and Film Still" width="860">
 </p>
 
 ## What it does
