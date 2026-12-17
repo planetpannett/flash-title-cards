@@ -100,6 +100,11 @@ series it's used on – and:
   the picture Plex had before.
 * **Edit style…** – opens the style on that episode's picture. Changes go to **This card only**
   (the card is marked "Own layout"; **Back to the style's layout** undoes it) or the whole style.
+* **Picture → Use the imported picture / Use the picture on Plex now** – draws the card's style
+  on the picture you imported, or on whatever Plex shows for the episode now (a card uploaded
+  elsewhere too). Ticked cards have **Make all on the pictures on Plex now**, and a series with
+  imported cards has **Style imported**. Importing has **These are: Pictures to put a style on**,
+  which makes the cards on the pictures you import.
 * **Put the old card back** – the card before the last remake is kept ("Old kept"), so a remake
   you don't like can be undone.
 * **Same title size on every episode** (series settings) – Match makes every title the size of

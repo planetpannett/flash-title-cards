@@ -26,6 +26,19 @@
    clears the old cards
  - Gradient presets (Sunset, Ocean, Gold, Dusk) and + Save this one for your own; the season and
    episode text can be Solid, Gradient or Same as title
+ - Put a card style on imported pictures. Import has a new choice, **These are: Finished cards** (as
+   before) or **Pictures to put a style on**: each picture becomes its episode's picture and the
+   card is made on it, in the series' style or one you pick. A card's Picture menu has **Use the
+   imported picture** and **Use the picture on Plex now** (whatever Plex shows, even a picture
+   uploaded outside the app). Ticked cards have **Make all on the pictures on Plex now**, and a
+   series with imported cards has **Style imported** (also on its right-click menu). The picture
+   is kept, so later cards use it too; Put the old card back brings the imported card back.
+   A card the app made and uploaded keeps its own picture, so a title isn't drawn on a title
+ - Bold Fade: with Put the title in a clear spot (or a moved title), the title stayed where it was
+   while the season text moved – a title with a long word broken by a hyphen wasn't recognised.
+   Bold Fade's titles are also measured with their hyphens now, so they keep their size
+ - The series header's buttons wrap onto a second line in a narrow window instead of pushing the
+   page sideways
 
 ## Flash Title Cards 1.6.1
 

@@ -99,6 +99,22 @@ pub fn primary(ui: &mut Ui, text: &str) -> egui::Response {
     )
 }
 
+/// A primary button that can be greyed out (without a child Ui, so it can wrap in a row)
+pub fn primary_if(ui: &mut Ui, enabled: bool, text: &str) -> egui::Response {
+    ui.add_enabled(
+        enabled,
+        egui::Button::new(RichText::new(text).font(bold(14.0)).color(ON_ACCENT)).fill(ACCENT).stroke(Stroke::NONE).rounding(8.0).min_size(vec2(0.0, 36.0)),
+    )
+}
+
+/// A secondary button that can be greyed out (without a child Ui, so it can wrap in a row)
+pub fn secondary_if(ui: &mut Ui, enabled: bool, text: &str) -> egui::Response {
+    ui.add_enabled(
+        enabled,
+        egui::Button::new(RichText::new(text).color(TEXT)).fill(RAISED).stroke(Stroke::new(1.0_f32, BORDER)).rounding(8.0).min_size(vec2(0.0, 36.0)),
+    )
+}
+
 pub fn secondary(ui: &mut Ui, text: &str) -> egui::Response {
     ui.add(
         egui::Button::new(RichText::new(text).color(TEXT))

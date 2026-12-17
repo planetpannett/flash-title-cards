@@ -163,6 +163,16 @@ impl Plex {
         Ok(None)
     }
 
+    /// The picture Plex shows for the episode now (an uploaded one included)
+    pub fn current_picture(&self, episode_key: &str) -> Result<Option<Vec<u8>>, String> {
+        let v = self.get(&format!("/library/metadata/{episode_key}"))?;
+        let thumb = v["MediaContainer"]["Metadata"].get(0).map(|m| s(m, "thumb")).unwrap_or_default();
+        if thumb.is_empty() {
+            return Ok(None);
+        }
+        self.image(&thumb).map(Some)
+    }
+
     /// Whether a picture was ever uploaded to the episode (by this app or another)
     pub fn has_uploaded_picture(&self, episode_key: &str) -> bool {
         let Ok(v) = self.get(&format!("/library/metadata/{episode_key}/posters")) else { return true };

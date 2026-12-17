@@ -602,7 +602,7 @@ fn font_colour_field(ui: &mut egui::Ui, opts: &mut CardOptions, default: &str, p
                 ui.horizontal_wrapped(|ui| {
                     ui.set_max_width(190.0);
                     ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-                    let all: Vec<(String, String, String)> = GRADIENT_PRESETS.iter().map(|(n, a, b)| (n.to_string(), a.to_string(), b.to_string())).chain(presets.iter().map(|(a, b)| (format!("{a} → {b}"), a.clone(), b.clone()))).collect();
+                    let all: Vec<(String, String, String)> = GRADIENT_PRESETS.iter().map(|(n, a, b)| (n.to_string(), a.to_string(), b.to_string())).chain(presets.iter().map(|(a, b)| (format!("{a} to {b}"), a.clone(), b.clone()))).collect();
                     for (name, pa, pb) in all {
                         let (ca, cb) = (parse_colour(&pa).unwrap_or(Color32::WHITE), parse_colour(&pb).unwrap_or(Color32::WHITE));
                         if gradient_swatch(ui, ca, cb, 40.0, &name).clicked() {

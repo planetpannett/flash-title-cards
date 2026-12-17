@@ -378,41 +378,45 @@ impl BoldFade {
         }
     }
 
-    /// The title with any word longer than 9 letters broken onto two lines with a hyphen
-    /// ("DISCONNECTED" → "DISCON-" / "NECTED")
     fn lines(&self) -> String {
         if !self.hyphenate {
             return self.c.title.clone();
         }
-        let mut out: Vec<String> = Vec::new();
-        for line in self.c.title.split('\n') {
-            let words: Vec<&str> = line.split(' ').collect();
-            let mut cur = String::new();
-            for w in words {
-                let n = w.chars().count();
-                // (a word of one letter repeated is the title fitter's test title: left whole)
-                let first = w.chars().next().unwrap_or(' ');
-                if n > 9 && w.chars().all(|ch| ch.is_alphabetic()) && !w.chars().all(|ch| ch == first) {
-                    if !cur.is_empty() {
-                        out.push(std::mem::take(&mut cur));
-                    }
-                    let cut = n.div_ceil(2);
-                    let head: String = w.chars().take(cut).collect();
-                    let tail: String = w.chars().skip(cut).collect();
-                    out.push(format!("{head}-"));
-                    cur = tail;
-                } else if cur.is_empty() {
-                    cur = w.to_string();
-                } else {
-                    cur = format!("{cur} {w}");
+        hyphen_lines(&self.c.title)
+    }
+}
+
+/// Bold Fade's title: any word longer than 9 letters broken onto two lines with a hyphen
+/// ("DISCONNECTED" → "DISCON-" / "NECTED"). The title fitter measures titles this way too.
+pub fn hyphen_lines(title: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for line in title.split('\n') {
+        let words: Vec<&str> = line.split(' ').collect();
+        let mut cur = String::new();
+        for w in words {
+            let n = w.chars().count();
+            // (a word of one letter repeated is the title fitter's test title: left whole)
+            let first = w.chars().next().unwrap_or(' ');
+            if n > 9 && w.chars().all(|ch| ch.is_alphabetic()) && !w.chars().all(|ch| ch == first) {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
                 }
-            }
-            if !cur.is_empty() {
-                out.push(cur);
+                let cut = n.div_ceil(2);
+                let head: String = w.chars().take(cut).collect();
+                let tail: String = w.chars().skip(cut).collect();
+                out.push(format!("{head}-"));
+                cur = tail;
+            } else if cur.is_empty() {
+                cur = w.to_string();
+            } else {
+                cur = format!("{cur} {w}");
             }
         }
-        out.join("\n")
+        if !cur.is_empty() {
+            out.push(cur);
+        }
     }
+    out.join("\n")
 }
 
 impl Card for BoldFade {

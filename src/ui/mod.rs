@@ -89,6 +89,8 @@ pub struct App {
     /// Series style: the worked-out series title size (series key, result when ready)
     /// Check cut-outs (a series' grid of cut-outs)
     pub cut_check: Option<cut_check::CutCheck>,
+    /// "Put the style on imported cards": (series, upload them after)
+    pub style_imported: Option<(String, bool)>,
     pub size_probe: Option<(String, String, std::sync::Arc<std::sync::Mutex<Option<Option<(f64, String)>>>>)>,
     pub editor: Option<editor_page::Editor>,
     /// every card's status and each series' counts, worked out once (not every frame)
@@ -191,6 +193,10 @@ pub struct ImportDialog {
     pub upload: bool,
     pub keep: bool,
     pub make_rest: bool,
+    /// they're pictures to put a style on, not finished cards
+    pub as_pictures: bool,
+    /// the style to make them in (None = the series' own style)
+    pub style: Option<String>,
 }
 
 impl ImportDialog {
@@ -211,6 +217,8 @@ impl ImportDialog {
             upload: true,
             keep: true,
             make_rest: false,
+            as_pictures: false,
+            style: None,
         }
     }
 }
@@ -384,6 +392,7 @@ impl App {
             apply_dialog: None,
             size_probe: None,
             cut_check: None,
+            style_imported: None,
             editor: None,
             cache: StatusCache::default(),
             lib_version: 0,

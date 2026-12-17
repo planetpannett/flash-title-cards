@@ -1145,7 +1145,11 @@ pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &At
                 } else {
                     // made again on a fresh picture: download it again first (the old one is
                     // used if that fails)
-                    if remake && s.fresh_pictures {
+                    if remake && !s.use_picture.is_empty() {
+                        if let Err(e) = take_picture(s, &series, &ep, &s.use_picture) {
+                            log(p, format!("{name}: {e} – used the picture it had"));
+                        }
+                    } else if remake && s.fresh_pictures {
                         if let Err(e) = refresh_source(s, &series, &ep) {
                             log(p, format!("{name}: no fresh picture ({e}) – used the one it had"));
                         }
@@ -1317,6 +1321,34 @@ pub fn refresh_source(s: &Settings, series: &Series, ep: &Episode) -> Result<Pat
             Err(e)
         }
     }
+}
+
+/// Make a picture the episode's kept picture, for the card to be drawn on: "imported" = its
+/// imported card, "plex" = what Plex shows for it now. Later cards use it too.
+pub fn take_picture(s: &Settings, series: &Series, ep: &Episode, from: &str) -> Result<(), String> {
+    let rec = Library::load().cards.get(&ep.key).cloned();
+    let bytes = match from {
+        "imported" => {
+            let r = rec.filter(|r| r.imported).ok_or("it isn't an imported card")?;
+            std::fs::read(&r.file).map_err(|e| format!("couldn't read the imported card ({e})"))?
+        }
+        "plex" => {
+            if !s.plex_ready() {
+                return Err("Plex isn't set up".into());
+            }
+            // a card this app made and uploaded: drawing on it would put a title on a title
+            if rec.as_ref().map(|r| r.uploaded && !r.imported).unwrap_or(false) {
+                return Err("Plex is showing a card made here".into());
+            }
+            Plex::new(&s.plex_url, &s.plex_token).current_picture(&ep.key)?.ok_or("Plex has no picture for it")?
+        }
+        _ => return Err(format!("unknown picture \"{from}\"")),
+    };
+    let img = image::load_from_memory(&bytes).map_err(|e| format!("not a picture ({e})"))?;
+    let mut out = Vec::new();
+    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 95);
+    img.to_rgb8().write_with_encoder(enc).map_err(|e| e.to_string())?;
+    write_atomic(&source_path(series, ep), &out)
 }
 
 pub fn forget_sources(series_key: &str) -> usize {

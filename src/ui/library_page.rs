@@ -241,6 +241,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     super::cut_check::show(app, ctx);
     pick_dialog(app, ctx);
     import_dialog(app, ctx);
+    style_imported_dialog(app, ctx);
     // a folder or .zip dropped on the window: import it into the series shown
     let dropped: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
     if let (Some(p), Some(key)) = (dropped.first(), app.selected.clone()) {
@@ -442,6 +443,14 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
                         super::designs_ui::design_menu(app, ui, &ctx, &key, None);
                         ui.separator();
                         style_menu(app, ui, &key);
+                        let n_imp = app.lib.find(&key).map(|s| imported_in(&app.lib, s).len()).unwrap_or(0);
+                        if n_imp > 0 {
+                            ui.separator();
+                            if ui.button(format!("Put the style on imported cards ({n_imp})")).clicked() {
+                                app.style_imported = Some((key.clone(), true));
+                                ui.close_menu();
+                            }
+                        }
                     });
                 }
             });
@@ -490,17 +499,19 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     let unuploaded = n.unuploaded;
     let new = n.new;
 
-    // header: buttons on the right, the title takes what's left (and is cut short if needed)
+    // header: buttons on the right, the title takes what's left (and is cut short if needed);
+    // when the buttons leave the title too little room they go on a row of their own
     let busy = app.busy();
-    ui.horizontal(|ui| {
-        let buttons_w = if engine::style_and_options(&app.settings, &cfg).0 == "sticker cut" { 790.0_f32 } else { 640.0_f32 };
-        let title_w = (ui.available_width() - buttons_w - 16.0).max(120.0);
+    let btn_id = egui::Id::new("series_header_buttons_w");
+    let buttons_w: f32 = ui.data(|d| d.get_temp(btn_id)).unwrap_or(640.0);
+    let two_rows = ui.available_width() - buttons_w - 16.0 < 300.0;
+    let src = if app.settings.source_priority == "tmdb" { "TMDB still" } else { "Plex episode frame" };
+    let header_title = |ui: &mut egui::Ui, title_w: f32| {
         ui.allocate_ui_with_layout(vec2(title_w, 52.0), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.set_width(title_w);
             ui.spacing_mut().item_spacing.y = 4.0;
             ui.add(egui::Label::new(RichText::new(series.full_name()).font(bold(24.0))).truncate())
                 .on_hover_text(series.full_name());
-            let src = if app.settings.source_priority == "tmdb" { "TMDB still" } else { "Plex episode frame" };
             let style_text = if cfg.style.is_some() {
                 format!("Remembered style: {style_name}")
             } else {
@@ -514,37 +525,58 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             };
             ui.add(egui::Label::new(RichText::new(format!("{style_text}{lib}{size} · Source: {src}")).color(MUTED)).truncate());
         });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add_enabled_ui(!busy && missing > 0, |ui| {
-                let label = format!("Create missing cards ({missing})");
-                let r = if new > 0 { secondary(ui, &label) } else { primary(ui, &label) };
-                if r.clicked() {
-                    let key = series.key.clone();
-                    app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::Series(key), What::Missing, p, c));
-                }
-            });
-            ui.add_enabled_ui(!busy && unuploaded > 0 && app.settings.plex_ready(), |ui| {
-                if secondary(ui, "Upload all to Plex").clicked() {
-                    let key = series.key.clone();
-                    app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::Series(key), What::Upload, p, c));
-                }
-            });
+    };
+    let mut buttons = |ui: &mut egui::Ui, wrap: bool| {
+        // (on a row of their own they run left to right, so they can wrap)
+        let layout = if wrap { egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true) } else { egui::Layout::right_to_left(egui::Align::Center) };
+        let size = if wrap { vec2(ui.available_width(), 36.0) } else { ui.available_size() };
+        ui.allocate_ui_with_layout(size, layout, |ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+            let label = format!("Create missing cards ({missing})");
+            let can = !busy && missing > 0;
+            let r = if new > 0 { secondary_if(ui, can, &label) } else { primary_if(ui, can, &label) };
+            if r.clicked() {
+                let key = series.key.clone();
+                app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::Series(key), What::Missing, p, c));
+            }
+            if secondary_if(ui, !busy && unuploaded > 0 && app.settings.plex_ready(), "Upload all to Plex").clicked() {
+                let key = series.key.clone();
+                app.start(ctx, move |s, p, c| engine::run_batch(s, Scope::Series(key), What::Upload, p, c));
+            }
             if secondary(ui, "Series style").clicked() {
                 app.series_dialog = Some(series.key.clone());
+            }
+            let n_imp = imported_in(&app.lib, &series).len();
+            if n_imp > 0 && secondary(ui, &format!("Style imported ({n_imp})")).on_hover_text("Put the style on imported cards: each imported card is made again in the series' style, on its imported picture").clicked() {
+                app.style_imported = Some((series.key.clone(), true));
             }
             if engine::style_and_options(&app.settings, &cfg).0 == "sticker cut" && secondary(ui, "Check cut-outs").on_hover_text("Every episode's cut-out at a glance, with the ones to look at picked out").clicked() {
                 super::cut_check::open(app, &series.key);
             }
-            ui.add_enabled_ui(!busy && app.settings.plex_ready(), |ui| {
-                if secondary(ui, "⟳ Refresh this series")
-                    .on_hover_text("Ask Plex for just this series: new episodes and changed titles (a card whose title changed shows as out of date)")
-                    .clicked()
-                {
-                    refresh_one(app, ctx, &series.key);
-                }
-            });
+            if secondary_if(ui, !busy && app.settings.plex_ready(), "⟳ Refresh this series")
+                .on_hover_text("Ask Plex for just this series: new episodes and changed titles (a card whose title changed shows as out of date)")
+                .clicked()
+            {
+                refresh_one(app, ctx, &series.key);
+            }
+            // (measured on one row; wrapped, it's as wide as the room)
+            if !wrap {
+                let w = ui.min_rect().width();
+                ui.data_mut(|d| d.insert_temp(btn_id, w));
+            }
         });
-    });
+    };
+    if two_rows {
+        header_title(ui, ui.available_width());
+        ui.add_space(6.0);
+        buttons(ui, true);
+    } else {
+        ui.horizontal(|ui| {
+            let title_w = (ui.available_width() - buttons_w - 16.0).max(120.0);
+            header_title(ui, title_w);
+            buttons(ui, false);
+        });
+    }
     ui.add_space(10.0);
     if new > 0 {
         egui::Frame::none()
@@ -684,6 +716,33 @@ fn import_dialog(app: &mut App, ctx: &egui::Context) {
             );
             ui.label(RichText::new(&d.from).size(11.5).color(MUTED));
             ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("These are").strong());
+                super::settings_page::choice_pair(ui, &mut d.as_pictures, "Finished cards", "Pictures to put a style on");
+            });
+            if d.as_pictures {
+                let lib_cfg = app.lib.config_for(&series.key);
+                let own = engine::style_and_options(&app.settings, &lib_cfg).0;
+                let name_of = |id: &str| pipeline::styles().iter().find(|s| s.identifier == id).map(|s| s.name.clone()).unwrap_or(id.to_string());
+                let shown = match &d.style {
+                    None => format!("The series' style – {}", name_of(&own)),
+                    Some(id) => name_of(id),
+                };
+                ui.horizontal(|ui| {
+                    ui.label("Make them in");
+                    egui::ComboBox::from_id_salt("imp_style").width(300.0).selected_text(shown).height(360.0).show_ui(ui, |ui| {
+                        if ui.selectable_label(d.style.is_none(), format!("The series' style – {}", name_of(&own))).clicked() {
+                            d.style = None;
+                        }
+                        for st in pipeline::styles().iter().filter(|s| !s.hidden) {
+                            if ui.selectable_label(d.style.as_deref() == Some(st.identifier.as_str()), &st.name).clicked() {
+                                d.style = Some(st.identifier.clone());
+                            }
+                        }
+                    });
+                });
+            }
+            ui.add_space(6.0);
             let eps: Vec<(String, String)> = series.episodes.iter().map(|e| (e.key.clone(), format!("S{} · E{} {}", e.season, e.episode, e.title))).collect();
             egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, true]).show(ui, |ui| {
                 egui::Grid::new("import_grid").num_columns(4).striped(true).spacing([10.0, 6.0]).show(ui, |ui| {
@@ -734,14 +793,21 @@ fn import_dialog(app: &mut App, ctx: &egui::Context) {
             });
             ui.add_space(4.0);
             switch(ui, &mut d.upload, "Upload them to Plex");
-            switch(ui, &mut d.keep, "Keep them – don't replace with made cards");
+            if !d.as_pictures {
+                switch(ui, &mut d.keep, "Keep them – don't replace with made cards");
+            }
             switch(ui, &mut d.make_rest, "Make cards for the episodes that weren't in the import");
-            muted(ui, "Imported cards show an Imported tag. Make this card again, Reset and Undo work on them like any other card.");
+            if d.as_pictures {
+                muted(ui, "The pictures are kept as each episode's picture, so making a card again later uses them, not Plex's frame.");
+            } else {
+                muted(ui, "Imported cards show an Imported tag. Make this card again, Reset and Undo work on them like any other card.");
+            }
             ui.add_space(6.0);
             let count = (0..d.files.len()).filter(|&i| d.assign[i].is_some() && (!has_card(&d.assign[i]) || d.replace[i])).count();
             ui.horizontal(|ui| {
                 ui.add_enabled_ui(count > 0, |ui| {
-                    if primary(ui, &format!("Import {count} card{}", if count == 1 { "" } else { "s" })).clicked() {
+                    let verb = if d.as_pictures { "Make" } else { "Import" };
+                    if primary(ui, &format!("{verb} {count} card{}", if count == 1 { "" } else { "s" })).clicked() {
                         go = true;
                     }
                 });
@@ -755,6 +821,36 @@ fn import_dialog(app: &mut App, ctx: &egui::Context) {
         let (key, keep, upload, make_rest, title) = (d.series.clone(), d.keep, d.upload, d.make_rest, series.title.clone());
         let eps: Vec<String> = jobs.iter().map(|j| j.0.clone()).collect();
         let sr = series.clone();
+        if d.as_pictures {
+            // the pictures become the episodes' pictures now (so the queued cards use them)
+            let mut ok = Vec::new();
+            for (k, src) in &jobs {
+                match crate::import::import_picture(&sr, k, src) {
+                    Ok(_) => ok.push(k.clone()),
+                    Err(e) => app.toast(format!("Couldn't bring in a picture: {e}"), false),
+                }
+            }
+            if let Some(style) = d.style.clone() {
+                let _ = crate::library::Library::update(|l| {
+                    let c = l.config.entry(key.clone()).or_default();
+                    for e in &ok {
+                        let o = c.episode_options.entry(e.clone()).or_default();
+                        o.values.insert("ftc_style".into(), style.clone());
+                    }
+                });
+                app.lib = crate::library::Library::load();
+            }
+            if !ok.is_empty() {
+                app.queue_job(ctx, &title, &format!("Cards on imported pictures ({})", ok.len()), crate::queue::Job::Make { series: key.clone(), season: None, episodes: ok.clone(), remake: true });
+                if upload && app.settings.plex_ready() {
+                    app.queue_job(ctx, &title, &format!("Upload ({})", ok.len()), crate::queue::Job::UploadEpisodes { series: key.clone(), episodes: ok });
+                }
+            }
+            if make_rest {
+                app.queue_job(ctx, &title, "Make missing cards", crate::queue::Job::Make { series: key, season: None, episodes: vec![], remake: false });
+            }
+            return;
+        }
         app.start(ctx, move |s, p, _c| {
             let mut ok = 0;
             for (k, src) in &jobs {
@@ -836,6 +932,10 @@ fn selection_bar(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: 
                         app.queue_job(ctx, &title, &what("Make again on fresh pictures"), crate::queue::Job::MakeFresh { series: key.clone(), episodes: sel.clone() });
                         ui.close_menu();
                     }
+                    if ui.add_enabled(app.settings.plex_ready(), egui::Button::new("On the pictures on Plex now")).on_hover_text("Draws the style on whatever each episode shows on Plex – your imported or uploaded cards").clicked() {
+                        app.queue_job(ctx, &title, &what("Make on the pictures on Plex now"), crate::queue::Job::MakeFrom { series: key.clone(), episodes: sel.clone(), from: "plex".into() });
+                        ui.close_menu();
+                    }
                 });
                 if small_button(ui, if narrow { "Style…" } else { "Apply a style…" }).clicked() {
                     app.pick_for = Some((key.clone(), sel.clone(), false));
@@ -890,6 +990,62 @@ fn selection_bar(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: 
                 }
             });
         });
+}
+
+/// The series' episodes whose card was imported
+fn imported_in(lib: &Library, series: &Series) -> Vec<String> {
+    series.episodes.iter().filter(|e| lib.cards.get(&e.key).map(|c| c.imported).unwrap_or(false)).map(|e| e.key.clone()).collect()
+}
+
+/// "Put the style on imported cards": asks first, then makes them on their imported pictures
+fn style_imported_dialog(app: &mut App, ctx: &egui::Context) {
+    let Some((key, mut upload)) = app.style_imported.clone() else { return };
+    let Some(series) = app.lib.find(&key).cloned() else {
+        app.style_imported = None;
+        return;
+    };
+    let eps = imported_in(&app.lib, &series);
+    let cfg = app.lib.config_for(&key);
+    let style = engine::style_and_options(&app.settings, &cfg).0;
+    let style_name = pipeline::styles().iter().find(|s| s.identifier == style).map(|s| s.name.clone()).unwrap_or(style);
+    let n = eps.len();
+    let mut open = true;
+    let mut go = false;
+    let mut cancel = false;
+    egui::Window::new(format!("Put {style_name} on {n} imported card{}?", if n == 1 { "" } else { "s" }))
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(520.0)
+        .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .show(ctx, |ui| {
+            muted(ui, "Each card is made again on its imported picture. The imported cards are kept, so you can put any of them back: right-click a card, then Put the old card back.");
+            ui.add_space(6.0);
+            ui.add_enabled_ui(app.settings.plex_ready(), |ui| switch(ui, &mut upload, "Upload them to Plex when they're made"));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.add_enabled_ui(n > 0, |ui| {
+                    if primary(ui, &format!("Make {n} card{}", if n == 1 { "" } else { "s" })).clicked() {
+                        go = true;
+                    }
+                });
+                if secondary(ui, "Cancel").clicked() {
+                    cancel = true;
+                }
+            });
+        });
+    if go {
+        app.style_imported = None;
+        let title = series.title.clone();
+        app.queue_job(ctx, &title, &format!("Style on imported cards ({n})"), crate::queue::Job::MakeFrom { series: key.clone(), episodes: eps.clone(), from: "imported".into() });
+        if upload && app.settings.plex_ready() {
+            app.queue_job(ctx, &title, &format!("Upload ({n})"), crate::queue::Job::UploadEpisodes { series: key, episodes: eps });
+        }
+    } else if !open || cancel {
+        app.style_imported = None;
+    } else {
+        app.style_imported = Some((key, upload));
+    }
 }
 
 /// Picking a style or a saved design for the ticked episodes
@@ -1054,10 +1210,10 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
         }
         // its own text layout (Edit style → This card only)
         if super::editor_page::has_own_layout(&app.lib, &series.key, &ep.key) {
-            ui.label(RichText::new("Own layout").size(11.0).color(INFO)).on_hover_text("Its text was moved for this card only – right-click → Back to the style's layout");
+            ui.label(RichText::new("Own layout").size(11.0).color(INFO)).on_hover_text("Its text was moved for this card only – right-click it, then Back to the style's layout");
         }
         if app.lib.old_cards.contains_key(&ep.key) {
-            ui.label(RichText::new("Old kept").size(11.0).color(MUTED)).on_hover_text("The card from before it was made again is kept – right-click → Put the old card back");
+            ui.label(RichText::new("Old kept").size(11.0).color(MUTED)).on_hover_text("The card from before it was made again is kept – right-click it, then Put the old card back");
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| status_pill(ui, st));
     });
@@ -1085,6 +1241,14 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
             }
             if ui.add_enabled(!busy, egui::Button::new(format!("Make all {many} again on fresh pictures"))).clicked() {
                 app.queue_job(ctx, &title, &format!("Make again on fresh pictures ({many} cards)"), crate::queue::Job::MakeFresh { series: key.clone(), episodes: sel.clone() });
+                ui.close_menu();
+            }
+            if ui
+                .add_enabled(app.settings.plex_ready(), egui::Button::new(format!("Make all {many} on the pictures on Plex now")))
+                .on_hover_text("Draws the style on whatever each episode shows on Plex – your imported or uploaded cards. A card made here and uploaded keeps its own picture.")
+                .clicked()
+            {
+                app.queue_job(ctx, &title, &format!("Make on the pictures on Plex now ({many} cards)"), crate::queue::Job::MakeFrom { series: key.clone(), episodes: sel.clone(), from: "plex".into() });
                 ui.close_menu();
             }
             if ui.button(format!("Apply a style to all {many}…")).clicked() {
@@ -1181,19 +1345,42 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
                 go = Some((true, None));
             }
             ui.separator();
+            let imported = app.lib.cards.get(&ep_key).map(|c| c.imported).unwrap_or(false);
+            let mut from: Option<&str> = None;
+            if ui
+                .add_enabled(imported, egui::Button::new("Use the imported picture"))
+                .on_hover_text("Make the card in its style on the picture you imported")
+                .on_disabled_hover_text("For cards you imported (marked Imported)")
+                .clicked()
+            {
+                from = Some("imported");
+            }
+            if ui
+                .add_enabled(app.settings.plex_ready(), egui::Button::new("Use the picture on Plex now"))
+                .on_hover_text("Make the card in its style on whatever Plex shows for the episode now – a card you uploaded elsewhere too")
+                .clicked()
+            {
+                from = Some("plex");
+            }
+            if let Some(f) = from {
+                let what = if f == "imported" { "Make on the imported picture" } else { "Make on the picture on Plex now" };
+                app.queue_job(ctx, &ep_name, what, crate::queue::Job::MakeFrom { series: key.clone(), episodes: vec![ep_key.clone()], from: f.into() });
+                ui.close_menu();
+            }
+            ui.separator();
             if ui.add_enabled(!busy && app.settings.plex_ready(), egui::Button::new("Fresh picture from Plex")).clicked() {
                 go = Some((true, Some("plex")));
             }
             let tmdb = !app.settings.tmdb_key.trim().is_empty();
             if ui
                 .add_enabled(!busy && tmdb, egui::Button::new("Fresh still from TMDB"))
-                .on_disabled_hover_text("Add a TMDB key in Settings → Episode pictures")
+                .on_disabled_hover_text("Add a TMDB key in Settings, under Episode pictures")
                 .clicked()
             {
                 go = Some((true, Some("tmdb")));
             }
             ui.separator();
-            ui.label(RichText::new("\"Fresh\" downloads the episode's picture again, in place of the one saved when its card was first made.").size(11.0).color(MUTED));
+            ui.label(RichText::new("\"Fresh\" downloads the episode's picture again. \"Use the imported picture\" and \"Use the picture on Plex now\" draw the style on that picture, and keep it for later cards.").size(11.0).color(MUTED));
             if let Some((fresh, from)) = go {
                 let (k, e) = (key.clone(), ep_key.clone());
                 let from = from.map(str::to_string);

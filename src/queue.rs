@@ -13,6 +13,9 @@ pub enum Job {
     Upload { series: String },
     /// make these cards again on fresh pictures (downloaded again)
     MakeFresh { series: String, episodes: Vec<String> },
+    /// make these cards again on another picture: "imported" (their imported cards) or "plex"
+    /// (what Plex shows now)
+    MakeFrom { series: String, episodes: Vec<String>, from: String },
     /// remake one card with its writing on a side
     Redo { series: String, episode: String, side: String },
     /// take a series' cards off (and put Plex's pictures back)
@@ -114,6 +117,11 @@ pub fn run(s: &Settings, job: &Job, p: &Shared, cancel: &AtomicBool) {
         Job::MakeFresh { series, episodes } => {
             let mut s = s.clone();
             s.fresh_pictures = true;
+            engine::run_batch(&s, Scope::Episodes(series.clone(), episodes.clone()), What::Remake, p, cancel);
+        }
+        Job::MakeFrom { series, episodes, from } => {
+            let mut s = s.clone();
+            s.use_picture = from.clone();
             engine::run_batch(&s, Scope::Episodes(series.clone(), episodes.clone()), What::Remake, p, cancel);
         }
         Job::Upload { series } => engine::run_batch(s, Scope::Series(series.clone()), What::Upload, p, cancel),

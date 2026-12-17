@@ -110,8 +110,12 @@ impl TextMove {
         match self.kind {
             PieceKind::Title => {
                 let t = t(0);
+                // the same letters (a style that breaks long words with a hyphen: "LIGHT-" /
+                // "HOUSE" is still the title)
+                let letters = |x: &str| x.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect::<String>();
                 !t.is_empty()
                     && (d == t
+                        || (d.contains('\n') && letters(&d).len() >= 2 && letters(&d) == letters(&t))
                         || (!d.contains('\n') && t.split('\n').any(|line| line.trim() == d))
                         || d.split('\n').all(|line| line.trim().is_empty() || t.split('\n').any(|l| l.trim() == line.trim())))
             }

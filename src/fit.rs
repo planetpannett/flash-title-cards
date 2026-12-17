@@ -348,8 +348,19 @@ pub fn decide(s: &Settings, style: &StyleInfo, opts: &CardOptions, info: &Episod
     let widths = font_widths(&title_font(s, style, opts))?;
     let user = pipeline::scale_value(opts, "ftc_title_s");
     let case = if opts.font_case.is_empty() { style.font_case.as_str() } else { opts.font_case.as_str() };
-    let width = |line: &str| c.per_em * ems(&widths, &pipeline::apply_case(case, line)) * user + c.extra;
+    // Bold Fade breaks a long word onto two lines with a hyphen: measured as it's drawn
+    let hyphen = style.identifier == "bold fade"
+        && !matches!(opts.values.get("hyphenate").map(|v| v.trim().to_lowercase()).as_deref(), Some("false" | "0" | "no" | "off"));
+    let pieces = |line: &str| -> Vec<String> {
+        if hyphen {
+            crate::cards::types::flash5::hyphen_lines(&pipeline::apply_case(case, line)).split('\n').map(str::to_string).collect()
+        } else {
+            vec![pipeline::apply_case(case, line)]
+        }
+    };
+    let width = |line: &str| pieces(line).iter().map(|p| c.per_em * ems(&widths, p) * user + c.extra).fold(0.0_f64, f64::max);
     let widest = |lines: &[String]| lines.iter().map(|l| width(l)).fold(0.0_f64, f64::max);
+    let count = |lines: &[String]| lines.iter().map(|l| pieces(l).len()).sum::<usize>();
     // the style measured where it puts its writing; any move is added to where it's lined up
     let mut c = c;
     c.at += pipeline::move_value(opts, "ftc_title_x") as f64 / 3200.0;
@@ -367,7 +378,7 @@ pub fn decide(s: &Settings, style: &StyleInfo, opts: &CardOptions, info: &Episod
     let own: Vec<String> = own_split.split('\n').map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
     let own_w = widest(&own);
     // the style's own split already fits: grow a short one-line title a little, else leave it
-    if own_w <= room && fits_height(own.len(), 1.0) {
+    if own_w <= room && fits_height(count(&own), 1.0) {
         // (from the text area alone, so a title is the same size wherever it's put)
         if own.len() == 1 && own_w < area * 0.6 && m == "wrap" {
             let f = (area * 0.75 / own_w).min(1.25).min(edge / own_w);
@@ -383,7 +394,7 @@ pub fn decide(s: &Settings, style: &StyleInfo, opts: &CardOptions, info: &Episod
     // (Banner lays its lines out across the card in its own way: it only gets smaller too)
     if m == "shrink" || words.len() <= 1 || style.title_max_line_count <= 1 || style.identifier == "banner" {
         let f = (if m == "shrink" { room } else { hard } / own_w).min(1.0);
-        let f = if fits_height(own.len(), f) { f } else { f.min(max_h / (own.len() as f64 * pitch)) };
+        let f = if fits_height(count(&own), f) { f } else { f.min(max_h / (count(&own) as f64 * pitch)) };
         return Some(Fitted { lines: None, scale: f });
     }
     // no more lines than the style has room for (our own styles take three)
@@ -392,7 +403,7 @@ pub fn decide(s: &Settings, style: &StyleInfo, opts: &CardOptions, info: &Episod
     for n in 1..=max_lines {
         let lines = split_even(&words, n, &|l: &str| width(l));
         let w = widest(&lines);
-        if w <= room && fits_height(n, 1.0) {
+        if w <= room && fits_height(count(&lines), 1.0) {
             return Some(Fitted { lines: Some(lines.join("\n")), scale: 1.0 });
         }
     }
@@ -401,8 +412,8 @@ pub fn decide(s: &Settings, style: &StyleInfo, opts: &CardOptions, info: &Episod
     let lines = split_even(&words, max_lines, &|l: &str| width(l));
     let w = widest(&lines);
     let mut f = (hard / w).min(1.0);
-    if !fits_height(max_lines, f) {
-        f = f.min(max_h / (max_lines as f64 * pitch));
+    if !fits_height(count(&lines), f) {
+        f = f.min(max_h / (count(&lines) as f64 * pitch));
     }
     Some(Fitted { lines: Some(lines.join("\n")), scale: f })
 }

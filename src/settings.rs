@@ -25,6 +25,10 @@ pub struct Settings {
     /// When a card is made again: false = on the picture it already has, true = on a fresh one
     /// downloaded again
     pub fresh_pictures: bool,
+    /// For one remake only (never saved): "imported" = the episode's imported card is the
+    /// picture, "plex" = the picture Plex shows for the episode now
+    #[serde(skip)]
+    pub use_picture: String,
 
     // Cards
     pub output_dir: String,
@@ -108,6 +112,7 @@ impl Default for Settings {
             tmdb_key: String::new(),
             source_priority: "plex".into(),
             fresh_pictures: false,
+            use_picture: String::new(),
             output_dir: default_output_dir(),
             default_style: "standard".into(),
             default_options: CardOptions::default(),

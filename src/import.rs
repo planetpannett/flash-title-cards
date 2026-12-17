@@ -160,6 +160,22 @@ pub fn import_one(s: &Settings, series: &Series, ep_key: &str, src: &Source, kee
     Ok(card)
 }
 
+/// Bring one picture in as an episode's picture, for its card to be drawn on (kept like a
+/// picture from Plex, so later cards use it too). The card is made after.
+pub fn import_picture(series: &Series, ep_key: &str, src: &Source) -> Result<PathBuf, String> {
+    let ep = series.episodes.iter().find(|e| e.key == ep_key).ok_or("episode not found")?;
+    let bytes = read_bytes(src)?;
+    let img = image::load_from_memory(&bytes).map_err(|e| format!("not a picture ({e})"))?;
+    let path = engine::source_path(series, ep);
+    if let Some(d) = path.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    let mut out = std::fs::File::create(&path).map_err(|e| e.to_string())?;
+    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 95);
+    img.to_rgb8().write_with_encoder(enc).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::read_numbers;
