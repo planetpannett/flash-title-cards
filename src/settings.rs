@@ -76,6 +76,18 @@ pub struct Settings {
     /// a word too long for the text area may go past it (up to the card's edge) rather than the
     /// whole title being made smaller
     pub long_words_past_area: bool,
+
+    // Plex uploads (1.6.2)
+    /// send every card to Plex as a JPEG (the cards folder keeps the chosen format)
+    pub plex_always_jpeg: bool,
+    /// if Plex refuses a card, send it again once as a smaller JPEG
+    pub plex_retry_jpeg: bool,
+    /// keep the card from before a remake, so it can be put back
+    pub keep_old_cards: bool,
+    /// Sticker Cut's cut-outs on the graphics card (DirectML) rather than the processor
+    pub cutout_on_gpu: bool,
+    /// gradients saved with "Save this one" (from, to)
+    pub gradient_presets: Vec<(String, String)>,
     /// put the title where the picture is quietest
     pub auto_spot: bool,
     /// "all", "sides" (left and right) or "bottom"
@@ -121,6 +133,11 @@ impl Default for Settings {
             text_area: 35.0,
             fit_text: true,
             long_words_past_area: false,
+            plex_always_jpeg: false,
+            plex_retry_jpeg: true,
+            keep_old_cards: true,
+            cutout_on_gpu: true,
+            gradient_presets: Vec::new(),
             auto_spot: false,
             auto_spot_places: "all".into(),
             auto_spot_fade: true,

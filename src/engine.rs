@@ -5,7 +5,7 @@ use crate::cards;
 use crate::clients::plex::Plex;
 use crate::clients::sonarr::Sonarr;
 use crate::clients::tmdb::Tmdb;
-use crate::library::{now, CardRecord, Episode, Library, Series, SeriesConfig};
+use crate::library::{OldCard, now, CardRecord, Episode, Library, Series, SeriesConfig};
 use crate::magick::Magick;
 use crate::pipeline::{self, CardOptions, CardRequest, EpisodeInfo};
 use crate::settings::Settings;
@@ -275,7 +275,49 @@ pub fn options_for(s: &Settings, cfg: &SeriesConfig, ep_key: &str) -> (String, C
             }
         }
     }
+    // the series' title size, when it's the same on every episode
+    if let Some(l) = cfg.size_lock.as_ref().filter(|l| !l.trim().is_empty()) {
+        opts.values.insert("ftc_size_lock".into(), l.clone());
+    }
     (style, opts)
+}
+
+/// The title size a series uses on every episode (a share of each card's own full size), and
+/// which episode set it: for "match", the size the episode that needs the smallest has; for a
+/// percentage, that. Worked out from the titles alone (no cards drawn), and kept for a minute.
+pub fn series_title_size(s: &Settings, style_id: &str, opts: &CardOptions, series_key: &str) -> Option<(f64, String)> {
+    let lock = opts.values.get("ftc_size_lock").map(|v| v.trim().to_string()).filter(|v| !v.is_empty())?;
+    if lock != "match" {
+        let pct: f64 = lock.trim_end_matches('%').parse().ok()?;
+        return Some(((pct / 100.0).clamp(0.3, 1.5), String::new()));
+    }
+    use std::sync::{Mutex, OnceLock};
+    static KEPT: OnceLock<Mutex<std::collections::HashMap<String, (std::time::Instant, f64, String)>>> = OnceLock::new();
+    let mut probe = opts.clone();
+    probe.values.remove("ftc_size_lock");
+    probe.values.remove("ftc_own_layout");
+    let tag = format!("{series_key}|{style_id}|{}|{}|{}", serde_json::to_string(&probe).unwrap_or_default(), s.text_area, s.long_words_past_area);
+    let kept = KEPT.get_or_init(Default::default);
+    if let Some((at, v, who)) = kept.lock().ok()?.get(&tag).cloned() {
+        if at.elapsed().as_secs() < 60 {
+            return Some((v, who));
+        }
+    }
+    let style = pipeline::style(style_id)?;
+    let lib = Library::load();
+    let series = lib.find(series_key)?;
+    let mut best = (1.0f64, String::new());
+    for ep in series.episodes.iter().filter(|e| e.season > 0 && !e.title.trim().is_empty()) {
+        let info = episode_info(series, ep);
+        let f = crate::fit::decide(s, style, &probe, &info, "").map(|f| f.scale).unwrap_or(1.0);
+        if f < best.0 - 1e-6 {
+            best = (f, format!("S{:02}E{:02} \"{}\"", ep.season, ep.episode, ep.title));
+        }
+    }
+    if let Ok(mut k) = kept.lock() {
+        k.insert(tag, (std::time::Instant::now(), best.0, best.1.clone()));
+    }
+    Some(best)
 }
 
 fn fnv(s: &str) -> String {
@@ -409,6 +451,7 @@ pub fn episode_info(series: &Series, ep: &Episode) -> EpisodeInfo {
         season_episode_max: series.season_max(ep.season),
         watched: ep.watched,
         library: series.library.clone(),
+        series_key: series.key.clone(),
     }
 }
 
@@ -436,40 +479,57 @@ pub fn render(
     if let Some(d) = card_file.parent() {
         std::fs::create_dir_all(d).map_err(|e| format!("couldn't create {} ({e})", d.display()))?;
     }
-    // a gradient title: drawn with the title in white and in black, then the letters filled with
-    // the gradient (see gradient.rs)
-    if let Some((to, dir)) = crate::gradient::wanted(opts) {
-        if !crate::fit::measuring() {
-            let mut solid = opts.clone();
-            solid.values.remove("ftc_title_gradient");
-            solid.values.remove("ftc_title_gradient_dir");
-            let from = solid
-                .values
-                .get("ftc_title_fill")
-                .or_else(|| solid.values.get("font_color"))
-                .and_then(|c| crate::gradient::parse_rgb(c))
-                .or_else(|| crate::gradient::parse_rgb(&style.font_color))
-                .unwrap_or([255, 255, 255]);
-            let to = crate::gradient::parse_rgb(&to).unwrap_or(from);
+    // a gradient title (and/or season and episode text): drawn twice, the title white and the
+    // episode text black, then the other way round; the letters are then filled with their
+    // gradients (see gradient.rs)
+    let wants_grad = ["ftc_title_gradient", "ftc_index_gradient"].iter().any(|k| opts.values.get(*k).map(|v| !v.trim().is_empty()).unwrap_or(false));
+    if wants_grad && !crate::fit::measuring() {
+        let mut solid = opts.clone();
+        for k in ["ftc_title_gradient", "ftc_title_gradient_dir", "ftc_index_gradient", "ftc_index_gradient_from"] {
+            solid.values.remove(k);
+        }
+        let title_from = solid
+            .values
+            .get("ftc_title_fill")
+            .or_else(|| solid.values.get("font_color"))
+            .and_then(|c| crate::gradient::parse_rgb(c))
+            .or_else(|| crate::gradient::parse_rgb(&style.font_color))
+            .unwrap_or([255, 255, 255]);
+        let index_from = ["ftc_index_fill", "episode_text_color", "season_text_color"]
+            .iter()
+            .find_map(|k| solid.values.get(*k).and_then(|c| crate::gradient::parse_rgb(c)))
+            .unwrap_or(title_from);
+        let (tg, ig) = crate::gradient::wanted_both(opts, title_from, index_from);
+        if tg.is_some() || ig.is_some() {
             let tag = format!("{}-{:x}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
             let dir_tmp = crate::paths::temp_dir();
-            let (wf, bf) = (dir_tmp.join(format!("grad-{tag}-w.png")), dir_tmp.join(format!("grad-{tag}-b.png")));
-            let mut white = solid.clone();
-            white.values.insert("ftc_title_fill".into(), "#FFFFFF".into());
-            let mut black = solid.clone();
-            black.values.insert("ftc_title_fill".into(), "#000000".into());
+            let (af, bf) = (dir_tmp.join(format!("grad-{tag}-a.png")), dir_tmp.join(format!("grad-{tag}-b.png")));
+            let paint = |title: &str, index: &str| {
+                let mut o = solid.clone();
+                if tg.is_some() {
+                    o.values.insert("ftc_title_fill".into(), title.into());
+                }
+                if ig.is_some() {
+                    for k in ["ftc_index_fill", "ftc_season_fill", "ftc_episode_fill"] {
+                        o.values.insert(k.into(), index.into());
+                    }
+                }
+                o
+            };
+            let (pa, pb) = (paint("#FFFFFF", "#000000"), paint("#000000", "#FFFFFF"));
             let done = (|| -> Result<Option<RenderInfo>, String> {
-                render(s, style_id, &white, info, source, logo.clone(), &wf, look)?;
-                let r = render(s, style_id, &black, info, source, logo.clone(), &bf, look)?;
+                let r = render(s, style_id, &pa, info, source, logo.clone(), &af, look)?;
+                render(s, style_id, &pb, info, source, logo.clone(), &bf, look)?;
                 let _ = std::fs::remove_file(card_file);
                 let q = s.quality.clamp(1, 100) as u8;
-                Ok(crate::gradient::apply(&wf, &bf, from, to, &dir, card_file, q)?.then_some(r))
+                Ok(crate::gradient::apply2(&af, &bf, tg.as_ref(), ig.as_ref(), card_file, q)?.then_some(r))
             })();
-            let _ = std::fs::remove_file(&wf);
+            let _ = std::fs::remove_file(&af);
             let _ = std::fs::remove_file(&bf);
             match done {
                 Ok(Some(r)) => return Ok(r),
-                // no title to colour (or the style draws it its own way): the card in solid colour
+                // nothing to colour could be found (or the style draws it its own way): the card
+                // in solid colours
                 _ => return render(s, style_id, &solid, info, source, logo, card_file, look),
             }
         }
@@ -480,6 +540,7 @@ pub fn render(
     // Sticker Cut: cut the characters out of the picture first (once per picture; the model
     // downloads the first time)
     if style_id == "sticker cut" && !crate::fit::measuring() {
+        crate::cutout::rt::set_gpu(s.cutout_on_gpu);
         let everyone = opts.values.get("cut_out").map(|v| v.eq_ignore_ascii_case("everyone")).unwrap_or(false);
         let kind = crate::cutout::Kind::choose(opts.values.get("cut_out_model").map(String::as_str).unwrap_or("auto"), &info.library);
         // if the chosen model finds nobody, the other one has a look (an anime frame sent to the
@@ -558,14 +619,22 @@ pub fn render(
     // fit the title to the card: onto more lines, then smaller (never off the card)
     if (s.fit_text || opts.values.contains_key("ftc_title_w")) && !crate::fit::measuring() {
         let own = args.s("title_text", "");
-        if let Some(f) = crate::fit::decide(s, style, req.options, info, &own) {
+        let fit = crate::fit::decide(s, style, req.options, info, &own);
+        // the series' title size: every episode drawn at it (never bigger than fits)
+        let lock = series_title_size(s, &style.identifier, req.options, &info.series_key).map(|l| l.0);
+        if fit.is_some() || lock.is_some() {
+            let f = fit.unwrap_or(crate::fit::Fitted { lines: None, scale: 1.0 });
+            let scale = match lock {
+                Some(l) => l.min(f.scale),
+                None => f.scale,
+            };
             let mut fitted = req.options.clone();
             if let Some(l) = f.lines {
                 fitted.values.insert("ftc_title_lines".into(), l);
             }
-            if (f.scale - 1.0).abs() > 0.01 {
+            if (scale - 1.0).abs() > 0.01 {
                 let now = pipeline::scale_value(&fitted, "ftc_title_s");
-                fitted.values.insert("ftc_title_s".into(), format!("{:.1}", now * f.scale * 100.0));
+                fitted.values.insert("ftc_title_s".into(), format!("{:.1}", now * scale * 100.0));
             }
             fitted_opts = Some(fitted);
         }
@@ -642,11 +711,16 @@ pub fn make_episode(s: &Settings, series: &Series, ep: &Episode, upload: bool) -
     } else {
         opts.clone()
     };
+    // the card it had, kept so it can be put back (when Keep the previous card is on)
+    if s.keep_old_cards {
+        if let Some(prev) = previous.as_ref().filter(|p| Path::new(&p.file).exists()) {
+            keep_old_card(&ep.key, prev);
+        }
+    }
     render(s, &style_id, &drawn, &episode_info(series, ep), &source, logo, &card, &look)?;
     let mut uploaded = false;
     if upload && s.plex_ready() {
-        let bytes = for_plex(std::fs::read(&card).map_err(|e| e.to_string())?);
-        Plex::new(&s.plex_url, &s.plex_token).upload(&ep.key, &bytes)?;
+        send_to_plex(s, &ep.key, &card)?;
         uploaded = true;
     }
     let rec = CardRecord {
@@ -752,27 +826,140 @@ fn for_plex(bytes: Vec<u8>) -> Vec<u8> {
     if bytes.len() <= BIG || !bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
         return bytes;
     }
-    let Ok(img) = image::load_from_memory(&bytes) else { return bytes };
+    as_jpeg(&bytes, 92).unwrap_or(bytes)
+}
+
+/// A card as a JPEG of the quality given (None if it can't be read)
+fn as_jpeg(bytes: &[u8], quality: u8) -> Option<Vec<u8>> {
+    let img = image::load_from_memory(bytes).ok()?;
     let mut out = Vec::new();
     let rgb = image::DynamicImage::ImageRgb8(img.to_rgb8());
-    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92);
-    match rgb.write_with_encoder(enc) {
-        Ok(()) => out,
-        Err(_) => bytes,
+    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality);
+    rgb.write_with_encoder(enc).ok()?;
+    Some(out)
+}
+
+/// Send a card to Plex, as Settings → Plex says: as saved (big PNGs as JPEG) or always as JPEG;
+/// if Plex refuses it, once more as a smaller JPEG. Ok(true) when it took that second go.
+pub fn send_to_plex(s: &Settings, ep_key: &str, card: &Path) -> Result<bool, String> {
+    let raw = std::fs::read(card).map_err(|e| format!("couldn't read the card ({e})"))?;
+    let bytes = if s.plex_always_jpeg && !raw.starts_with(&[0xFF, 0xD8]) { as_jpeg(&raw, 92).unwrap_or(raw.clone()) } else { for_plex(raw.clone()) };
+    let plex = Plex::new(&s.plex_url, &s.plex_token);
+    match plex.upload(ep_key, &bytes) {
+        Ok(()) => Ok(false),
+        Err(e) if s.plex_retry_jpeg => {
+            let smaller = as_jpeg(&raw, 82).ok_or(e.clone())?;
+            if smaller.len() >= bytes.len() && bytes.starts_with(&[0xFF, 0xD8]) {
+                return Err(e);
+            }
+            plex.upload(ep_key, &smaller).map_err(|e2| format!("{e}; again as a smaller JPEG: {e2}"))?;
+            Ok(true)
+        }
+        Err(e) => Err(e),
     }
 }
 
-pub fn upload_episode(s: &Settings, ep_key: &str) -> Result<(), String> {
+/// Where kept old cards live (in the app's data, not the cards folder, so nothing that reads
+/// the cards folder picks them up)
+pub fn old_cards_dir() -> PathBuf {
+    crate::paths::data_dir().join("old-cards")
+}
+
+/// Keep a copy of an episode's card before it's made again
+fn keep_old_card(ep_key: &str, prev: &CardRecord) {
+    let dir = old_cards_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let ext = Path::new(&prev.file).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| "jpg".into());
+    let stored = dir.join(format!("{ep_key}.{ext}"));
+    // only the one before: an older kept card goes
+    if let Some(old) = Library::load().old_cards.get(ep_key) {
+        if old.stored != stored.display().to_string() {
+            let _ = std::fs::remove_file(&old.stored);
+        }
+    }
+    if std::fs::copy(&prev.file, &stored).is_ok() {
+        let rec = OldCard { record: prev.clone(), stored: stored.display().to_string() };
+        let _ = Library::update(|l| {
+            l.old_cards.insert(ep_key.to_string(), rec);
+        });
+    }
+}
+
+/// Put an episode's old card back (the newer one is kept in its place, so this can be undone the
+/// same way). Sent to Plex again if the card there was uploaded. Ok(true) when it was uploaded.
+pub fn put_back_old_card(s: &Settings, ep_key: &str) -> Result<bool, String> {
+    let lib = Library::load();
+    let old = lib.old_cards.get(ep_key).cloned().ok_or("no old card kept for this episode")?;
+    let cur = lib.cards.get(ep_key).cloned();
+    if !Path::new(&old.stored).exists() {
+        return Err("the kept card is missing".into());
+    }
+    let dir = old_cards_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    // the card there now is kept in turn
+    let mut kept_now: Option<OldCard> = None;
+    if let Some(c) = cur.as_ref().filter(|c| Path::new(&c.file).exists()) {
+        let ext = Path::new(&c.file).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| "jpg".into());
+        let swap = dir.join(format!("{ep_key}.now.{ext}"));
+        std::fs::copy(&c.file, &swap).map_err(|e| format!("couldn't keep the current card ({e})"))?;
+        if c.file != old.record.file {
+            let _ = std::fs::remove_file(&c.file);
+        }
+        kept_now = Some(OldCard { record: c.clone(), stored: swap.display().to_string() });
+    }
+    if let Some(d) = Path::new(&old.record.file).parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    std::fs::copy(&old.stored, &old.record.file).map_err(|e| format!("couldn't put the old card back ({e})"))?;
+    let _ = std::fs::remove_file(&old.stored);
+    // the current card's copy takes the kept card's name
+    let kept_now = kept_now.map(|mut k| {
+        let ext = Path::new(&k.stored).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| "jpg".into());
+        let to = dir.join(format!("{ep_key}.{ext}"));
+        if std::fs::rename(&k.stored, &to).is_ok() {
+            k.stored = to.display().to_string();
+        }
+        k
+    });
+    let was_uploaded = cur.as_ref().map(|c| c.uploaded).unwrap_or(false);
+    let mut back = old.record.clone();
+    back.uploaded = false;
+    Library::update(|l| {
+        l.cards.insert(ep_key.to_string(), back.clone());
+        match &kept_now {
+            Some(k) => {
+                l.old_cards.insert(ep_key.to_string(), k.clone());
+            }
+            None => {
+                l.old_cards.remove(ep_key);
+            }
+        }
+    })?;
+    if was_uploaded && s.plex_ready() {
+        upload_episode(s, ep_key)?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+/// Delete every kept old card; how many went
+pub fn clear_old_cards() -> usize {
+    let n = Library::load().old_cards.len();
+    let _ = std::fs::remove_dir_all(old_cards_dir());
+    let _ = Library::update(|l| l.old_cards.clear());
+    n
+}
+
+pub fn upload_episode(s: &Settings, ep_key: &str) -> Result<bool, String> {
     let lib = Library::load();
     let rec = lib.cards.get(ep_key).cloned().ok_or("no card made yet")?;
-    let bytes = for_plex(std::fs::read(&rec.file).map_err(|e| format!("couldn't read the card ({e})"))?);
-    Plex::new(&s.plex_url, &s.plex_token).upload(ep_key, &bytes)?;
+    let again = send_to_plex(s, ep_key, Path::new(&rec.file))?;
     Library::update(|l| {
         if let Some(r) = l.cards.get_mut(ep_key) {
             r.uploaded = true;
         }
     })?;
-    Ok(())
+    Ok(again)
 }
 
 // ---------------------------------------------------------------------------
@@ -930,12 +1117,12 @@ pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &At
                     break;
                 }
                 match upload_episode(s, &key) {
-                    Ok(()) => {
+                    Ok(again) => {
                         update(p, |g| {
                             g.uploaded += 1;
                             g.generation += 1;
                         });
-                        log(p, format!("Uploaded {name}"));
+                        log(p, if again { format!("Uploaded {name} (Plex refused it at first – sent again as a smaller JPEG)") } else { format!("Uploaded {name}") });
                     }
                     Err(e) => {
                         update(p, |g| g.failed += 1);

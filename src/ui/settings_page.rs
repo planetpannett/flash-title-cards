@@ -71,6 +71,7 @@ fn save(app: &mut App) {
     match app.draft.save() {
         Ok(()) => {
             app.settings = app.draft.clone();
+            crate::cutout::rt::set_gpu(app.settings.cutout_on_gpu);
             app.sync_background();
             if engine_changed {
                 app.read_magick_version();
@@ -161,7 +162,28 @@ fn plex(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             }
         }
         muted(ui, "Find your token: open any episode in Plex Web, choose Get Info, then View XML – it's the X-Plex-Token in the address.");
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Send cards to Plex as").size(13.5).color(TEXT));
+            let mut jpeg = app.draft.plex_always_jpeg;
+            choice_pair(ui, &mut jpeg, "As saved", "Always JPEG");
+            app.draft.plex_always_jpeg = jpeg;
+        })
+        .response
+        .on_hover_text("Your cards folder keeps whichever format you chose; this is only what's sent to Plex. Big PNG cards are always sent as JPEG.");
+        switch(ui, &mut app.draft.plex_retry_jpeg, "If Plex refuses a card, try again as a smaller JPEG");
     });
+}
+
+/// Two choices side by side (false = the first, true = the second)
+pub(super) fn choice_pair(ui: &mut egui::Ui, value: &mut bool, a: &str, b: &str) {
+    for (on, label) in [(false, a), (true, b)] {
+        let picked = *value == on;
+        let btn = egui::Button::new(RichText::new(label).size(12.5).color(if picked { ON_ACCENT } else { TEXT })).fill(if picked { ACCENT } else { RAISED }).rounding(7.0).min_size(vec2(0.0, 26.0));
+        if ui.add(btn).clicked() {
+            *value = on;
+        }
+    }
 }
 
 fn sonarr(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
@@ -305,6 +327,26 @@ fn cards(app: &mut App, ui: &mut egui::Ui) {
             let _ = std::fs::create_dir_all(&app.draft.output_dir);
             crate::win::open(&app.draft.output_dir);
         }
+        ui.add_space(6.0);
+        switch(ui, &mut app.draft.keep_old_cards, "Keep the previous card when remaking")
+            .on_hover_text("The card from before a remake is kept, so a card's right-click menu can Put the old card back");
+        let kept = app.lib.old_cards.len();
+        ui.horizontal(|ui| {
+            let id = egui::Id::new("clear_old_cards_sure");
+            let sure = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+            let label = if sure { format!("Click again to delete {kept} old card{}", if kept == 1 { "" } else { "s" }) } else { "Clear old cards…".to_string() };
+            if ui.add_enabled(kept > 0, egui::Button::new(RichText::new(label).size(13.0).color(if sure { BAD } else { TEXT })).fill(RAISED).rounding(7.0)).clicked() {
+                if sure {
+                    let n = crate::engine::clear_old_cards();
+                    app.lib = crate::library::Library::load();
+                    app.toast(format!("Deleted {n} old card{}", if n == 1 { "" } else { "s" }), true);
+                    ui.ctx().data_mut(|d| d.insert_temp(id, false));
+                } else {
+                    ui.ctx().data_mut(|d| d.insert_temp(id, true));
+                }
+            }
+            muted(ui, &format!("{kept} kept (one a card, in the app's own data folder)"));
+        });
     });
 }
 
@@ -391,6 +433,24 @@ fn engine_section(app: &mut App, ui: &mut egui::Ui) {
                 }
             });
         });
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Cut-outs run on").size(13.5).color(TEXT));
+            let mut cpu = !app.draft.cutout_on_gpu;
+            choice_pair(ui, &mut cpu, "Graphics card", "Processor");
+            app.draft.cutout_on_gpu = !cpu;
+        })
+        .response
+        .on_hover_text("Only Sticker Cut's character cut-outs; cards are drawn by ImageMagick either way");
+        let (last, note) = crate::cutout::rt::status();
+        let line = match (last, &note) {
+            (Some((crate::cutout::Device::Gpu, t)), _) => format!("Last cut-out: {:.1} s on the graphics card", t),
+            (Some((crate::cutout::Device::Cpu, t)), Some(n)) if app.draft.cutout_on_gpu => format!("The graphics card couldn't be used ({n}) – {:.1} s on the processor", t),
+            (Some((crate::cutout::Device::Cpu, t)), _) => format!("Last cut-out: {:.1} s on the processor", t),
+            (Some((crate::cutout::Device::Tract, t)), _) => format!("Last cut-out: {:.1} s on the processor (ONNX Runtime not found next to the app)", t),
+            (None, _) => "Shows here after the first cut-out".to_string(),
+        };
+        muted(ui, &line);
         switch(ui, &mut app.draft.check_updates_on_launch, "Check GitHub for updates when the app opens");
     });
 }

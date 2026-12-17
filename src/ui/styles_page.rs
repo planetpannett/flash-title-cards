@@ -202,6 +202,8 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         }
         ui.add_space(8.0);
         caps(ui, "Text");
+        let presets = app.settings.gradient_presets.clone();
+        let mut new_preset: Option<(String, String)> = None;
         egui::Grid::new("text_opts").num_columns(2).spacing(vec2(12.0, 10.0)).show(ui, |ui| {
             if style.supports_custom_fonts || style.has_field("font_file") {
                 field(ui, "Font", |ui| {
@@ -209,9 +211,16 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                 });
             }
             if style.has_field("font_color") {
-                font_colour_field(ui, &mut opts, &style.font_color);
+                if let Some(p) = font_colour_field(ui, &mut opts, &style.font_color, &presets) {
+                    new_preset = Some(p);
+                }
             }
             ui.end_row();
+            if style.has_field("font_color") {
+                episode_colour_field(ui, &mut opts);
+                ui.label("");
+                ui.end_row();
+            }
             for (key, label, hint) in [
                 ("font_size", "Font size", "1.0"),
                 ("font_kerning", "Letter spacing", "1.0"),
@@ -268,6 +277,14 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             ui.end_row();
         });
         muted(ui, "Text formats can use {season_number}, {episode_number}, {to_cardinal(episode_number)}, {series_name}…");
+        if let Some(p) = new_preset {
+            if !app.settings.gradient_presets.contains(&p) {
+                app.settings.gradient_presets.push(p.clone());
+                app.draft.gradient_presets.push(p);
+                let _ = app.settings.save();
+                app.toast("Gradient saved – it's with the presets now".to_string(), true);
+            }
+        }
 
         ui.add_space(10.0);
         caps(ui, &format!("{} options", style.name));
@@ -426,8 +443,86 @@ fn reset_confirm_row(app: &mut App, ui: &mut egui::Ui, id: &str, name: &str, opt
 
 /// Font colour: Solid (one colour, as before) or Gradient (a second colour and a direction; the
 /// blend runs across the title itself)
-fn font_colour_field(ui: &mut egui::Ui, opts: &mut CardOptions, default: &str) {
+/// Built-in gradients (name, from, to)
+const GRADIENT_PRESETS: [(&str, &str, &str); 4] = [("Sunset", "#FFB347", "#FF3D7F"), ("Ocean", "#4FACFE", "#00F2FE"), ("Gold", "#F7E27A", "#C9963A"), ("Dusk", "#B06AB3", "#4568DC")];
+
+/// A clickable strip showing a gradient
+fn gradient_swatch(ui: &mut egui::Ui, a: Color32, b: Color32, w: f32, tip: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 18.0), Sense::click());
+    let steps = 16;
+    for i in 0..steps {
+        let t = i as f32 / (steps - 1) as f32;
+        let c = Color32::from_rgb(
+            (a.r() as f32 + (b.r() as f32 - a.r() as f32) * t) as u8,
+            (a.g() as f32 + (b.g() as f32 - a.g() as f32) * t) as u8,
+            (a.b() as f32 + (b.b() as f32 - a.b() as f32) * t) as u8,
+        );
+        let x0 = rect.left() + rect.width() * i as f32 / steps as f32;
+        ui.painter().rect_filled(egui::Rect::from_min_max(egui::pos2(x0, rect.top()), egui::pos2(x0 + rect.width() / steps as f32 + 0.5, rect.bottom())), 0.0, c);
+    }
+    if resp.hovered() {
+        ui.painter().rect_stroke(rect, 3.0, egui::Stroke::new(1.5_f32, ACCENT));
+    }
+    resp.on_hover_text(tip)
+}
+
+/// Season & episode text colour: the style's own (Solid), a gradient of its own, or the same
+/// gradient as the title
+fn episode_colour_field(ui: &mut egui::Ui, opts: &mut CardOptions) {
     let used = used_colours(opts);
+    field(ui, "Season & episode text", |ui| {
+        ui.vertical(|ui| {
+            let now = opts.values.get("ftc_index_gradient").cloned().unwrap_or_default();
+            let mode = if now.is_empty() { 0 } else if now == "same" { 2 } else { 1 };
+            ui.horizontal(|ui| {
+                for (m, label, tip) in [(0, "Solid", "The style's own colours"), (1, "Gradient", "A gradient of its own"), (2, "Same as title", "The title's gradient (or the title's colour blending into the episode text's)")] {
+                    let picked = mode == m;
+                    let b = egui::Button::new(RichText::new(label).size(12.0).color(if picked { ON_ACCENT } else { TEXT })).fill(if picked { ACCENT } else { RAISED }).rounding(7.0).min_size(vec2(0.0, 26.0));
+                    if ui.add(b).on_hover_text(tip).clicked() && !picked {
+                        match m {
+                            0 => {
+                                opts.values.remove("ftc_index_gradient");
+                                opts.values.remove("ftc_index_gradient_from");
+                            }
+                            1 => {
+                                opts.values.insert("ftc_index_gradient".into(), "#4FACFE".into());
+                            }
+                            _ => {
+                                opts.values.insert("ftc_index_gradient".into(), "same".into());
+                                opts.values.remove("ftc_index_gradient_from");
+                            }
+                        }
+                    }
+                }
+            });
+            if mode == 1 {
+                let mut from = opts.values.get("ftc_index_gradient_from").cloned().unwrap_or_default();
+                let mut to = opts.values.get("ftc_index_gradient").cloned().unwrap_or_default();
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("From").size(12.0).color(MUTED));
+                    colour_swatch(ui, "ftc_index_gradient_from", &mut from, "#FFFFFF", &used);
+                    text_field(ui, &mut from, "style's own", false, 84.0);
+                });
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("To    ").size(12.0).color(MUTED));
+                    colour_swatch(ui, "ftc_index_gradient", &mut to, "#4FACFE", &used);
+                    text_field(ui, &mut to, "#4FACFE", false, 84.0);
+                });
+                if from.trim().is_empty() {
+                    opts.values.remove("ftc_index_gradient_from");
+                } else {
+                    opts.values.insert("ftc_index_gradient_from".into(), from);
+                }
+                let to = if to.trim().is_empty() || to == "same" { "#4FACFE".to_string() } else { to };
+                opts.values.insert("ftc_index_gradient".into(), to);
+            }
+        });
+    });
+}
+
+fn font_colour_field(ui: &mut egui::Ui, opts: &mut CardOptions, default: &str, presets: &[(String, String)]) -> Option<(String, String)> {
+    let used = used_colours(opts);
+    let mut save: Option<(String, String)> = None;
     field(ui, "Font colour", |ui| {
         ui.vertical(|ui| {
             let mut gradient = opts.values.contains_key("ftc_title_gradient");
@@ -503,6 +598,24 @@ fn font_colour_field(ui: &mut egui::Ui, opts: &mut CardOptions, default: &str) {
                     let r = egui::Rect::from_min_max(egui::pos2(x0, rect.top()), egui::pos2(x0 + rect.width() / steps as f32 + 0.5, rect.bottom()));
                     ui.painter().rect_filled(r, 0.0, c);
                 }
+                // presets: the built-in ones and any saved
+                ui.horizontal_wrapped(|ui| {
+                    ui.set_max_width(190.0);
+                    ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+                    let all: Vec<(String, String, String)> = GRADIENT_PRESETS.iter().map(|(n, a, b)| (n.to_string(), a.to_string(), b.to_string())).chain(presets.iter().map(|(a, b)| (format!("{a} → {b}"), a.clone(), b.clone()))).collect();
+                    for (name, pa, pb) in all {
+                        let (ca, cb) = (parse_colour(&pa).unwrap_or(Color32::WHITE), parse_colour(&pb).unwrap_or(Color32::WHITE));
+                        if gradient_swatch(ui, ca, cb, 40.0, &name).clicked() {
+                            from = pa.clone();
+                            to = pb.clone();
+                        }
+                    }
+                    if ui.add(egui::Button::new(RichText::new("+ Save this one").size(11.5)).fill(RAISED).rounding(6.0)).on_hover_text("Keep this gradient with the presets").clicked() {
+                        let a = if from.trim().is_empty() { default.to_string() } else { from.clone() };
+                        let b = if to.trim().is_empty() { "#FF3D7F".to_string() } else { to.clone() };
+                        save = Some((a, b));
+                    }
+                });
                 if to.trim().is_empty() {
                     opts.values.insert("ftc_title_gradient".into(), "#FF3D7F".into());
                 } else {
@@ -516,6 +629,7 @@ fn font_colour_field(ui: &mut egui::Ui, opts: &mut CardOptions, default: &str) {
             }
         });
     });
+    save
 }
 
 /// Whether a style option is a colour (by its name)

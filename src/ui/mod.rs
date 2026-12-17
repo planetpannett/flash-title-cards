@@ -1,6 +1,7 @@
 //! The window: Library, Card styles, Settings and About, as in the approved mock-up.
 pub mod images;
 mod designs_ui;
+mod cut_check;
 mod cutout_edit;
 mod editor_page;
 mod fonts;
@@ -85,6 +86,10 @@ pub struct App {
     pub preview: Arc<Mutex<PreviewState>>,
     pub preview_wanted: Option<Instant>,
     pub apply_dialog: Option<ApplyDialog>,
+    /// Series style: the worked-out series title size (series key, result when ready)
+    /// Check cut-outs (a series' grid of cut-outs)
+    pub cut_check: Option<cut_check::CutCheck>,
+    pub size_probe: Option<(String, String, std::sync::Arc<std::sync::Mutex<Option<Option<(f64, String)>>>>)>,
     pub editor: Option<editor_page::Editor>,
     /// every card's status and each series' counts, worked out once (not every frame)
     pub cache: StatusCache,
@@ -317,6 +322,7 @@ impl App {
         setup(&cc.egui_ctx);
         let mut settings = Settings::load();
         let retired = crate::engine::retire_snapshot(&mut settings);
+        crate::cutout::rt::set_gpu(settings.cutout_on_gpu);
         let lib_filter = settings.library_filter.clone();
         let cards_filter = settings.cards_filter.clone();
         let lib = Library::load();
@@ -376,6 +382,8 @@ impl App {
             preview: Arc::new(Mutex::new(PreviewState::default())),
             preview_wanted: None,
             apply_dialog: None,
+            size_probe: None,
+            cut_check: None,
             editor: None,
             cache: StatusCache::default(),
             lib_version: 0,

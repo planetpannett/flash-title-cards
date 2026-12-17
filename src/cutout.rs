@@ -10,7 +10,7 @@ use tract_onnx::prelude::*;
 type Model = std::sync::Arc<TypedRunnableModel>;
 
 /// Which cut-out model: drawn characters or real people
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Anime,
     People,
@@ -42,7 +42,7 @@ impl Kind {
     fn url(self) -> String {
         format!("https://github.com/danielgatis/rembg/releases/download/v0.0.0/{}", self.file())
     }
-    fn size(self) -> usize {
+    pub(crate) fn size(self) -> usize {
         match self {
             Kind::Anime => 1024,
             Kind::People => 320,
@@ -148,8 +148,8 @@ pub fn raw_mask(img: &image::DynamicImage, kind: Kind) -> Result<image::GrayImag
 /// - people (U²-Net): stretched to 320×320, scaled by its brightest value, less ImageNet's mean,
 ///   over its spread
 fn raw_mask_once(img: &image::DynamicImage, kind: Kind) -> Result<image::GrayImage, String> {
-    let m = model(kind)?;
     let size = kind.size() as u32;
+    let n = size as usize;
     let (w0, h0) = (img.width().max(1), img.height().max(1));
     // where the picture sits in the model's square
     let (w, h, px, py) = match kind {
@@ -160,32 +160,173 @@ fn raw_mask_once(img: &image::DynamicImage, kind: Kind) -> Result<image::GrayIma
         Kind::People => (size, size, 0, 0),
     };
     let small = img.resize_exact(w, h, image::imageops::FilterType::Triangle).to_rgb8();
-    let input: Tensor = match kind {
-        Kind::Anime => tract_ndarray::Array4::from_shape_fn((1, 3, size as usize, size as usize), |(_, c, y, x)| {
-            let (x, y) = (x as u32, y as u32);
-            if x < px || y < py || x >= px + w || y >= py + h {
-                0.0
-            } else {
-                small.get_pixel(x - px, y - py)[c] as f32 / 255.0
+    // the picture as the model takes it: three planes (red, green, blue) of size × size
+    let mut input = vec![0f32; 3 * n * n];
+    match kind {
+        Kind::Anime => {
+            for y in 0..h {
+                for x in 0..w {
+                    let p = small.get_pixel(x, y);
+                    for c in 0..3 {
+                        input[c * n * n + (y + py) as usize * n + (x + px) as usize] = p[c] as f32 / 255.0;
+                    }
+                }
             }
-        })
-        .into(),
+        }
         Kind::People => {
             let max = small.as_raw().iter().copied().max().unwrap_or(255).max(1) as f32;
             let (mean, std) = ([0.485f32, 0.456, 0.406], kind.std());
-            tract_ndarray::Array4::from_shape_fn((1, 3, size as usize, size as usize), |(_, c, y, x)| (small.get_pixel(x as u32, y as u32)[c] as f32 / max - mean[c]) / std[c]).into()
+            for y in 0..h {
+                for x in 0..w {
+                    let p = small.get_pixel(x, y);
+                    for c in 0..3 {
+                        input[c * n * n + y as usize * n + x as usize] = (p[c] as f32 / max - mean[c]) / std[c];
+                    }
+                }
+            }
+        }
+    }
+    let started = std::time::Instant::now();
+    let (v, on) = match rt::run(kind, &input) {
+        Some(Ok(v)) => v,
+        Some(Err(e)) => return Err(e),
+        // ONNX Runtime isn't there (or failed to start): tract, on the processor
+        None => {
+            let m = model(kind)?;
+            let t: Tensor = tract_ndarray::Array4::from_shape_vec((1, 3, n, n), input).map_err(|e| e.to_string())?.into();
+            let out = m.lock().unwrap_or_else(|e| e.into_inner()).run(tvec!(t.into())).map_err(|e| format!("cut-out failed: {e}"))?;
+            let v = out[0].to_plain_array_view::<f32>().map_err(|e| e.to_string())?;
+            (v.as_slice().map(|s| s.to_vec()).unwrap_or_default(), Device::Tract)
         }
     };
-    let out = m.lock().unwrap_or_else(|e| e.into_inner()).run(tvec!(input.into())).map_err(|e| format!("cut-out failed: {e}"))?;
-    let v = out[0].to_plain_array_view::<f32>().map_err(|e| e.to_string())?;
-    let n = size as usize;
+    rt::note_run(on, started.elapsed().as_secs_f64());
+    if v.len() < n * n {
+        return Err("the cut-out model gave back too little".into());
+    }
     // the model's own certainty (0–1), not stretched: where it's unsure everywhere the cut-out
     // stays faint and is treated as nobody found
     let crop = image::GrayImage::from_fn(w, h, |x, y| {
         let i = (y + py) as usize * n + (x + px) as usize;
-        image::Luma([(v.as_slice().map(|s| s[i]).unwrap_or(0.0).clamp(0.0, 1.0) * 255.0).round() as u8])
+        image::Luma([(v[i].clamp(0.0, 1.0) * 255.0).round() as u8])
     });
     Ok(image::imageops::resize(&crop, w0, h0, image::imageops::FilterType::Triangle))
+}
+
+/// Where the last cut-out ran
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Device {
+    /// the graphics card (ONNX Runtime with DirectML)
+    Gpu,
+    /// the processor, with ONNX Runtime
+    Cpu,
+    /// the processor, with tract (when ONNX Runtime isn't there)
+    Tract,
+}
+
+/// ONNX Runtime: loaded from the DLLs beside the app (FTC_ORT_LIB to point elsewhere), a
+/// session per model; on the graphics card when Settings say so and it can be used, else on the
+/// processor
+pub mod rt {
+    use super::{Device, Kind};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Mutex, OnceLock};
+
+    static WANT_GPU: AtomicBool = AtomicBool::new(true);
+    /// what happened last: where it ran, how long it took, and why the graphics card wasn't used
+    static STATUS: Mutex<Option<(Device, f64)>> = Mutex::new(None);
+    static GPU_NOTE: Mutex<Option<String>> = Mutex::new(None);
+
+    /// Settings → Cut-outs run on (true = the graphics card)
+    pub fn set_gpu(on: bool) {
+        if WANT_GPU.swap(on, Ordering::Relaxed) != on {
+            // the sessions are made again for the other device
+            if let Ok(mut s) = sessions().lock() {
+                s.clear();
+            }
+        }
+    }
+
+    pub fn note_run(on: Device, secs: f64) {
+        if let Ok(mut s) = STATUS.lock() {
+            *s = Some((on, secs));
+        }
+    }
+
+    /// Where the last cut-out ran and how long it took, and a note if the graphics card was
+    /// asked for but couldn't be used
+    pub fn status() -> (Option<(Device, f64)>, Option<String>) {
+        (STATUS.lock().ok().and_then(|s| *s), GPU_NOTE.lock().ok().and_then(|s| s.clone()))
+    }
+
+    fn lib_path() -> std::path::PathBuf {
+        if let Some(p) = std::env::var_os("FTC_ORT_LIB") {
+            return p.into();
+        }
+        let dir = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())).unwrap_or_default();
+        dir.join(if cfg!(windows) { "onnxruntime.dll" } else { "libonnxruntime.so" })
+    }
+
+    fn env() -> Option<&'static ort::environment::Environment> {
+        static ENV: OnceLock<Option<ort::environment::Environment>> = OnceLock::new();
+        ENV.get_or_init(|| {
+            let lib = lib_path();
+            if !lib.exists() {
+                return None;
+            }
+            ort::init_from(&lib).ok()?.with_name("flash-title-cards").build().ok()
+        })
+        .as_ref()
+    }
+
+    type Sessions = std::collections::HashMap<Kind, (ort::session::Session, Device)>;
+    fn sessions() -> &'static Mutex<Sessions> {
+        static S: OnceLock<Mutex<Sessions>> = OnceLock::new();
+        S.get_or_init(|| Mutex::new(Default::default()))
+    }
+
+    /// Run a model on one picture (`input`: 1×3×size×size). None when ONNX Runtime isn't
+    /// there, so tract is used instead.
+    pub fn run(kind: Kind, input: &[f32]) -> Option<Result<(Vec<f32>, Device), String>> {
+        let env = env()?;
+        let mut all = sessions().lock().ok()?;
+        if !all.contains_key(&kind) {
+            let path = match super::ensure_model(kind) {
+                Ok(p) => p,
+                Err(e) => return Some(Err(e)),
+            };
+            let mut made = None;
+            if WANT_GPU.load(Ordering::Relaxed) {
+                let s = ort::session::Session::builder(env)
+                    .and_then(|b| Ok(b.with_execution_providers([ort::ep::DirectML::default().build().error_on_failure()])?))
+                    .and_then(|mut b| b.commit_from_file(&path));
+                match s {
+                    Ok(s) => {
+                        made = Some((s, Device::Gpu));
+                        *GPU_NOTE.lock().unwrap() = None;
+                    }
+                    Err(e) => *GPU_NOTE.lock().unwrap() = Some(format!("{e}")),
+                }
+            }
+            if made.is_none() {
+                match ort::session::Session::builder(env).and_then(|mut b| b.commit_from_file(&path)) {
+                    Ok(s) => made = Some((s, Device::Cpu)),
+                    Err(_) => return None,
+                }
+            }
+            all.insert(kind, made?);
+        }
+        let (session, on) = all.get_mut(&kind)?;
+        let on = *on;
+        let size = kind.size();
+        let name = session.inputs().first().map(|i| i.name().to_string()).unwrap_or_else(|| "img".into());
+        let r = (|| -> Result<Vec<f32>, String> {
+            let t = ort::value::Tensor::from_array(([1usize, 3, size, size], input.to_vec())).map_err(|e| e.to_string())?;
+            let out = session.run(ort::inputs![name.as_str() => t]).map_err(|e| format!("cut-out failed: {e}"))?;
+            let (_, data) = out[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+            Ok(data.to_vec())
+        })();
+        Some(r.map(|v| (v, on)))
+    }
 }
 
 /// A picture's characters: the mask to cut them out with (white = character), and where they

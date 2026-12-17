@@ -67,6 +67,10 @@ pub struct SeriesConfig {
     /// options for single episodes, on top of the series' (episode key → options)
     #[serde(default)]
     pub episode_options: std::collections::BTreeMap<String, CardOptions>,
+    /// Same title size on every episode: "match" (the size the episode that needs the smallest
+    /// has) or a percentage ("90"); None = each card sized on its own
+    #[serde(default)]
+    pub size_lock: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -95,6 +99,16 @@ pub struct Library {
     pub cards: BTreeMap<String, CardRecord>,
     /// unix seconds of the last Plex refresh
     pub refreshed: i64,
+    /// the card each episode had before it was last made again (Put the old card back)
+    pub old_cards: BTreeMap<String, OldCard>,
+}
+
+/// A card kept from before a remake: its record and where its file is kept
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OldCard {
+    pub record: CardRecord,
+    pub stored: String,
 }
 
 static LOCK: Mutex<()> = Mutex::new(());

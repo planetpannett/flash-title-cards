@@ -98,6 +98,12 @@ series it's used on – and:
 * **Reset this card** – gets the episode's title from Plex again and makes the card again –
   for a card made while the title was "TBA". **Undo this card** deletes the card and puts back
   the picture Plex had before.
+* **Edit style…** – opens the style on that episode's picture. Changes go to **This card only**
+  (the card is marked "Own layout"; **Back to the style's layout** undoes it) or the whole style.
+* **Put the old card back** – the card before the last remake is kept ("Old kept"), so a remake
+  you don't like can be undone.
+* **Same title size on every episode** (series settings) – Match makes every title the size of
+  the series' longest one, or choose a size.
 * **Undo this series** – undoes every card in the series (putting back Plex's own pictures)
   and forgets its style, so it's back to how it was before.
 * **Get clean pictures and remake cards** – for cards drawn on top of older title cards:
@@ -123,7 +129,8 @@ All 71 styles, each with an example on its own picture so you can tell them apar
 change its font, colours, sizes, season and episode text and the style's own options. Every
 colour has a **colour picker** with a hex box, and the title's **Font colour** can be a
 **gradient**: a second colour and a direction (down, across or diagonal), blending across the
-title itself on any style. Then set it as the default, or apply it to some
+title itself on any style, with presets (Sunset, Ocean, Gold, Dusk) and your own saved ones. The
+season and episode text can have a gradient too, or match the title. Then set it as the default, or apply it to some
 of your series.
 
 * **Sticker Cut** – the episode's characters are cut out of the picture and given a thick
@@ -134,7 +141,9 @@ of your series.
   shadow each switch on and off; cut out the main character(s) or everyone. A frame with nobody
   clear in it gets the darkened picture with the title in the middle. The title stays one size
   on every card and goes in the clearest of the places ticked for it, off the characters. If a
-  cut-out comes out wrong, fix it by hand in the style editor's **Cut-out** tab.
+  cut-out comes out wrong, fix it by hand in the style editor's **Cut-out** tab. **Check
+  cut-outs** on the series shows every episode's cut-out in a grid, flagging the ones that need a
+  look. The cut-outs run on your **graphics card** (or the processor – Settings → Image engine).
 * **Text position** – every style has **Across: Left / Middle / Right** and **Up/down: Top /
   Middle / Bottom**, chosen separately (Right keeps the height it was), or **Style default**.
   The writing and the boxes with it are moved together; shadows and glows go with them.

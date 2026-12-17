@@ -93,12 +93,39 @@ if (-not (Test-Path "$magickDir\convert.exe")) {
 Copy-Item card-assets\policy.xml "$magickDir\policy.xml" -Force
 & "$magickDir\convert.exe" -version | Select-Object -First 1
 
-# 5. The app folder: FlashTitleCards.exe, magick\, assets\
+# 4b. ONNX Runtime with DirectML (Sticker Cut's cut-outs on the graphics card, or the processor):
+#     onnxruntime.dll, onnxruntime_providers_shared.dll and DirectML.dll, from the
+#     onnxruntime-directml wheel on PyPI (a zip), kept in build-cache
+$ortVersion = '1.24.4'
+$ortDir = "build-cache\ort-$ortVersion"
+if (-not (Test-Path "$ortDir\onnxruntime.dll")) {
+    Step "Downloading ONNX Runtime $ortVersion (DirectML)"
+    New-Item -ItemType Directory -Force 'build-cache\ort-dl' | Out-Null
+    $meta = Invoke-RestMethod "https://pypi.org/pypi/onnxruntime-directml/$ortVersion/json"
+    $wheel = $meta.urls | Where-Object { $_.filename -like '*cp312*win_amd64.whl' } | Select-Object -First 1
+    if (-not $wheel) { throw 'No ONNX Runtime DirectML wheel found on PyPI' }
+    $whl = "build-cache\ort-dl\$($wheel.filename)"
+    Invoke-WebRequest $wheel.url -OutFile $whl
+    $unz = 'build-cache\ort-dl\unz'
+    if (Test-Path $unz) { Remove-Item -Recurse -Force $unz }
+    # a wheel is a zip; Expand-Archive only takes the .zip name
+    $zip = $whl -replace '\.whl$', '.zip'
+    Copy-Item $whl $zip -Force
+    Expand-Archive -Path $zip -DestinationPath $unz -Force
+    New-Item -ItemType Directory -Force $ortDir | Out-Null
+    foreach ($dll in 'onnxruntime.dll', 'onnxruntime_providers_shared.dll', 'DirectML.dll') {
+        Copy-Item "$unz\onnxruntime\capi\$dll" "$ortDir\$dll" -Force
+    }
+}
+
+# 5. The app folder: FlashTitleCards.exe, magick\, assets\, ONNX Runtime
 Step 'Putting the app folder together'
 $app = 'dist\app'
 if (Test-Path $app) { Remove-Item -Recurse -Force $app }
 New-Item -ItemType Directory -Force $app | Out-Null
 Copy-Item target\release\FlashTitleCards.exe $app
+# beside the exe, so Windows finds DirectML.dll when onnxruntime.dll loads it
+Copy-Item "$ortDir\*.dll" $app
 Copy-Item -Recurse $magickDir "$app\magick"
 Copy-Item -Recurse card-assets "$app\assets"
 Remove-Item "$app\assets\policy.xml" -ErrorAction SilentlyContinue

@@ -238,6 +238,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin { left: 24.0, right: 24.0, top: 20.0, bottom: 16.0 }))
         .show(ctx, |ui| main(app, ctx, ui));
     series_dialog(app, ctx);
+    super::cut_check::show(app, ctx);
     pick_dialog(app, ctx);
     import_dialog(app, ctx);
     // a folder or .zip dropped on the window: import it into the series shown
@@ -447,6 +448,10 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
         });
 }
 
+fn ep_name_for(series: &crate::library::Series, ep: &crate::library::Episode) -> String {
+    format!("{} S{:02}E{:02}", series.title, ep.season, ep.episode)
+}
+
 fn status_pill(ui: &mut egui::Ui, st: Status) {
     let (text, bg, fg) = match st {
         Status::Uploaded => ("Uploaded", OK_BG, OK),
@@ -488,7 +493,7 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     // header: buttons on the right, the title takes what's left (and is cut short if needed)
     let busy = app.busy();
     ui.horizontal(|ui| {
-        let buttons_w = 640.0_f32;
+        let buttons_w = if engine::style_and_options(&app.settings, &cfg).0 == "sticker cut" { 790.0_f32 } else { 640.0_f32 };
         let title_w = (ui.available_width() - buttons_w - 16.0).max(120.0);
         ui.allocate_ui_with_layout(vec2(title_w, 52.0), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.set_width(title_w);
@@ -502,7 +507,12 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                 format!("Style: {style_name} (default)")
             };
             let lib = if series.library.is_empty() { String::new() } else { format!(" · {}", series.library) };
-            ui.add(egui::Label::new(RichText::new(format!("{style_text}{lib} · Source: {src}")).color(MUTED)).truncate());
+            let size = match cfg.size_lock.as_deref() {
+                Some("match") => " · Title size: matched".to_string(),
+                Some(p) => format!(" · Title size: {}%", p.trim_end_matches('%')),
+                None => String::new(),
+            };
+            ui.add(egui::Label::new(RichText::new(format!("{style_text}{lib}{size} · Source: {src}")).color(MUTED)).truncate());
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_enabled_ui(!busy && missing > 0, |ui| {
@@ -521,6 +531,9 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             });
             if secondary(ui, "Series style").clicked() {
                 app.series_dialog = Some(series.key.clone());
+            }
+            if engine::style_and_options(&app.settings, &cfg).0 == "sticker cut" && secondary(ui, "Check cut-outs").on_hover_text("Every episode's cut-out at a glance, with the ones to look at picked out").clicked() {
+                super::cut_check::open(app, &series.key);
             }
             ui.add_enabled_ui(!busy && app.settings.plex_ready(), |ui| {
                 if secondary(ui, "⟳ Refresh this series")
@@ -1039,6 +1052,13 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
         if app.lib.cards.get(&ep.key).map(|c| c.imported).unwrap_or(false) {
             ui.label(RichText::new("Imported").size(11.0).color(INFO));
         }
+        // its own text layout (Edit style → This card only)
+        if super::editor_page::has_own_layout(&app.lib, &series.key, &ep.key) {
+            ui.label(RichText::new("Own layout").size(11.0).color(INFO)).on_hover_text("Its text was moved for this card only – right-click → Back to the style's layout");
+        }
+        if app.lib.old_cards.contains_key(&ep.key) {
+            ui.label(RichText::new("Old kept").size(11.0).color(MUTED)).on_hover_text("The card from before it was made again is kept – right-click → Put the old card back");
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| status_pill(ui, st));
     });
     child.add(egui::Label::new(RichText::new(&ep.title).size(12.5).color(MUTED)).truncate());
@@ -1092,6 +1112,30 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
         if ui.button("Edit style…").on_hover_text("Open this card's style on this episode's picture: move the text, and fix the cut-out when the style has one").clicked() {
             super::editor_page::open_for_card(app, &key, Some(&ep_key));
             ui.close_menu();
+        }
+        if app.lib.old_cards.contains_key(&ep_key) {
+            if ui.add_enabled(!busy, egui::Button::new("Put the old card back")).on_hover_text("Go back to the card from before it was last made again (sent to Plex again if it was uploaded). Do it again to swap back.").clicked() {
+                let e = ep_key.clone();
+                let name = ep_name_for(&series, &ep);
+                app.start(ctx, move |s, p, _c| {
+                    let line = match engine::put_back_old_card(s, &e) {
+                        Ok(true) => format!("Put the old card back for {name} and sent it to Plex"),
+                        Ok(false) => format!("Put the old card back for {name}"),
+                        Err(err) => format!("{name}: couldn't put the old card back ({err})"),
+                    };
+                    if let Ok(mut g) = p.lock() {
+                        g.log.push_front(line);
+                        g.generation += 1;
+                    }
+                });
+                ui.close_menu();
+            }
+        }
+        if super::editor_page::has_own_layout(&app.lib, &key, &ep_key) {
+            if ui.button("Back to the style's layout").on_hover_text("Drop the text moves made for this card only (make the card again to see it)").clicked() {
+                super::editor_page::clear_own_layout(app, &key, &ep_key);
+                ui.close_menu();
+            }
         }
         let ep_name = format!("{} S{:02}E{:02}", series.title, ep.season, ep.episode);
         let own_side = app.lib.config_for(&key).episode_options.get(&ep_key).and_then(|o| o.values.get("ftc_position").cloned()).unwrap_or_default();
@@ -1171,7 +1215,8 @@ fn episode_card(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: &
             let e = ep_key.clone();
             app.start(ctx, move |s, p, _c| {
                 let line = match engine::upload_episode(s, &e) {
-                    Ok(()) => "Uploaded 1 card".to_string(),
+                    Ok(false) => "Uploaded 1 card".to_string(),
+                    Ok(true) => "Uploaded 1 card (Plex refused it at first – sent again as a smaller JPEG)".to_string(),
                     Err(err) => format!("Upload failed: {err}"),
                 };
                 if let Ok(mut g) = p.lock() {
@@ -1477,6 +1522,63 @@ fn series_dialog(app: &mut App, ctx: &egui::Context) {
             if cfg.options.is_some() {
                 muted(ui, "This series has its own style options.");
             }
+            // one title size for the whole series
+            let mut same = cfg.size_lock.is_some();
+            if switch(ui, &mut same, "Same title size on every episode").on_hover_text("Every card in the series drawn with its title at one size, so a season matches").changed() {
+                cfg.size_lock = if same { Some("match".into()) } else { None };
+                changed = true;
+            }
+            if let Some(lock) = cfg.size_lock.clone() {
+                ui.indent("size_lock", |ui| {
+                    let is_match = lock == "match";
+                    if ui.radio(is_match, "Match the episode that needs the smallest").clicked() && !is_match {
+                        cfg.size_lock = Some("match".into());
+                        changed = true;
+                    }
+                    if is_match {
+                        // worked out in the background (the style may need measuring first)
+                        let tag = format!("{}|{}", key, serde_json::to_string(&cfg).unwrap_or_default());
+                        let fresh = app.size_probe.as_ref().map(|p| p.0 == key && p.1 == tag).unwrap_or(false);
+                        if !fresh {
+                            let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
+                            let (s2, c2, k2, sl) = (app.settings.clone(), cfg.clone(), key.clone(), slot.clone());
+                            let ctx2 = ui.ctx().clone();
+                            std::thread::spawn(move || {
+                                let (style, opts) = engine::style_and_options(&s2, &c2);
+                                let mut opts = opts;
+                                opts.values.insert("ftc_size_lock".into(), "match".into());
+                                let r = engine::series_title_size(&s2, &style, &opts, &k2);
+                                *sl.lock().unwrap() = Some(r);
+                                ctx2.request_repaint();
+                            });
+                            app.size_probe = Some((key.clone(), tag, slot));
+                        }
+                        let got = app.size_probe.as_ref().and_then(|p| p.2.lock().ok().and_then(|g| g.clone()));
+                        let line = match got {
+                            None => "Working it out…".to_string(),
+                            Some(Some((f, who))) if !who.is_empty() => format!("Set by {who} – {:.0}%", f * 100.0),
+                            Some(Some(_)) => "Every title fits at full size".to_string(),
+                            Some(None) => "Worked out when the cards are made".to_string(),
+                        };
+                        muted(ui, &line);
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.radio(!is_match, "A size I choose").clicked() && is_match {
+                            cfg.size_lock = Some("90".into());
+                            changed = true;
+                        }
+                        if !is_match {
+                            let mut pct: f64 = lock.trim_end_matches('%').parse().unwrap_or(90.0);
+                            if ui.add(egui::DragValue::new(&mut pct).range(40.0..=130.0).suffix("%").speed(1.0)).changed() {
+                                cfg.size_lock = Some(format!("{:.0}", pct));
+                                changed = true;
+                            }
+                        }
+                    });
+                    muted(ui, "A title that wouldn't fit at that size is still made smaller to stay on the card.");
+                });
+            }
+            ui.add_space(4.0);
             let mut excluded = cfg.disabled;
             if switch(ui, &mut excluded, "Leave this series out of automatic runs").changed() || excluded != cfg.disabled {
                 cfg.disabled = excluded;

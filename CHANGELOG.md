@@ -8,6 +8,24 @@
  - Settings → Text: Long words may go past the text area. Off (as before), a word wider than the
    text area makes the whole title smaller. On, the text area still decides where titles wrap,
    but a long word may run past it, up to the card's edge, so the title keeps its size
+ - Same title size on every episode: in a series' settings, Match makes every card's title the
+   size of the series' longest one (the library shows "Title size: matched"), or pick a size
+   yourself. Off, as before, each title is as big as it fits
+ - Move text on just one card: a card's Edit style… opens with **This card only** (or The whole
+   style). A card moved on its own is marked "Own layout" and keeps its place when the style
+   changes; Back to the style's layout puts it back. The ◀ ▶ arrows step through the episodes
+ - Check cut-outs (Sticker Cut series): every episode's cut-out in a grid, flagged when nobody was
+   found, it covers the whole picture, or it was fixed by hand. Click one to fix it
+ - Settings → Image engine: Cut-outs run on the **Graphics card** (DirectML – far quicker) or the
+   **Processor**. If the graphics card can't be used it falls back to the processor by itself,
+   and the line under it says which one was used
+ - Settings → Plex: send cards As saved or Always JPEG, and if Plex turns a card down, try again
+   as a smaller JPEG (on by default)
+ - Undo a remake: the card before a remake is kept (marked "Old kept"); Put the old card back
+   swaps it back, and sends it to Plex again if it was there. Settings → Cards turns this off and
+   clears the old cards
+ - Gradient presets (Sunset, Ocean, Gold, Dusk) and + Save this one for your own; the season and
+   episode text can be Solid, Gradient or Same as title
 
 ## Flash Title Cards 1.6.1
 

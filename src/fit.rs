@@ -98,6 +98,8 @@ fn measure_options(opts: &CardOptions) -> CardOptions {
     o.values.retain(|k, _| !(k.starts_with("ftc_") && (k.ends_with("_x") || k.ends_with("_y") || k.ends_with("_link") || k == "ftc_position")));
     // a picture's cut-out (Sticker Cut) doesn't change how the title is sized
     o.values.retain(|k, _| !k.starts_with("ftc_cutout_"));
+    // nor do a series' title size, a card's own layout list or a gradient
+    o.values.retain(|k, _| !matches!(k.as_str(), "ftc_size_lock" | "ftc_own_layout" | "ftc_title_gradient" | "ftc_title_gradient_dir"));
     o
 }
 
