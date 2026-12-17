@@ -271,9 +271,11 @@ Save).
   kept, so a card made again is built from the real frame, never from an earlier card
 * The cards folder, card size and file format, and blur or greyscale for episodes you haven't
   watched yet
-* **Automation**: a small system tray part fills in missing cards every night and checks for
-  new episodes every hour. It can upload new cards to Plex straight away and start with
-  Windows
+* **Automation**: a small system tray part checks Plex for new episodes every so many minutes
+  or hours (or **Check now**). **Create new cards for newly detected episodes** makes their
+  cards – only for shows that already have title cards made with a card style, so a new show
+  is left alone until you start it. It can upload them to Plex once created and start in the
+  system tray when you log in
 * **Text**: fit titles to the card and the text area (30–40%), and Put the title in a clear
   spot for everything
 * ImageMagick comes with the app, so there's nothing else to install
@@ -335,7 +337,7 @@ does the same for title line splitting.
 | `src/magick.rs` | Runs ImageMagick and measures text |
 | `src/clients/` | Plex, Sonarr and TMDB |
 | `src/engine.rs` | Refreshing the library, getting source pictures, making and uploading cards |
-| `src/background.rs` | The tray icon and the nightly and hourly schedule |
+| `src/background.rs` | The tray icon and the checks for new episodes |
 | `src/ui/` | The window |
 | `src/setup/` | The setup wizard and uninstaller |
 | `card-assets/` | TitleCardMaker's fonts, masks and textures |

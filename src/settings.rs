@@ -58,7 +58,13 @@ pub struct Settings {
     pub nightly: bool,
     /// "HH:MM"
     pub nightly_time: String,
+    /// check Plex for new episodes (every `check_every` `check_unit`)
     pub hourly_check: bool,
+    pub check_every: u32,
+    /// "hours" or "mins"
+    pub check_unit: String,
+    /// make cards for the new episodes a check finds (only shows that already have cards)
+    pub make_new_cards: bool,
     pub upload_straight_away: bool,
     /// don't make cards for episodes Plex calls TBA, TBD or "Episode 4" until the real title comes
     pub wait_for_title: bool,
@@ -125,9 +131,12 @@ impl Default for Settings {
             card_format: "jpg".into(),
             quality: 95,
             unwatched_style: "normal".into(),
-            nightly: true,
+            nightly: false,
             nightly_time: "03:00".into(),
             hourly_check: true,
+            check_every: 1,
+            check_unit: "hours".into(),
+            make_new_cards: true,
             upload_straight_away: true,
             wait_for_title: true,
             start_with_windows: true,
@@ -199,6 +208,24 @@ impl Settings {
             card_dimensions: self.card_size.clone(),
             quality: self.quality.clamp(1, 100),
             temp_dir: crate::paths::for_magick(&crate::paths::temp_dir()),
+        }
+    }
+
+    /// How often to check Plex for new episodes, in seconds (at least 5 minutes)
+    pub fn check_secs(&self) -> i64 {
+        let n = self.check_every.max(1) as i64;
+        let secs = if self.check_unit == "mins" { n * 60 } else { n * 3600 };
+        secs.max(300)
+    }
+
+    /// "every hour", "every 3 hours", "every 30 minutes"
+    pub fn check_every_text(&self) -> String {
+        let n = self.check_every.max(1);
+        let mins = self.check_unit == "mins";
+        match (n, mins) {
+            (1, false) => "every hour".into(),
+            (n, false) => format!("every {n} hours"),
+            (n, true) => format!("every {} minutes", n.max(5)),
         }
     }
 

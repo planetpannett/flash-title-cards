@@ -38,15 +38,9 @@ fn due(settings: &Settings, sched: &Schedule) -> Option<&'static str> {
     if !settings.plex_ready() {
         return None;
     }
-    let now = chrono::Local::now();
-    let today = now.format("%Y-%m-%d").to_string();
-    let (h, m) = settings.nightly_hm();
-    use chrono::Timelike;
-    let past_time = (now.hour(), now.minute()) >= (h, m);
-    if settings.nightly && past_time && sched.last_nightly != today {
-        return Some("nightly run");
-    }
-    if settings.hourly_check && crate::library::now() - sched.last_check >= 3600 {
+    // (there's no nightly run any more: a check finds new episodes and, if Create new cards for
+    // newly detected episodes is on, makes their cards)
+    if settings.hourly_check && crate::library::now() - sched.last_check >= settings.check_secs() {
         return Some("hourly check for new episodes");
     }
     None

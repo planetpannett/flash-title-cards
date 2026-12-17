@@ -444,7 +444,7 @@ impl App {
     /// Start with Windows and the tray part, as the settings say
     pub fn sync_background(&self) {
         crate::win::set_start_with_windows(self.settings.start_with_windows);
-        let wants = self.settings.nightly || self.settings.hourly_check;
+        let wants = self.settings.hourly_check;
         if wants && !crate::win::mutex_exists(crate::background::TRAY_MUTEX) {
             if let Ok(exe) = std::env::current_exe() {
                 crate::win::spawn_detached(&exe, &["--background"]);
@@ -902,12 +902,10 @@ impl App {
                         if !self.settings.sonarr_url.trim().is_empty() {
                             dot(ui, true, "Sonarr set up");
                         }
-                        let next = if !(self.settings.nightly || self.settings.hourly_check) {
-                            "Automatic runs: off".to_string()
-                        } else if self.settings.nightly {
-                            format!("Next run: {} {}", if past_today(&self.settings) { "tomorrow" } else { "tonight" }, self.settings.nightly_time)
+                        let next = if !self.settings.hourly_check {
+                            "Automatic checks: off".to_string()
                         } else {
-                            "Checks for new episodes hourly".to_string()
+                            format!("Checks for new episodes {}", self.settings.check_every_text())
                         };
                         ui.label(RichText::new(next).size(12.0).color(MUTED));
                     });
@@ -1028,13 +1026,6 @@ impl App {
 
 pub fn icon_at(ui: &egui::Ui, rect: egui::Rect, which: Icon, color: Color32) {
     theme::icon(ui, rect, which, color);
-}
-
-fn past_today(s: &Settings) -> bool {
-    use chrono::Timelike;
-    let now = chrono::Local::now();
-    let (h, m) = s.nightly_hm();
-    (now.hour(), now.minute()) >= (h, m)
 }
 
 impl eframe::App for App {

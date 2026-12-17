@@ -382,7 +382,7 @@ impl Wizard {
             ui,
             &pal,
             "New episodes looked after",
-            "Checks for new episodes every hour and fills in missing cards every night",
+            "Checks for new episodes every hour and makes their cards, for shows that already have cards",
         );
     }
 
@@ -468,7 +468,7 @@ impl Wizard {
                 ui,
                 &pal,
                 "Start with Windows",
-                "Sits in the system tray and runs the nightly and hourly checks",
+                "Sits in the system tray and runs the checks for new episodes",
                 &mut self.startup,
                 false,
             );

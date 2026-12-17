@@ -1244,6 +1244,15 @@ pub fn scheduled_run(s: &Settings, p: &Shared, cancel: &AtomicBool, only_new: bo
         return;
     }
     log(p, format!("Found {} new episode{}", fresh.len(), if fresh.len() == 1 { "" } else { "s" }));
+    if !s.make_new_cards {
+        log(p, "No cards made – Create new cards for newly detected episodes is off".into());
+        update(p, |g| {
+            g.running = false;
+            g.label.clear();
+            g.generation += 1;
+        });
+        return;
+    }
     run_batch(s, Scope::New(fresh), What::Missing, p, cancel);
 }
 

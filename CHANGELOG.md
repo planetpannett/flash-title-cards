@@ -37,9 +37,16 @@
  - Bold Fade: with Put the title in a clear spot (or a moved title), the title stayed where it was
    while the season text moved – a title with a long word broken by a hyphen wasn't recognised.
    Bold Fade's titles are also measured with their hyphens now, so they keep their size
- - Automatic runs (the hourly check for new episodes and the nightly run) only make cards for
-   shows you've made cards for. A show you've never started – a new one on Plex included – is
-   left alone until you make its cards; before, it got cards in the default style
+ - Settings → Automation, reworded and reworked:
+   - **Create new cards for newly detected episodes** – only for shows that already have title
+     cards made with a card style. A show you've never started (a new one on Plex included) is
+     left alone until you make its cards; before, it got cards in the default style. Off, a
+     check only brings your shows up to date
+   - **Check for new episodes every** [number] [mins / hours], with **Check now** (checks are at
+     least 5 minutes apart)
+   - **Upload to Plex once created automatically**, **Wait for real title**, **Start in system
+     tray upon login**
+   - The nightly "Create missing cards every night" run is gone
  - The series header's buttons wrap onto a second line in a narrow window instead of pushing the
    page sideways
 

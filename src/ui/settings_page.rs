@@ -377,20 +377,52 @@ fn text_section(app: &mut App, ui: &mut egui::Ui) {
 }
 
 fn automation(app: &mut App, ui: &mut egui::Ui) {
+    let mut check_now = false;
     card_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
         section_title(ui, "Automation");
+        switch(ui, &mut app.draft.make_new_cards, "Create new cards for newly detected episodes");
         ui.horizontal(|ui| {
-            switch(ui, &mut app.draft.nightly, "Create missing cards every night at");
-            ui.add(egui::TextEdit::singleline(&mut app.draft.nightly_time).desired_width(56.0).margin(vec2(8.0, 5.0)));
+            ui.add_space(46.0);
+            muted(ui, "Only for shows that already have title cards made with a card style");
         });
-        switch(ui, &mut app.draft.hourly_check, "Check for new episodes every hour");
-        switch(ui, &mut app.draft.upload_straight_away, "Upload new cards to Plex straight away");
-        switch(ui, &mut app.draft.wait_for_title, "Wait for a real title")
-            .on_hover_text("Episodes Plex calls TBA, TBD or \"Episode 4\" get no card until the real title comes – then it's made (or remade) on the next run");
-        switch(ui, &mut app.draft.start_with_windows, "Start with Windows and sit in the system tray");
-        muted(ui, "Automatic runs happen in the tray, even with this window closed.");
+        ui.horizontal(|ui| {
+            switch(ui, &mut app.draft.hourly_check, "Check for new episodes every");
+            let mut text = if app.draft.check_every == 0 { String::new() } else { app.draft.check_every.to_string() };
+            let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(44.0).margin(vec2(8.0, 5.0)));
+            if r.changed() {
+                let digits: String = text.chars().filter(|c| c.is_ascii_digit()).take(4).collect();
+                app.draft.check_every = digits.parse().unwrap_or(0);
+            }
+            if r.lost_focus() && app.draft.check_every == 0 {
+                app.draft.check_every = 1;
+            }
+            let unit = if app.draft.check_unit == "mins" { "mins" } else { "hours" };
+            egui::ComboBox::from_id_salt("check_unit").width(78.0).selected_text(unit).show_ui(ui, |ui| {
+                ui.selectable_value(&mut app.draft.check_unit, "mins".to_string(), "mins");
+                ui.selectable_value(&mut app.draft.check_unit, "hours".to_string(), "hours");
+            });
+            let busy = app.busy();
+            if ui.add_enabled(!busy && app.settings.plex_ready(), egui::Button::new("Check now")).on_hover_text("Check Plex for new episodes now").clicked() {
+                check_now = true;
+            }
+        });
+        if app.draft.check_unit == "mins" && app.draft.check_every > 0 && app.draft.check_every < 5 {
+            ui.horizontal(|ui| {
+                ui.add_space(46.0);
+                muted(ui, "Checks are at least 5 minutes apart.");
+            });
+        }
+        switch(ui, &mut app.draft.upload_straight_away, "Upload to Plex once created automatically");
+        switch(ui, &mut app.draft.wait_for_title, "Wait for real title")
+            .on_hover_text("Episodes Plex calls TBA, TBD or \"Episode 4\" get no card until the real title comes – then it's made (or remade) on the next check");
+        switch(ui, &mut app.draft.start_with_windows, "Start in system tray upon login");
+        muted(ui, "Checks happen in the system tray, even with this window closed.");
     });
+    if check_now {
+        let ctx = ui.ctx().clone();
+        app.start(&ctx, |s, p, c| crate::engine::scheduled_run(s, p, c, true));
+    }
 }
 
 fn engine_section(app: &mut App, ui: &mut egui::Ui) {
