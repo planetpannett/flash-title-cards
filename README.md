@@ -27,7 +27,10 @@ already have.
 * **Cards that look right on every episode** – titles fit the card, can be the **same size
   across a series**, and go in the **clearest spot** of each picture, off people's faces.
 * **Make it yours** – fonts, colours and **gradient** titles, and a **style editor** to drag
-  each piece of text where you want it, for the whole style or **just one card**.
+  each piece of text where you want it, for the whole series or **just one card**.
+* **Every series keeps its design** – new episodes are made exactly like the rest of the
+  series (style, font, colours, size and layout), and any series' design can be loaded back
+  into Card styles to tweak or use on another show.
 * **Bring your own** – import cards you already have, or **pictures to put a style on**, or a
   card already on Plex, and make a design from a **Photoshop file**.
 * **Hands-off** – a tray app checks Plex for new episodes and makes their cards for the shows
@@ -120,7 +123,8 @@ series it's used on – and:
   for a card made while the title was "TBA". **Undo this card** deletes the card and puts back
   the picture Plex had before.
 * **Edit style…** – opens the style on that episode's picture. Changes go to **This card only**
-  (the card is marked "Own layout"; **Back to the style's layout** undoes it) or the whole style.
+  (the card is marked "Own layout"; **Back to the style's layout** undoes it) or **The whole
+  series** (saved as the series' design).
 * **Picture → Use the imported picture / Use the picture on Plex now** – draws the card's style
   on the picture you imported, or on whatever Plex shows for the episode now (a card uploaded
   elsewhere too). Ticked cards have **Make all on the pictures on Plex now**, and a series with
@@ -162,6 +166,12 @@ colour has a **colour picker** with a hex box, and the title's **Font colour** c
 title itself on any style, with presets (Sunset, Ocean, Gold, Dusk) and your own saved ones. The
 season and episode text can have a gradient too, or match the title. Then set it as the default, or apply it to some
 of your series.
+
+Each series keeps the design its cards were made with, so changing a style here doesn't change
+series you've already done: new episodes still match their other cards. **Apply to series…**
+puts the change on the series you pick. The series' header shows its design (click it for the
+whole list), and right-clicking a series → **Use this design in Card styles** loads it here as
+the default, to change it a little or use it on another series.
 
 * **Sticker Cut** – the episode's characters are cut out of the picture and given a thick
   outline and a soft shadow, over the rest of the picture blurred and darkened, with a heavy

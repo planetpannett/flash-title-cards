@@ -86,6 +86,9 @@ pub struct App {
     pub preview: Arc<Mutex<PreviewState>>,
     pub preview_wanted: Option<Instant>,
     pub apply_dialog: Option<ApplyDialog>,
+    /// Card styles was given a series' design (Use this design in Card styles): (series key, title)
+    pub design_from: Option<(String, String)>,
+    pub design_from_style: Option<String>,
     /// Series style: the worked-out series title size (series key, result when ready)
     /// Check cut-outs (a series' grid of cut-outs)
     pub cut_check: Option<cut_check::CutCheck>,
@@ -333,7 +336,12 @@ impl App {
         crate::cutout::rt::set_gpu(settings.cutout_on_gpu);
         let lib_filter = settings.library_filter.clone();
         let cards_filter = settings.cards_filter.clone();
-        let lib = Library::load();
+        let mut lib = Library::load();
+        // every series with cards keeps its own design from now on (series from before this
+        // kept none: they keep what Card styles has for their style now)
+        if let Ok(l) = crate::engine::keep_series_designs(&settings) {
+            lib = l;
+        }
         // cards in the cards folder the library has lost track of are taken back in
         let reload_lib = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         {
@@ -392,6 +400,8 @@ impl App {
             apply_dialog: None,
             size_probe: None,
             cut_check: None,
+            design_from: None,
+            design_from_style: None,
             style_imported: None,
             editor: None,
             cache: StatusCache::default(),
@@ -558,30 +568,8 @@ impl App {
 
     /// Save edits to a style (in the settings being edited on the Settings page too)
     pub fn save_style_options(&mut self, style: &str, opts: CardOptions) {
-        // series given their own copy of this style's settings (Apply to series) get the change
-        // too, except for settings a series has changed for itself
-        let before = self.settings.options_for_style(style);
-        if before != opts {
-            let default_style = self.settings.default_style.clone();
-            let mut moved = 0;
-            let r = crate::library::Library::update(|l| {
-                for c in l.config.values_mut() {
-                    let uses = c.style.clone().unwrap_or_else(|| default_style.clone()) == style;
-                    if let (true, Some(own)) = (uses, c.options.as_mut()) {
-                        let next = engine::carry_style_change(&before, &opts, own);
-                        if next != *own {
-                            *own = next;
-                            moved += 1;
-                        }
-                    }
-                }
-            });
-            if let Ok(lib) = r {
-                if moved > 0 {
-                    self.set_lib(lib);
-                }
-            }
-        }
+        // (a series with cards keeps its own design: changes here reach it only through Apply to
+        // series or its own Edit style)
         self.settings.set_style_options(style, opts.clone());
         self.draft.set_style_options(style, opts.clone());
         self.style_opts.insert(style.to_string(), opts);

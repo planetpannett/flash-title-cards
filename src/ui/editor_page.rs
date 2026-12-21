@@ -574,6 +574,24 @@ pub fn open_for_card(app: &mut App, series: &str, ep: Option<&str>) {
     }
 }
 
+/// A series' design (its own copy of its style's settings)
+pub fn series_saved(app: &App, series: &str) -> CardOptions {
+    engine::style_and_options(&app.settings, &app.lib.config_for(series)).1
+}
+
+/// Save the editor's changes as a series' design
+pub fn save_series_design(app: &mut App, series: &str, style: &str, opts: &CardOptions) {
+    let (k, st, o) = (series.to_string(), style.to_string(), opts.clone());
+    match crate::library::Library::update(|l| {
+        let c = l.config.entry(k.clone()).or_default();
+        c.style = Some(st.clone());
+        c.options = Some(o.clone());
+    }) {
+        Ok(lib) => app.set_lib(lib),
+        Err(e) => app.toast(e, false),
+    }
+}
+
 /// The options a card is made with now (the series' and the episode's own)
 pub fn card_saved(app: &App, card: &(String, String, String)) -> CardOptions {
     let cfg = app.lib.config_for(&card.0);
@@ -771,6 +789,7 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
     let style = pipeline::style(&ed.style).unwrap().clone();
     let saved = match (&ed.from_card, ed.card_only) {
         (Some(c), true) => card_saved(app, c),
+        (Some(c), false) => series_saved(app, &c.0),
         _ => app.settings.options_for_style(&ed.style),
     };
     let busy = ed.render.lock().unwrap().busy;
@@ -778,10 +797,15 @@ fn canvas(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui) {
     if let Some(card) = ed.from_card.clone() {
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{} · changes go to", card.2)).size(13.0).color(MUTED));
-            for (only, label, tip) in [(true, "This card only", "Save these changes for this episode only; the rest of the series is untouched"), (false, "The whole style", "Save these changes with the style: every card using it gets them")] {
+            for (only, label, tip) in [(true, "This card only", "Save these changes for this episode only; the rest of the series is untouched"), (false, "The whole series", "Save these changes to this series' design: its other cards get them when they're made again, and new episodes are made with them")] {
                 let on = ed.card_only == only;
                 let b = egui::Button::new(RichText::new(label).size(12.5).color(if on { ON_ACCENT } else { TEXT })).fill(if on { ACCENT } else { RAISED }).rounding(7.0).min_size(vec2(0.0, 26.0));
-                if ui.add(b).on_hover_text(tip).clicked() {
+                if ui.add(b).on_hover_text(tip).clicked() && ed.card_only != only {
+                    // nothing changed yet: show what the other one has
+                    if ed.opts == saved {
+                        ed.opts = if only { card_saved(app, &card) } else { series_saved(app, &card.0) };
+                        ed.redraw_now();
+                    }
                     ed.card_only = only;
                 }
             }
@@ -1522,6 +1546,7 @@ fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool) {
         let card_only = ed.card_only && ed.from_card.is_some();
         let saved = match (&ed.from_card, card_only) {
             (Some(c), true) => card_saved(app, c),
+            (Some(c), false) => series_saved(app, &c.0),
             _ => app.settings.options_for_style(&ed.style),
         };
         ui.add_enabled_ui(ed.opts != saved, |ui| {
@@ -1532,6 +1557,11 @@ fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool) {
                         let c = c.clone();
                         save_card_layout(app, &c, &ed.opts);
                         app.toast(format!("Saved for {} only", c.2), true);
+                    }
+                    (Some(c), false) => {
+                        let c = c.clone();
+                        save_series_design(app, &c.0, &ed.style, &ed.opts);
+                        app.toast("Saved to the series' design – its cards show as out of date until made again".to_string(), true);
                     }
                     _ => {
                         app.save_style_options(&ed.style, ed.opts.clone());
@@ -1544,13 +1574,13 @@ fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool) {
         if let Some(card) = ed.from_card.clone() {
             ui.add_space(6.0);
             let b = egui::Button::new(RichText::new("Save and remake this card").font(bold(14.0)).color(ACCENT_HOVER)).fill(ACCENT_DIM).stroke(Stroke::new(1.0_f32, ACCENT)).rounding(8.0);
-            let tip = if card_only { format!("Save for {} only and make it again", card.2) } else { format!("Save the style and make {} again", card.2) };
+            let tip = if card_only { format!("Save for {} only and make it again", card.2) } else { format!("Save the series' design and make {} again", card.2) };
             if ui.add_sized(vec2(full, 38.0), b).on_hover_text(tip).clicked() {
                 if ed.opts != saved {
                     if card_only {
                         save_card_layout(app, &card, &ed.opts);
                     } else {
-                        app.save_style_options(&ed.style, ed.opts.clone());
+                        save_series_design(app, &card.0, &ed.style, &ed.opts);
                     }
                 }
                 remake_card(app, ui.ctx(), &card);
@@ -1569,7 +1599,7 @@ fn panel(app: &mut App, ed: &mut Editor, ui: &mut egui::Ui, leave: &mut bool) {
                 }
             });
         }
-        let edited = !card_only && (app.settings.style_options.contains_key(&ed.style) || ed.opts != CardOptions::default());
+        let edited = ed.from_card.is_none() && (app.settings.style_options.contains_key(&ed.style) || ed.opts != CardOptions::default());
         ui.add_enabled_ui(edited, |ui| {
             let b = egui::Button::new(RichText::new(format!("Reset {} to its default", style.name)).color(BAD))
                 .fill(Color32::TRANSPARENT)

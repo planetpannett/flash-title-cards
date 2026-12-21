@@ -29,12 +29,11 @@ pub fn paste_style(app: &mut App, series_key: &str, clip: super::StyleClip) {
         app.toast("That isn't a style this app knows", false);
         return;
     };
-    let follows_style = clip.options == app.settings.options_for_style(&clip.style);
     let key = series_key.to_string();
     match Library::update(|l| {
         let c = l.config.entry(key.clone()).or_default();
         c.style = Some(clip.style.clone());
-        c.options = if follows_style { None } else { Some(clip.options.clone()) };
+        c.options = Some(clip.options.clone());
     }) {
         Ok(lib) => {
             app.set_lib(lib);
@@ -440,6 +439,14 @@ fn series_list(app: &mut App, ctx: &egui::Context) {
                     resp.context_menu(|ui| {
                         super::compact_menu(ui, 260.0);
                         let ctx = ui.ctx().clone();
+                        if ui
+                            .button("Use this design in Card styles")
+                            .on_hover_text("Open Card styles with this series' design, to change it a little or use it on other series (it becomes the default for new series)")
+                            .clicked()
+                        {
+                            use_design_in_styles(app, &key);
+                            ui.close_menu();
+                        }
                         super::designs_ui::design_menu(app, ui, &ctx, &key, None);
                         ui.separator();
                         style_menu(app, ui, &key);
@@ -506,24 +513,54 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     let buttons_w: f32 = ui.data(|d| d.get_temp(btn_id)).unwrap_or(640.0);
     let two_rows = ui.available_width() - buttons_w - 16.0 < 300.0;
     let src = if app.settings.source_priority == "tmdb" { "TMDB still" } else { "Plex episode frame" };
+    let design = if cfg.options.is_some() { Some(design_summary(app, &cfg)) } else { None };
     let header_title = |ui: &mut egui::Ui, title_w: f32| {
         ui.allocate_ui_with_layout(vec2(title_w, 52.0), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.set_width(title_w);
             ui.spacing_mut().item_spacing.y = 4.0;
             ui.add(egui::Label::new(RichText::new(series.full_name()).font(bold(24.0))).truncate())
                 .on_hover_text(series.full_name());
-            let style_text = if cfg.style.is_some() {
-                format!("Remembered style: {style_name}")
-            } else {
-                format!("Style: {style_name} (default)")
-            };
-            let lib = if series.library.is_empty() { String::new() } else { format!(" · {}", series.library) };
+            let lib = if series.library.is_empty() { String::new() } else { format!("{} · ", series.library) };
             let size = match cfg.size_lock.as_deref() {
                 Some("match") => " · Title size: matched".to_string(),
                 Some(p) => format!(" · Title size: {}%", p.trim_end_matches('%')),
                 None => String::new(),
             };
-            ui.add(egui::Label::new(RichText::new(format!("{style_text}{lib}{size} · Source: {src}")).color(MUTED)).truncate());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.label(RichText::new(format!("{lib}Source: {src}{size} ·")).color(MUTED));
+                if let Some((short, all)) = &design {
+                    // the series' own design: what new episodes are made with
+                    let chip = egui::Button::new(RichText::new(format!("Design: {short}")).size(12.5).color(TEXT))
+                        .fill(RAISED)
+                        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(90, 69, 18)))
+                        .rounding(10.0);
+                    let r = ui.add(chip);
+                    let pid = ui.make_persistent_id(("design_pop", &series.key));
+                    if r.clicked() {
+                        ui.memory_mut(|m| m.toggle_popup(pid));
+                    }
+                    let list = |ui: &mut egui::Ui| {
+                        ui.set_min_width(300.0);
+                        ui.label(RichText::new("This series' design").strong());
+                        muted(ui, "New episodes are made with it. Change it with Apply to series or a card's Edit style.");
+                        ui.add_space(4.0);
+                        egui::Grid::new(("design_grid", &series.key)).num_columns(2).spacing(vec2(14.0, 3.0)).show(ui, |ui| {
+                            for (k, v) in all {
+                                ui.label(RichText::new(k).color(MUTED).size(12.0));
+                                ui.label(RichText::new(v).size(12.0));
+                                ui.end_row();
+                            }
+                        });
+                    };
+                    egui::popup_below_widget(ui, pid, &r, egui::PopupCloseBehavior::CloseOnClickOutside, list);
+                    if !ui.memory(|m| m.is_popup_open(pid)) {
+                        r.on_hover_text("Click to see everything this series' design keeps");
+                    }
+                } else {
+                    ui.label(RichText::new(format!("Style: {style_name} (default)")).color(MUTED));
+                }
+            });
         });
     };
     let mut buttons = |ui: &mut egui::Ui, wrap: bool| {
@@ -592,7 +629,7 @@ fn main(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                         ui.add(
                             egui::Label::new(
                                 RichText::new(format!(
-                                    "{new} new episode{} since cards were last made for this series. Continue makes {} in {style_name}, with the settings it remembers.",
+                                    "{new} new episode{} since cards were last made for this series. Continue makes {} with this series' design – {style_name}, its colours, font, size and layout, as on its other cards.",
                                     if new == 1 { "" } else { "s" },
                                     if new == 1 { "it" } else { "them" }
                                 ))
@@ -990,6 +1027,86 @@ fn selection_bar(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, series: 
                 }
             });
         });
+}
+
+/// Card styles gets a series' design: its style becomes the default, with the series' settings
+pub fn use_design_in_styles(app: &mut App, key: &str) {
+    let cfg = app.lib.config_for(key);
+    let (style, opts) = engine::style_and_options(&app.settings, &cfg);
+    let title = app.lib.find(key).map(|s| s.title.clone()).unwrap_or_default();
+    app.save_style_options(&style, opts);
+    app.settings.default_style = style.clone();
+    app.draft.default_style = style.clone();
+    let _ = app.settings.save();
+    app.style_sel = style.clone();
+    app.design_from = Some((key.to_string(), title.clone()));
+    app.design_from_style = Some(style);
+    app.page = super::Page::Styles;
+    app.toast(format!("{title}'s design is in Card styles"), true);
+}
+
+/// What a series' design is, in a few words: the style, the title colour or gradient, the size
+pub fn design_summary(app: &App, cfg: &crate::library::SeriesConfig) -> (String, Vec<(String, String)>) {
+    let (style, opts) = engine::style_and_options(&app.settings, cfg);
+    let name = pipeline::style(&style).map(|s| s.name.clone()).unwrap_or(style.clone());
+    let v = |k: &str| opts.values.get(k).map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
+    let colour = match (v("font_color"), v("ftc_title_gradient")) {
+        (Some(a), Some(b)) => Some(format!("{a} to {b}")),
+        (None, Some(b)) => Some(format!("gradient to {b}")),
+        (Some(a), None) => Some(a),
+        _ => None,
+    };
+    let size = v("font_size").and_then(|x| x.parse::<f64>().ok()).filter(|x| (x - 1.0).abs() > 0.001).map(|x| format!("{:.0}%", x * 100.0));
+    let mut short = vec![name.clone()];
+    short.extend(colour.clone());
+    short.extend(size.clone());
+    // the full list, for the hover
+    let label = |k: &str| -> String {
+        match k {
+            "font_color" => "Title colour".into(),
+            "ftc_title_gradient" => "Gradient to".into(),
+            "ftc_title_gradient_dir" => "Gradient direction".into(),
+            "ftc_index_gradient" => "Season/episode gradient".into(),
+            "font_size" => "Title size".into(),
+            "font_file" => "Font".into(),
+            "font_case" => "Title case".into(),
+            "font_interline_spacing" => "Line spacing".into(),
+            "font_kerning" => "Letter spacing".into(),
+            "ftc_position" => "Text position".into(),
+            other => other.replace("ftc_", "").replace('_', " "),
+        }
+    };
+    let mut all: Vec<(String, String)> = vec![("Style".into(), name)];
+    if let Some(f) = &opts.font_file {
+        all.push(("Font".into(), std::path::Path::new(f).file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_default()));
+    }
+    if opts.hide_season_text {
+        all.push(("Season text".into(), "hidden".into()));
+    }
+    if opts.hide_episode_text {
+        all.push(("Episode text".into(), "hidden".into()));
+    }
+    if !opts.font_case.is_empty() {
+        all.push(("Title case".into(), opts.font_case.clone()));
+    }
+    if !opts.season_text_format.is_empty() {
+        all.push(("Season text".into(), opts.season_text_format.clone()));
+    }
+    if !opts.episode_text_format.is_empty() {
+        all.push(("Episode text".into(), opts.episode_text_format.clone()));
+    }
+    for (k, val) in &opts.values {
+        if !val.trim().is_empty() {
+            all.push((label(k), if k == "font_size" { size.clone().unwrap_or(val.clone()) } else { val.clone() }));
+        }
+    }
+    if let Some(l) = &cfg.size_lock {
+        all.push(("Same title size on every episode".into(), if l == "match" { "matched".into() } else { format!("{l}%") }));
+    }
+    if all.len() == 1 {
+        all.push(("Everything else".into(), "the style's own (nothing changed)".into()));
+    }
+    (short.join(" · "), all)
 }
 
 /// The series' episodes whose card was imported

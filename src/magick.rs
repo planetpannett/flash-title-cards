@@ -1091,6 +1091,9 @@ fn run_process(args: &[String], timeout: Duration, workdir: Option<&Path>) -> (V
         b
     });
     let start = Instant::now();
+    // short checks at first (most commands – measuring text – take a few milliseconds), then
+    // every 15 ms
+    let mut nap = 1u64;
     loop {
         match child.try_wait() {
             Ok(Some(_)) => break,
@@ -1099,9 +1102,16 @@ fn run_process(args: &[String], timeout: Duration, workdir: Option<&Path>) -> (V
                 let _ = child.wait();
                 break;
             }
-            Ok(None) => std::thread::sleep(Duration::from_millis(15)),
+            Ok(None) => {
+                std::thread::sleep(Duration::from_millis(nap));
+                nap = (nap * 2).min(15);
+            }
             Err(_) => break,
         }
+    }
+    if std::env::var_os("FTC_TIMES").is_some() {
+        let line: String = args.iter().skip(1).map(|a| a.as_str()).collect::<Vec<_>>().join(" ");
+        eprintln!("[im {:>5} ms] {}", start.elapsed().as_millis(), line.chars().take(std::env::var("FTC_TIMES").ok().and_then(|v| v.parse().ok()).unwrap_or(160)).collect::<String>());
     }
     (t1.join().unwrap_or_default(), t2.join().unwrap_or_default())
 }

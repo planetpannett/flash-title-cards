@@ -201,6 +201,25 @@ pub fn style_and_options(s: &Settings, cfg: &SeriesConfig) -> (String, CardOptio
     (style, opts)
 }
 
+/// Give every series that has cards (or a remembered style) but no design of its own the
+/// design it's made with now, so later cards match it whatever Card styles is changed to
+pub fn keep_series_designs(s: &Settings) -> Result<Library, String> {
+    let lib = Library::load();
+    let todo: Vec<String> = lib.series.iter().filter(|se| started(&lib, se) && lib.config_for(&se.key).options.is_none()).map(|se| se.key.clone()).collect();
+    if todo.is_empty() {
+        return Ok(lib);
+    }
+    Library::update(|l| {
+        for k in &todo {
+            let cfg = l.config_for(k);
+            let (style, opts) = style_and_options(s, &cfg);
+            let c = l.config.entry(k.clone()).or_default();
+            c.style.get_or_insert(style);
+            c.options = Some(opts);
+        }
+    })
+}
+
 /// A style's saved settings changed from `old` to `new`: carry each change into a series'
 /// own copy of them, unless that series had its own value for it (one that differed from
 /// `old`), which it keeps
@@ -518,8 +537,14 @@ pub fn render(
             };
             let (pa, pb) = (paint("#FFFFFF", "#000000"), paint("#000000", "#FFFFFF"));
             let done = (|| -> Result<Option<RenderInfo>, String> {
-                let r = render(s, style_id, &pa, info, source, logo.clone(), &af, look)?;
-                render(s, style_id, &pb, info, source, logo.clone(), &bf, look)?;
+                // both at once (they're the same card bar the colours)
+                let (r, rb) = std::thread::scope(|sc| {
+                    let hb = sc.spawn(|| render(s, style_id, &pb, info, source, logo.clone(), &bf, look));
+                    let r = render(s, style_id, &pa, info, source, logo.clone(), &af, look);
+                    (r, hb.join().unwrap_or_else(|_| Err("couldn't draw the card".into())))
+                });
+                let r = r?;
+                rb?;
                 let _ = std::fs::remove_file(card_file);
                 let q = s.quality.clamp(1, 100) as u8;
                 Ok(crate::gradient::apply2(&af, &bf, tg.as_ref(), ig.as_ref(), card_file, q)?.then_some(r))
@@ -1068,7 +1093,7 @@ pub fn run_batch(s: &Settings, scope: Scope, what: What, p: &Shared, cancel: &At
     }
     // a series that follows a style keeps its own copy of the style and settings its cards are
     // made with, so Continue (and later new episodes) match them even if the default style or
-    // its settings change. Changes saved to that style still reach it (carry_style_change).
+    // its settings change. Only Apply to series or the series' own Edit style changes it.
     if !matches!(what, What::Upload) {
         let keys: std::collections::BTreeSet<String> = work.iter().map(|(se, _)| se.key.clone()).collect();
         let pin: Vec<String> = keys.into_iter().filter(|k| lib.config_for(k).options.is_none()).collect();

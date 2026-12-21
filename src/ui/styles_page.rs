@@ -137,6 +137,27 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     let mut opts = opts_for(app, &style.identifier);
     let before = opts.clone();
 
+    // a series' design brought in (Use this design in Card styles)
+    if app.design_from.is_some() && app.design_from_style.as_deref() != Some(style.identifier.as_str()) {
+        app.design_from = None;
+    }
+    if let Some((_, title)) = app.design_from.clone() {
+        egui::Frame::none()
+            .fill(Color32::from_rgb(42, 36, 16))
+            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(90, 69, 18)))
+            .rounding(8.0)
+            .inner_margin(10.0)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Label::new(RichText::new(format!("Loaded from {title}. Change it, then Apply to series… to use it there or on other series.")).size(12.5)).wrap());
+                    if ui.add(egui::Button::new("✕").frame(false)).on_hover_text("Hide").clicked() {
+                        app.design_from = None;
+                    }
+                });
+            });
+        ui.add_space(8.0);
+    }
+
     // preview
     let pv = app.preview.lock().unwrap();
     let preview_file = pv.file.clone().filter(|_| pv.style == style.identifier);
@@ -188,7 +209,8 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     ui.add_space(6.0);
     // room for the buttons at the bottom (and the "unsaved changes" line when it shows)
     let unsaved_line = !is_saved_default(app, &style.identifier, &opts) && app.settings.default_style != style.identifier;
-    let room = if unsaved_line { 96.0 } else { 52.0 };
+    let confirm_line = app.style_reset_confirm.as_deref() == Some(style.identifier.as_str());
+    let room = 52.0 + if unsaved_line { 44.0 } else { 0.0 } + if confirm_line { 40.0 } else { 0.0 };
     egui::ScrollArea::vertical().auto_shrink([false; 2]).max_height(ui.available_height() - room).show(ui, |ui| {
         ui.label(RichText::new(&style.description).size(12.5).color(MUTED));
         if !style.creators.is_empty() {
@@ -386,7 +408,12 @@ fn panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             }
             reset_button(app, ui, &style.identifier, &opts);
             if primary(ui, "Apply to series…").clicked() {
-                app.apply_dialog = Some(super::ApplyDialog::new(None));
+                let mut d = super::ApplyDialog::new(None);
+                // loaded from a series: that series is ticked to start with
+                if let Some((k, _)) = app.design_from.as_ref().filter(|_| app.style_sel == style.identifier) {
+                    d.chosen.insert(k.clone());
+                }
+                app.apply_dialog = Some(d);
             }
         });
         reset_confirm_row(app, ui, &style.identifier, &style.name, &opts);
@@ -996,13 +1023,15 @@ fn apply_dialog(app: &mut App, ctx: &egui::Context) {
             app.save_style_options(&style.identifier, opts);
         }
         let id = style.identifier.clone();
+        let design = app.settings.options_for_style(&id);
         let keys: Vec<String> = d.chosen.iter().cloned().collect();
         let remember = d.remember;
         match Library::update(|l| {
             for k in &keys {
                 let c = l.config.entry(k.clone()).or_default();
                 c.style = Some(id.clone());
-                c.options = None;
+                // the series keeps this design as it is now
+                c.options = Some(design.clone());
                 c.disabled = !remember;
             }
         }) {

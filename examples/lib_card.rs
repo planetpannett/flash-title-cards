@@ -16,8 +16,10 @@ fn main() {
     s.output_dir = std::path::Path::new(&a[3]).parent().unwrap().display().to_string();
     let src = ftc::engine::source_path(series, ep);
     let info = ftc::engine::episode_info(series, ep);
+    let tp = std::time::Instant::now();
     let opts = ftc::ui::position::auto_place(&s, &style, &opts, series, ep, false, &src);
-    eprintln!("placed: {:?}", opts.values);
+    eprintln!("clear spot {} ms", tp.elapsed().as_millis());
+    let t0 = std::time::Instant::now();
     let r = ftc::engine::render(&s, &style, &opts, &info, &src, None, std::path::Path::new(&a[3]), "normal");
-    eprintln!("{:?}", r.map(|_| ()));
+    eprintln!("{:?} total {} ms", r.map(|_| ()), t0.elapsed().as_millis());
 }

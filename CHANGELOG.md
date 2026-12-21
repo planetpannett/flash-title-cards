@@ -1,5 +1,28 @@
-## Flash Title Cards 1.6.3
+## Flash Title Cards 1.7.0
 
+ - Each series keeps its whole design: the style, font, colours (gradient included), sizes,
+   spacing, text position and everything else it was made with. Continue and new episodes are
+   made with that design, so they match the series' other cards, whatever you change on Card
+   styles afterwards. Series that already have cards are given the design they were made with
+   the first time this version opens
+ - Changing a style on Card styles no longer changes series that already have cards. To put a
+   change on a series, use Apply to series… or a card's Edit style…
+ - A series' header shows its design ("Design: Standard · #FFB347 to #FF3D7F · 150%"): click it
+   to see the whole list
+ - Right-click a series → **Use this design in Card styles**: loads that series' design as the
+   default on Card styles, to change it a little or use it on another series. Apply to series…
+   then starts with that series ticked
+ - A card's Edit style… now changes **This card only** or **The whole series** (it was The whole
+   style). Saving The whole series saves it as the series' design
+ - Pasting a copied design onto a series keeps it as that series' own design
+ - Quicker cards:
+   - Put the title in a clear spot works out where the writing is with fewer drawings, all at
+     once (about 2–3 times quicker per card)
+   - Gradient titles: the two drawings it needs are made at the same time
+   - Film Still: its paper background is made once and kept, not on every card
+   - Sticker Cut: the outline round the characters is worked out once, not twice
+   - Short ImageMagick jobs (measuring text) finish without waiting
+ - Card styles: the Reset to default question no longer covers the settings above it
  - Gradient titles: with Put the title in a clear spot (or text moved in the style editor), the
    season and episode text stayed where the style draws it while the title moved. Styles that
    draw the season and the episode text side by side (Standard and others) now move them with

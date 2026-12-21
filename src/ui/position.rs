@@ -1,6 +1,7 @@
 //! Text position: move a style's writing – and any box, bar or line that goes with it – to the
 //! left, right, top or bottom of the card. The card is drawn once to find its pieces (as the
 //! style editor does), and the moves that put them on that side are kept with the options.
+use crate::engine;
 use super::editor_page::{self, El};
 use crate::library::{Episode, Series};
 use crate::pipeline::{self, CardOptions};
@@ -79,6 +80,117 @@ pub fn measure(s: &Settings, style: &str, base: &CardOptions, ep: Option<(&Serie
         }
     }
     let rect = pieces.iter().map(|p| p.1).reduce(|a, b| a.union(b)).unwrap_or(text_box);
+    Ok(Group { pieces, rect })
+}
+
+/// Where the writing (and the boxes and lines round it) is, for Put the title in a clear spot:
+/// like `measure`, but with as few drawings as it can, all at once – the card, the card with no
+/// writing, and without the season or the episode text (to know how they're drawn); the
+/// gradient is left out (it doesn't move anything) and the picture is the one already here
+fn measure_for_spot(s: &Settings, style: &str, base: &CardOptions, ep: (&Series, &Episode), picture: &std::path::Path, tag: &str) -> Result<Group, String> {
+    use egui::{pos2, Rect};
+    const W: u32 = 960;
+    const H: u32 = 540;
+    let mut opts = base.clone();
+    for k in ["ftc_title_gradient", "ftc_title_gradient_dir", "ftc_index_gradient", "ftc_index_gradient_from"] {
+        opts.values.remove(k);
+    }
+    let block = pipeline::moves_as_block(style);
+    let dir = crate::paths::temp_dir();
+    let file = |n: &str| dir.join(format!("{tag}-{n}.png"));
+    let mut small = s.clone();
+    small.card_size = format!("{W}x{H}");
+    small.quality = 85;
+    let info = engine::episode_info(ep.0, ep.1);
+    let logo = engine::ensure_logo(s, ep.0);
+    let hide = |keys: &[&str]| {
+        let mut o = opts.clone();
+        for k in keys {
+            o.values.insert(format!("ftc_{k}_hide"), "1".into());
+        }
+        o
+    };
+    let draw = |jobs: Vec<(String, CardOptions)>| -> Vec<Option<engine::RenderInfo>> {
+        std::thread::scope(|sc| {
+            let hs: Vec<_> = jobs
+                .iter()
+                .map(|(n, o)| {
+                    let f = file(n);
+                    let _ = std::fs::remove_file(&f);
+                    let (small, info, logo) = (&small, &info, logo.clone());
+                    sc.spawn(move || engine::render(small, style, o, info, picture, logo, &f, "normal").ok())
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().ok().flatten()).collect()
+        })
+    };
+    let mut jobs = vec![("card".to_string(), opts.clone())];
+    if block {
+        jobs.push(("bare".into(), hide(&["title", "season", "episode", "index"])));
+    } else {
+        for k in ["title", "season", "episode", "index"] {
+            jobs.push((format!("t-{k}"), hide(&[k])));
+        }
+    }
+    let done = draw(jobs);
+    let shapes = if block { 0 } else { done[0].as_ref().map(|i| i.shapes).unwrap_or(0).min(8) };
+    if shapes > 0 {
+        draw((0..shapes).map(|n| (format!("s{n}"), { let mut o = opts.clone(); o.values.insert(format!("ftc_shape{n}_hide"), "1".into()); o })).collect());
+    }
+    let read = |n: &str| image::open(file(n)).ok().map(|i| i.to_rgb8()).filter(|i| i.dimensions() == (W, H));
+    let card = read("card").ok_or("couldn't draw the card")?;
+    // the box round the pixels that change when a piece is left out
+    let changed = |n: &str| -> Option<Rect> {
+        let o = read(n)?;
+        let (mut l, mut t, mut r, mut b, mut count) = (u32::MAX, u32::MAX, 0u32, 0u32, 0u32);
+        for (x, y, p) in card.enumerate_pixels() {
+            let q = o.get_pixel(x, y);
+            if (0..3).any(|k| (p[k] as i32 - q[k] as i32).abs() > 40) {
+                count += 1;
+                l = l.min(x);
+                t = t.min(y);
+                r = r.max(x);
+                b = b.max(y);
+            }
+        }
+        (count >= 20).then(|| Rect::from_min_max(pos2(l as f32 / W as f32, t as f32 / H as f32), pos2((r + 1) as f32 / W as f32, (b + 1) as f32 / H as f32)))
+    };
+    let title_box = changed(if block { "bare" } else { "t-title" }).ok_or("this style has no writing to move")?;
+    let mut pieces: Vec<(El, Rect)> = vec![(El::Text("title".into()), title_box)];
+    if !block {
+        // the season and episode text on their own when the style draws them so; else together
+        let (se, epi) = (changed("t-season"), changed("t-episode"));
+        let together = match (se, epi) {
+            (Some(a), Some(b)) => {
+                let i = a.intersect(b);
+                let ix = if i.is_positive() { i.area() } else { 0.0 };
+                ix > 0.8 * a.area().min(b.area())
+            }
+            _ => false,
+        };
+        if !together && (se.is_some() || epi.is_some()) {
+            for (k, r) in [("season", se), ("episode", epi)] {
+                if let Some(r) = r {
+                    pieces.push((El::Text(k.into()), r));
+                }
+            }
+        } else if let Some(r) = changed("t-index").or(se).or(epi) {
+            pieces.push((El::Text("index".into()), r));
+        }
+    }
+    let text_box = pieces.iter().map(|p| p.1).reduce(|a, b| a.union(b)).unwrap_or(title_box);
+    // boxes, bars and lines round the writing go with it (full-width bars stay)
+    for n in 0..shapes {
+        if let Some(r) = changed(&format!("s{n}")) {
+            if r.width() < 0.8 && r.intersects(text_box.expand(0.02)) {
+                pieces.push((El::Shape(n), r));
+            }
+        }
+    }
+    let rect = pieces.iter().map(|p| p.1).reduce(|a, b| a.union(b)).unwrap_or(text_box);
+    for n in ["card", "bare", "t-title", "t-season", "t-episode", "t-index"].map(String::from).into_iter().chain((0..shapes).map(|n| format!("s{n}"))) {
+        let _ = std::fs::remove_file(file(&n));
+    }
     Ok(Group { pieces, rect })
 }
 
@@ -178,7 +290,7 @@ pub fn auto_on(s: &Settings, style: &str, opts: &CardOptions) -> bool {
 
 /// The writing's measured size for a style with these options, worked out once (on the first
 /// episode it's needed for) and kept while the app runs
-fn group_for(s: &Settings, style: &str, base: &CardOptions, ep: (&Series, &Episode)) -> Result<Group, String> {
+fn group_for(s: &Settings, style: &str, base: &CardOptions, ep: (&Series, &Episode), picture: &std::path::Path) -> Result<Group, String> {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex, OnceLock};
     static CACHE: OnceLock<Mutex<HashMap<String, Arc<Mutex<Option<Group>>>>>> = OnceLock::new();
@@ -190,7 +302,7 @@ fn group_for(s: &Settings, style: &str, base: &CardOptions, ep: (&Series, &Episo
         return Ok(found.clone());
     }
     let tag = format!("auto-{:x}", key.len() * 31 + key.bytes().map(|b| b as usize).sum::<usize>());
-    let found = measure(s, style, base, Some(ep), &tag)?;
+    let found = measure_for_spot(s, style, base, ep, picture, &tag)?;
     *g = Some(found.clone());
     Ok(found)
 }
@@ -211,7 +323,7 @@ pub fn auto_place(s: &Settings, style: &str, opts: &CardOptions, series: &Series
         return opts.clone();
     }
     let base = base_of(opts);
-    let group = match group_for(s, style, &base, (series, ep)) {
+    let group = match group_for(s, style, &base, (series, ep), picture) {
         Ok(g) => g,
         Err(e) => {
             eprintln!("clear spot: can't measure {style}: {e}");

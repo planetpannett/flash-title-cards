@@ -153,16 +153,28 @@ impl Card for StickerCut {
                 v.extend(cmds!["-alpha off", "-compose CopyOpacity", "-composite", ")"]);
                 v
             };
+            // the character grown by the outline, worked out once for the shadow and outline
+            let grown = if self.outline >= 1.0 && (self.shadow > 0.0 || self.outline > 0.0) {
+                let mut g = Self::grown(self.outline);
+                g.pop();
+                cmd.extend(g);
+                cmd.extend(cmds!["-write mpr:grown", "+delete", ")"]);
+                cmds!["mpr:grown"]
+            } else {
+                Self::grown(self.outline)
+            };
             // soft shadow under the character (and its outline)
             if self.shadow > 0.0 {
-                let mut a = Self::grown(self.outline);
-                a.extend(cmds!["-resize 25%", "-blur 0x9", format!("-resize \"{TITLE_CARD_SIZE}!\""), format!("-evaluate multiply {}", f(self.shadow))]);
+                // (blurred on its own: the colour under it needs no blurring)
+                let mut a = cmds!["("];
+                a.extend(grown.clone());
+                a.extend(cmds!["-resize 25%", "-blur 0x9", format!("-resize \"{TITLE_CARD_SIZE}!\""), format!("-evaluate multiply {}", f(self.shadow)), ")"]);
                 cmd.extend(solid(&self.shadow_color, a));
                 cmd.extend(cmds!["-geometry +14+24", "-compose Over", "-composite"]);
             }
             // the outline: the character grown, in the outline colour
             if self.outline > 0.0 {
-                cmd.extend(solid(&self.outline_color, Self::grown(self.outline)));
+                cmd.extend(solid(&self.outline_color, grown.clone()));
                 cmd.extend(cmds!["-geometry +0+0", "-compose Over", "-composite"]);
             }
             // the character itself, as it is in the picture
@@ -293,27 +305,12 @@ impl Card for FilmStill {
         let b = self.paper;
         let mut cmd: Cmds;
         if b > 0 {
-            // the paper: its colour, a fine grain and soft blotches
-            cmd = cmds![
-                format!("-size {TITLE_CARD_SIZE}"),
-                format!("xc:{}", hex_color(&self.paper_color)),
-                "-attenuate 0.12",
-                "+noise Gaussian",
-                "(",
-                "-size 160x90",
-                "xc:",
-                "-seed 7",
-                "+noise Random",
-                "-colorspace gray",
-                "-blur 0x3",
-                format!("-resize \"{TITLE_CARD_SIZE}!\""),
-                "-level 35%,65%",
-                ")",
-                "-compose SoftLight",
-                "-composite",
-                "-compose Over",
-                "(",
-            ];
+            // the paper: its colour, a fine grain and soft blotches – made once per colour and
+            // kept, as it's the slowest part of the card and the same every time
+            cmd = match paper_file(m, &self.paper_color) {
+                Some(p) => cmds![q(&p), "("],
+                None => paper_cmds(&self.paper_color),
+            };
             cmd.extend(pic);
             cmd.extend(cmds![format!("-resize \"{}x{}!\"", 3200 - 2 * b, 1800 - 2 * b), ")", "-gravity center", "-geometry +0+0", "-composite"]);
         } else {
@@ -351,6 +348,55 @@ impl Card for FilmStill {
         c.finish(m, cmd);
         Ok(())
     }
+}
+
+/// Film Still's paper, without the picture: ends with "(" ready for the picture
+fn paper_cmds(color: &str) -> Cmds {
+    cmds![
+        format!("-size {TITLE_CARD_SIZE}"),
+        format!("xc:{}", hex_color(color)),
+        "-attenuate 0.12",
+        "+noise Gaussian",
+        "(",
+        "-size 160x90",
+        "xc:",
+        "-seed 7",
+        "+noise Random",
+        "-colorspace gray",
+        "-blur 0x3",
+        format!("-resize \"{TITLE_CARD_SIZE}!\""),
+        "-level 35%,65%",
+        ")",
+        "-compose SoftLight",
+        "-composite",
+        "-compose Over",
+        "(",
+    ]
+}
+
+/// Film Still's paper in that colour, made once and kept in the temp folder (none when it
+/// can't be made, e.g. while only checking the commands)
+fn paper_file(m: &mut Magick, color: &str) -> Option<std::path::PathBuf> {
+    let name: String = color.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let file = crate::paths::temp_dir().join(format!("paper-{}-{name}.png", TITLE_CARD_SIZE));
+    if file.is_file() {
+        return Some(file);
+    }
+    // one at a time (cards are drawn side by side), and written under another name first so
+    // nothing reads it half made
+    static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = MAKING.lock().unwrap_or_else(|e| e.into_inner());
+    if file.is_file() {
+        return Some(file);
+    }
+    let part = file.with_extension(format!("{}.part.png", std::process::id()));
+    let mut cmd = cmds!["convert"];
+    let mut paper = paper_cmds(color);
+    paper.pop();
+    cmd.extend(paper);
+    cmd.extend(cmds!["-define png:compression-level=1", q(&part)]);
+    m.run(&cmd);
+    (part.is_file() && std::fs::rename(&part, &file).is_ok()).then_some(file)
 }
 
 // ---------------------------------------------------------------------------------- Bold Fade
