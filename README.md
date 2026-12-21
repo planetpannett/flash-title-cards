@@ -150,7 +150,7 @@ series it's used on – and:
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/series-menu.png" alt="Right-click a series: its design, import cards, queue the whole series and Undo this series" width="860">
+  <img src="docs/screenshots/series-menu.png" alt="Right-click a series: Use this design in Card styles, its design, import cards, queue the whole series and Undo this series" width="860">
 </p>
 
 <p align="center">
@@ -172,6 +172,14 @@ series you've already done: new episodes still match their other cards. **Apply 
 puts the change on the series you pick. The series' header shows its design (click it for the
 whole list), and right-clicking a series → **Use this design in Card styles** loads it here as
 the default, to change it a little or use it on another series.
+
+<p align="center">
+  <img src="docs/screenshots/series-design.png" alt="A series' design: its style, title colour and size, and gradient, shown from the Design button in its header" width="860">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/use-design.png" alt="Card styles with a series' design loaded: Loaded from Northern Lights, then Apply to series to use it there or on other series" width="860">
+</p>
 
 * **Sticker Cut** – the episode's characters are cut out of the picture and given a thick
   outline and a soft shadow, over the rest of the picture blurred and darkened, with a heavy
