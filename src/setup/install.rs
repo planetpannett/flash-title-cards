@@ -519,10 +519,15 @@ fn set_startup_setting(on: bool) {
     let Some(dir) = data_dir() else { return };
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join(SETTINGS);
-    let mut v = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(t.trim_start_matches('\u{feff}')).ok())
-        .unwrap_or_else(|| serde_json::json!({}));
+    // (a file that's there but can't be read is left as it is, not started again)
+    let mut v = match std::fs::read_to_string(&path) {
+        Ok(t) => match serde_json::from_str::<serde_json::Value>(t.trim_start_matches('\u{feff}')) {
+            Ok(v) => v,
+            Err(_) => return,
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::json!({}),
+        Err(_) => return,
+    };
     let Some(obj) = v.as_object_mut() else { return };
     if obj.get("start_with_windows").and_then(|s| s.as_bool()) == Some(on) {
         return;

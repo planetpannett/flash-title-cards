@@ -66,7 +66,7 @@ pub fn scan(path: &Path) -> Result<Vec<Found>, String> {
         let mut z = zip::ZipArchive::new(f).map_err(|e| format!("couldn't read the .zip ({e})"))?;
         for i in 0..z.len() {
             let Ok(entry) = z.by_index(i) else { continue };
-            let name = entry.name().to_string();
+            let Ok(name) = entry.name().map(|n| n.to_string()) else { continue };
             if entry.is_dir() || !is_picture(&name) || name.contains("__MACOSX") {
                 continue;
             }

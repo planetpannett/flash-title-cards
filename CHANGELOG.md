@@ -1,3 +1,11 @@
+## Flash Title Cards 1.7.1
+
+ - **Your settings can't be wiped by one bad read.** If the settings file is locked or damaged when the app starts, it's no longer replaced with empty settings. A second copy is kept, and Setup is just as careful.
+ - **A failed redraw keeps the old card.** A new card is drawn first and checked, and only then replaces the one in your cards folder.
+ - **Your Plex token, Sonarr key and TMDB key are now saved encrypted** with your Windows account. Existing ones are encrypted the next time settings are saved. If you go back to an earlier version, you'll need to enter them again.
+ - A downloaded update must match the checksum GitHub lists for it.
+ - Updated the library that reads .zip files.
+
 ## Flash Title Cards 1.7.0
 
  - Each series keeps its whole design: the style, font, colours (gradient included), sizes,

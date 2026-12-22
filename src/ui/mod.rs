@@ -488,7 +488,7 @@ impl App {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         self.lib_version.hash(&mut h);
-        serde_json::to_string(&self.settings).unwrap_or_default().hash(&mut h);
+        format!("{:?}", self.settings).hash(&mut h);
         let stamp = h.finish();
         let age = self.cache.at.map(|t| t.elapsed());
         if stamp == self.cache.stamp && age.map(|a| a < Duration::from_secs(60)).unwrap_or(false) {

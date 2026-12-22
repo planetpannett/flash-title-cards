@@ -1,24 +1,31 @@
 //! Settings, saved as settings.json in %APPDATA%\FlashTitleCards.
 use crate::pipeline::CardOptions;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Settings {
+    /// Set when settings.json is there but couldn't be opened, so these are only the defaults:
+    /// they're never saved over the real ones.
+    #[serde(skip)]
+    pub not_loaded: Option<String>,
     // Plex
     pub plex_url: String,
+    #[serde(with = "crate::secret")]
     pub plex_token: String,
     /// library section names to use (empty = every TV library)
     pub libraries: Vec<String>,
 
     // Sonarr
     pub sonarr_url: String,
+    #[serde(with = "crate::secret")]
     pub sonarr_key: String,
     /// only show series Sonarr is monitoring
     pub sonarr_monitored_only: bool,
 
     // Artwork
+    #[serde(with = "crate::secret")]
     pub tmdb_key: String,
     /// "plex" = Plex's episode frame first, "tmdb" = TMDB still first
     pub source_priority: String,
@@ -109,6 +116,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            not_loaded: None,
             plex_url: "http://localhost:32400".into(),
             plex_token: String::new(),
             libraries: Vec::new(),
@@ -171,16 +179,68 @@ fn file() -> PathBuf {
     crate::paths::data_dir().join("settings.json")
 }
 
+/// The same as settings.json at the last save, for when that gets damaged.
+fn second_copy(file: &Path) -> PathBuf {
+    file.with_file_name("settings.backup.json")
+}
+
 impl Settings {
     pub fn load() -> Settings {
-        std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        Settings::load_from(&file())
+    }
+
+    fn load_from(file: &Path) -> Settings {
+        let mut last = String::new();
+        for attempt in 0..20 {
+            if attempt > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(60));
+            }
+            match std::fs::read_to_string(file) {
+                Ok(t) => match serde_json::from_str(t.trim_start_matches('\u{feff}')) {
+                    Ok(s) => return s,
+                    // caught half-written, or damaged: a few more tries, then the second copy
+                    Err(e) if attempt < 5 => last = e.to_string(),
+                    Err(_) => {
+                        let _ = std::fs::copy(file, file.with_file_name("settings.damaged.json"));
+                        let second = std::fs::read_to_string(second_copy(file)).ok();
+                        return second.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+                    }
+                },
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Settings::default(),
+                Err(e) => last = e.to_string(),
+            }
+        }
+        Settings { not_loaded: Some(last), ..Default::default() }
     }
 
     pub fn save(&self) -> Result<(), String> {
+        self.save_to(&file())
+    }
+
+    fn save_to(&self, file: &Path) -> Result<(), String> {
+        if let Some(why) = &self.not_loaded {
+            return Err(format!(
+                "your settings couldn't be opened when Flash Title Cards started ({why}), so nothing was saved over them – close it and open it again"
+            ));
+        }
         let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        let tmp = file().with_extension("json.tmp");
-        std::fs::write(&tmp, json).map_err(|e| format!("couldn't save settings ({e})"))?;
-        std::fs::rename(&tmp, file()).map_err(|e| format!("couldn't save settings ({e})"))
+        let swap_in = |target: &Path| -> std::io::Result<()> {
+            let tmp = target.with_extension("json.tmp");
+            std::fs::write(&tmp, &json)?;
+            // (a file can't be replaced in the moment another part of the app is reading it)
+            let mut r = std::fs::rename(&tmp, target);
+            for _ in 0..10 {
+                if r.is_ok() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                r = std::fs::rename(&tmp, target);
+            }
+            r
+        };
+        swap_in(file).map_err(|e| format!("couldn't save settings ({e})"))?;
+        let _ = swap_in(&second_copy(file));
+        Ok(())
     }
 
     pub fn plex_ready(&self) -> bool {
@@ -264,3 +324,42 @@ impl Settings {
     }
 }
 
+
+#[cfg(test)]
+mod keep_tests {
+    use super::*;
+
+    fn folder(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("flash-title-cards-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn damaged_settings_come_back_from_the_second_copy() {
+        let d = folder("damaged");
+        let file = d.join("settings.json");
+        Settings { plex_token: "my-token".into(), ..Default::default() }.save_to(&file).unwrap();
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("my-token"));
+        std::fs::write(&file, "{\"plex_url\": ").unwrap();
+        assert_eq!(Settings::load_from(&file).plex_token, "my-token");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn locked_settings_are_never_saved_over() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = folder("locked");
+        let file = d.join("settings.json");
+        Settings { plex_token: "my-token".into(), ..Default::default() }.save_to(&file).unwrap();
+        let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
+        let s = Settings::load_from(&file);
+        assert!(s.not_loaded.is_some());
+        drop(lock);
+        assert!(s.save_to(&file).is_err());
+        assert_eq!(Settings::load_from(&file).plex_token, "my-token");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

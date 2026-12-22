@@ -708,6 +708,24 @@ pub fn render(
     Ok(RenderInfo { shapes: m.drawn, title_lines })
 }
 
+/// A new card's file in the temp folder while it's drawn; gone again afterwards.
+struct Fresh(PathBuf);
+
+impl Fresh {
+    fn new(card: &Path) -> Fresh {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let ext = card.extension().and_then(|e| e.to_str()).unwrap_or("jpg");
+        Fresh(crate::paths::temp_dir().join(format!("new-card-{}-{n}.{ext}", std::process::id())))
+    }
+}
+
+impl Drop for Fresh {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// Make (and optionally upload) the card for one episode.
 pub fn make_episode(s: &Settings, series: &Series, ep: &Episode, upload: bool) -> Result<bool, String> {
     let lib = Library::load();
@@ -742,7 +760,13 @@ pub fn make_episode(s: &Settings, series: &Series, ep: &Episode, upload: bool) -
             keep_old_card(&ep.key, prev);
         }
     }
-    render(s, &style_id, &drawn, &episode_info(series, ep), &source, logo, &card, &look)?;
+    // drawn beside the old one, which is only replaced once the new one is a complete picture
+    let fresh = Fresh::new(&card);
+    render(s, &style_id, &drawn, &episode_info(series, ep), &source, logo, &fresh.0, &look)?;
+    let bytes = std::fs::read(&fresh.0).map_err(|e| format!("couldn't read the new card ({e})"))?;
+    image::load_from_memory(&bytes).map_err(|e| format!("the new card wasn't drawn properly, so the old one was kept ({e})"))?;
+    write_atomic(&card, &bytes)?;
+    drop(fresh);
     let mut uploaded = false;
     if upload && s.plex_ready() {
         send_to_plex(s, &ep.key, &card)?;

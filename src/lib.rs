@@ -6,6 +6,7 @@ pub mod pyfmt;
 pub mod shlex;
 pub mod title;
 pub mod paths;
+pub mod secret;
 pub mod settings;
 pub mod designs;
 pub mod shapes;
